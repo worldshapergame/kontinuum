@@ -41,11 +41,11 @@ import java.util.List;
 public class CheckActivity extends Activity implements SurfaceHolder.Callback, Choreographer.FrameCallback {
     static { System.loadLibrary("kontinuum"); }
 
-    private static native void begin(Object surface, String programs, String files);
-    private static native void stop();
-    private static native int state();
+    static native void begin(Object surface, String programs, String files);
+    static native void stop();
+    static native int state();
     private static native int wanted();
-    private static native String text(int which);
+    static native String text(int which);
     private static native void numbers(double[] values);
 
     private static final int RUNNING = 1, FINISHED = 2, FAILED = 3;
@@ -72,7 +72,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
             report = crash;
             last.edit().putString("report", report).apply();
         }
-        if (report.isEmpty()) showTests(); else showReport(true);
+        if (report.isEmpty()) showStart("Kontinuum check", "The check takes about two minutes and has to run in one go. In walk mode you only look around.", "Start the check"); else showReport(true);
     }
 
     // Did the last check end in a crash? The C layer keeps its last step and the report so far in a small file, and empties it when all went well.
@@ -249,6 +249,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
             copy.setText("Copied. Now paste it in the chat");
         });
         page.addView(copy, new LinearLayout.LayoutParams(-1, dp(60)));
+        page.addView(walk(), new LinearLayout.LayoutParams(-1, dp(60)));
         LinearLayout row = new LinearLayout(this);
         Button share = new Button(this), again = new Button(this);
         share.setText("Share");
@@ -270,7 +271,19 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
     }
 
+    private Button walk() {                                      // walk mode, without any test (WalkActivity.java)
+        Button walk = new Button(this);
+        walk.setText("Walk around");
+        walk.setTextSize(18);
+        walk.setOnClickListener(v -> startActivity(new Intent(this, WalkActivity.class)));
+        return walk;
+    }
+
     private void showInterrupted() {                             // a call came, or the person left: the numbers would be wrong
+        showStart("The check was interrupted", "It has to run in one go, about two minutes. Please start it again.", "Start again");
+    }
+
+    private void showStart(String what, String why, String start) {
         running = false;
         root.removeAllViews();
         showBars();
@@ -279,17 +292,18 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         page.setGravity(Gravity.CENTER);
         page.setPadding(dp(24), dp(24), dp(24), dp(24));
         TextView head = words(22, true);
-        head.setText("The check was interrupted");
+        head.setText(what);
         TextView then = words(16, false);
-        then.setText("It has to run in one go, about two minutes. Please start it again.");
+        then.setText(why);
         then.setPadding(0, dp(8), 0, dp(16));
         Button again = new Button(this);
-        again.setText("Start again");
+        again.setText(start);
         again.setTextSize(18);
         again.setOnClickListener(v -> showTests());
         page.addView(head);
         page.addView(then);
         page.addView(again, new LinearLayout.LayoutParams(-1, dp(60)));
+        page.addView(walk(), new LinearLayout.LayoutParams(-1, dp(60)));
         root.addView(page, new FrameLayout.LayoutParams(-1, -1));
     }
 

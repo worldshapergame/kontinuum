@@ -4,6 +4,8 @@ A physics and building game with no largest and no smallest thing, for phone and
 
 **Now:** Stage 0, a small app that checks the phone. On 26 December 2026 version 0.1.2 ran on the real phone at **120 pictures a second** with the real stone. But the picture was small (256 x 560 pixels), and it smears where something is seen for the first time. The cause is found, and [the next step](docs/08-STAGES.md#stage-0-third-part-the-clean-picture) waits for a go-ahead. [All numbers](docs/11-PHONE-MEASUREMENTS.md).
 
+**Walk mode, new in 0.1.3:** tap "Walk around" and move through the stone without any test. [How it works](docs/12-WALK-MODE.md).
+
 ## The plan in one minute
 
 - **World:** one endless tree of voxels, always on the world grid. No chunks. Cells split as you come closer.
@@ -30,6 +32,7 @@ A physics and building game with no largest and no smallest thing, for phone and
 9. [What is hard or unknown](docs/09-RISKS.md)
 10. [Sources](docs/10-SOURCES.md)
 11. [What your phone measured](docs/11-PHONE-MEASUREMENTS.md)
+12. [Walk mode](docs/12-WALK-MODE.md)
 
 **[Your answers to the four questions](docs/QUESTIONS.md)**
 
