@@ -11,7 +11,7 @@ Ordered by how much damage it could do.
 | Noisy or slow light | Few rays per picture | Stage 1 | Larger light blocks, longer memory |
 | You can see solids change their way of moving | Never done in this form | Stage 4 | Fewer ways, later changes |
 | Building mods on a real phone | Works in tests, not proven on a real phone | Stage 0 and 3 | Build on the PC, use on the phone |
-| Files over 10 MB | About 1 month of extreme building fits | Stage 1 and 2 | See question 3 |
+| Files grow past 10 MB | About 1 month of extreme building fits into 10 MB | Stage 1 and 2 | They keep growing, as you decided. We pack better, and never lose detail for it |
 | Goose is young | It changes quickly | Always | We stay on one version and change it only on purpose |
 
 ## What my measurements are, and are not

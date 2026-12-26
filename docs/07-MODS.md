@@ -6,7 +6,7 @@ A mod can change **anything**: numbers, materials, light, physics, the save file
 
 ## How
 
-- Every copy of the game contains its complete source: Goose, C and shaders.
+- Every copy of the game contains its complete source: Goose, C and shaders. It is open source (MIT), so everybody may change it and share the result.
 - It also contains the tools to build itself, on the phone and on the PC.
 - A mod is a folder with only the files or functions it changes.
 - The game puts your mods over its own source, builds, and loads the result.

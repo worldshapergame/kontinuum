@@ -12,6 +12,17 @@ These are the owner's own words, copied exactly. Every other page serves this on
 
 > yes you can lower detail, you can apply this dynamic lowering of detail to any piece of the engine, path tracing, voxel rendering or whatever, to keep 120 fps stable, that's Essential
 
+## 3. The four answers, 26 December 2026
+
+> public fully open source, smooth, keep growing, view and hand
+
+They answer the four questions of the plan, in the same order:
+
+- **"public fully open source"**: the repository is public. Anyone may read, use, change and share all of it.
+- **"smooth"**: the world looks smooth. Voxels are as small as one pixel.
+- **"keep growing"**: a kosmos that reaches 10 MB keeps growing. Nothing is rounded off because of the file size.
+- **"view and hand"**: zooming changes your view and your hand. You never become tiny or gigantic.
+
 ## Where each wish is answered
 
 | Wish | Page |
@@ -23,7 +34,10 @@ These are the owner's own words, copied exactly. Every other page serves this on
 | Endless falling and colliding solids | [03](03-PHYSICS.md) |
 | Burn, melt, crack, bend | [03](03-PHYSICS.md) |
 | 120 FPS, detail lowered everywhere | [04](04-KEEPING-120.md) |
-| Kosmos files under 1 MB, 10 MB at most | [05](05-KOSMOS-FILE.md) |
+| Tiny kosmos files that may keep growing | [05](05-KOSMOS-FILE.md) |
 | Phone and PC together | [06](06-MULTIPLAYER-AND-BUILDS.md) |
 | Mods that can change the engine | [07](07-MODS.md) |
 | Stages he playtests | [08](08-STAGES.md) |
+| Smooth look, voxels of one pixel | [01](01-WORLD.md), [04](04-KEEPING-120.md) |
+| Zoom changes view and hand | [01](01-WORLD.md) |
+| Public and fully open source | [LICENSE](../LICENSE), [README](../README.md) |

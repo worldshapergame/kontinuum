@@ -1,22 +1,15 @@
-# Questions for you
+# Your answers
 
-None of these stops Stage 0. If you do not answer, I use the default.
+Answered on 26 December 2026, in your words: **"public fully open source, smooth, keep growing, view and hand"**.
 
-**1. Should the repository be public or private, and may others reuse the source?**
-Players will get the source with the game anyway, because mods need it.
-*Default: private for now. Private can become public later, but not truly the other way round.*
+Nothing is open now.
 
-**2. Should you see the voxels?**
-With voxels the size of one pixel, the world looks smooth and real. They could also stay a little larger, so that it always looks like voxels.
-*Default: one pixel, larger only when 120 FPS needs it.*
-
-**3. What happens when a kosmos reaches 10 MB?**
-(a) It stays under 10 MB, and the tiniest details get rounded off. (b) It may grow beyond that.
-*Default: (a), and the game asks you first.*
-
-**4. When you zoom, do you change size, or only your view?**
-(a) Your view and your hand change size, and your body stays. (b) You really become tiny or gigantic, also for other players.
-*Default: (a).*
+| Question | Your answer | What it means | Where |
+| --- | --- | --- | --- |
+| Public or private, and may others use the source? | public fully open source | Anyone may read, use, change and share it, under the MIT licence | [LICENSE](../LICENSE) |
+| Should you see the voxels? | smooth | A voxel is as small as one pixel. It gets larger only for the moments when 120 FPS needs it | [01](01-WORLD.md), [04](04-KEEPING-120.md) |
+| What happens at 10 MB? | keep growing | The file simply grows on. Nothing is rounded off because of its size | [05](05-KOSMOS-FILE.md) |
+| Do you change size when you zoom? | view and hand | Your view and your hand change size. Your body never does, also not for others | [01](01-WORLD.md) |
 
 ## Later, and only if needed
 

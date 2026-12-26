@@ -2,7 +2,7 @@
 
 A physics and building game with no largest and no smallest thing, for phone and PC. Written in Goose. By Brainiac.
 
-**Now:** the plan is complete. There is no game code yet. Stage 0 waits for the owner's go-ahead.
+**Now:** the plan is complete and its four questions are answered. Stage 0, a small app that checks the phone, is being built.
 
 ## The plan in one minute
 
@@ -11,7 +11,9 @@ A physics and building game with no largest and no smallest thing, for phone and
 - **Light:** our own path tracer. It remembers light in the world and adds a few new rays in each picture.
 - **Physics:** no limit on how many solids exist and move. Near ones are fully worked out, masses move as a stream.
 - **120 FPS:** every part has a fixed portion of work and lowers its detail before a picture is late.
-- **Kosmos:** the file stores what your hands did, not what the world looks like.
+- **Look:** smooth. A voxel is as small as one pixel.
+- **Zoom:** changes your view and your hand, never your body.
+- **Kosmos:** the file stores what your hands did, not what the world looks like. It is tiny, and it may keep growing.
 - **Mods:** the whole source is inside the game, and mods can change all of it.
 
 ## Read
@@ -28,4 +30,8 @@ A physics and building game with no largest and no smallest thing, for phone and
 9. [What is hard or unknown](docs/09-RISKS.md)
 10. [Sources](docs/10-SOURCES.md)
 
-**[Questions for you](docs/QUESTIONS.md)**
+**[Your answers to the four questions](docs/QUESTIONS.md)**
+
+## Open source
+
+Kontinuum is public and fully open source, under the [MIT licence](LICENSE). Anyone may read it, use it, change it and share it, also in their own projects. Only the licence text has to stay with it.

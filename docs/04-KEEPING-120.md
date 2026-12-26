@@ -57,6 +57,8 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 
 These numbers are starting values. Your tests decide the real ones.
 
+**You chose the smooth look, so one pixel is the normal state** and not only the best case. Larger voxels are for hard moments, and they go back to one pixel as soon as there is time.
+
 Larger voxels still sit on the world grid. So when detail drops, the world looks a little blockier for a moment, never blurry or broken.
 
 ## What it may never lower

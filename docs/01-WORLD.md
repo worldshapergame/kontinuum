@@ -31,6 +31,12 @@ This is why the cost follows the screen and not the size of the world.
 
 SDFs keep one small job: a brush or a rule can use a formula to answer "is this voxel full?". What you see, touch and break is always voxels. Unreal's newest Nanite also turns far foliage into pixel-sized voxels, so this direction is proven on PCs.
 
+## It looks smooth
+
+You chose **smooth**. So a voxel on the screen is as small as **one pixel**, at every distance and every zoom. You see round stones and clean edges, not blocks.
+
+Voxels get larger only for the moments when 120 FPS needs it, and return to one pixel after that. See [04](04-KEEPING-120.md).
+
 ## The tree (instead of chunks)
 
 - The whole cosmos is one tree. Every cell splits into 4 x 4 x 4 smaller cells, again and again.
@@ -51,6 +57,14 @@ I measured this with a planet that has relief at every size (`evidence/`):
 - The smallest step is about 7 x 10^-49 metres, far below anything physics has a name for.
 - It is one constant in the source. A mod can make it longer, so there is no true end.
 - The graphics chip never sees these huge numbers. It gets places relative to your eye, one size level at a time. That is why nothing shakes far from the start point.
+
+## Zoom: your view and your hand
+
+You chose **view and hand**. When you zoom:
+
+- **your view** goes closer or farther, without end
+- **your hand** follows, so you carve a grain of sand or a mountain with the same finger
+- **your body** keeps its size and its place. You never become tiny or gigantic, and other players always see you at normal size.
 
 ## Always on the grid, also when things turn
 
