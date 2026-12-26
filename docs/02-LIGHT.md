@@ -30,7 +30,7 @@ Every visible patch of the world remembers the light that reaches it. When you t
 **3. A few new light rays in each picture.**
 In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On your phone they took 6.7 ms, and 1.1 was the plan.
 
-**In 0.1.2 only new places ask for light**, 1 to 2 pixels in 100 even when you turn fast. One ray lights four new pixels side by side. Pixels that borrowed their light ask for their own one only where light and shadow meet. This is still only the direct light of one sun. Bounced light comes in Stage 1.
+**In 0.1.2 only new places ask for light**, 1 to 2 pixels in 100 even when you turn fast. One ray lights four new pixels side by side. Pixels that borrowed their light ask for their own one only where light and shadow meet. **This borrowing was a mistake:** on your phone it [pulls shadows along](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches) when you turn. The next version should not do it any more. This is still only the direct light of one sun. Bounced light comes in Stage 1.
 
 - Some go to the sun or a lamp. That gives real shadows.
 - Some bounce. Where they land, they read the remembered light. So light bounces on and on, over several pictures, without extra rays.

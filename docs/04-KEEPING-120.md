@@ -18,7 +18,7 @@ Our own app measured less, twice the same way (battery at 7 % and at 37 %): 1.0 
 
 ## The plan for one picture
 
-The plan was calculated. The last column is what version 0.1.1 needed on your phone (26 December 2026). **Version 0.1.2 is new and has not run on your phone yet.**
+The plan was calculated. The last column is what version 0.1.1 needed on your phone (26 December 2026), with 512 x 1112 pixels.
 
 | Work on the graphics chip | Plan | Measured, 0.1.1 |
 | --- | --- | --- |
@@ -32,7 +32,9 @@ The plan was calculated. The last column is what version 0.1.1 needed on your ph
 
 **Two lines were far too slow: seeing and light.** Together they took 38.3 ms, and 5.6 ms are left for them. So they must become about 7 times faster.
 
-Version 0.1.2 does both with far less work. [What it needs now](11-PHONE-MEASUREMENTS.md#run-3-app-012-26-december-2026-from-your-phone-all-numbers-count) is counted, but not in milliseconds of your phone. Only your phone can tell those.
+**Version 0.1.2 holds 120 on your phone:** 119.6 to 120.1 pictures a second while looking around, turning fast and walking. [All numbers](11-PHONE-MEASUREMENTS.md#run-3-app-012-26-december-2026-from-your-phone-all-numbers-count). But it pays for that with a small picture of 256 x 560 pixels, a quarter of the plan, and new places [smear at first](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches).
+
+The chip ran at only 51 to 69 % of its best speed, because it seemed to have time to spare. So the next step is to wake it up and to use that time. [The proposal](08-STAGES.md#stage-0-third-part-the-clean-picture).
 
 The rest is a reserve, because a warm phone gets slower. Solids run on the processor at the same time.
 
@@ -50,7 +52,7 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 - If your chip gets slower, it does less in the next pictures.
 - If there is time again, voxels go back to one pixel, and the picture back to full size.
 - Some work it never cuts: every picture gets enough rays for the new places. So on a chip that is far too slow, pictures come late, but they are not gray or empty.
-- New detail may take 0.8 ms of a picture. So when much new land comes into view, it starts coarse and gets fine.
+- New detail may take 0.8 ms of a picture. So when much new land comes into view, it starts coarse and gets fine. **In a fast turn that is too slow:** most new places leave the screen before they are fine. [What I propose](08-STAGES.md#stage-0-third-part-the-clean-picture).
 
 **3. Least noticed first.** Fast-moving areas, dark areas, far things and the edge of the screen lose detail first. What you hold or look at loses it last.
 
