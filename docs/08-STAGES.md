@@ -41,7 +41,7 @@ It is not a game yet: gray stone, one sun, nothing to touch. The app asks for no
 
 ## Stage 0, second part: Speed
 
-**State: built as version 0.1.2. It waits for your phone.** [What was measured so far](11-PHONE-MEASUREMENTS.md#run-3-app-012-26-december-2026-from-your-phone-all-numbers-count). By our own rule, a stage that misses its goal is repaired before the next one starts. So this comes before Stage 1.
+**State: 120 reached on your phone, but the picture is not clean yet.** Version 0.1.2 ran at 119.6 to 120.1 pictures a second on 26 December 2026, with a small picture of 256 x 560 pixels, and it smears where something is seen for the first time. [All numbers and the cause](11-PHONE-MEASUREMENTS.md#run-3-app-012-26-december-2026-from-your-phone-all-numbers-count). By our own rule, a stage that misses its goal is repaired before the next one starts. So this comes before Stage 1.
 
 ### Your part
 
@@ -76,6 +76,19 @@ In the report, the line **"Does the stone hold 120?"** is the answer.
 | Starting from the last picture with 2 x 2 pixels | Slower than with 4 x 4 on your phone. Taken out |
 | Boxes drawn by the chip | The slowest way on your phone. Taken out |
 | A softer sun, so that light can be guessed from farther away | Changed nothing. Taken out |
+
+## Stage 0, third part: The clean picture
+
+**State: a proposal. It starts when you say so.** It becomes version 0.1.3 of the same small app.
+
+1. **Light is never copied along.** Every small group of new pixels asks the sun itself. In the replay, wrong light while looking around fell from 7.75 to 0.39 %, for about 0.13 ms more.
+2. **Stone is made before it comes into view.** The app knows where you turn and walk. A few rays look a little past the edge of the screen, so that the stone there is fine when you see it. The most this can bring: from 30.9 % visibly wrong down to about 3.6 %, as on the second look. This is the largest piece of work, and not tried yet.
+3. **The chip runs at full speed.** The app tells Android how long a picture may take and how long it took. Android has a function for that. Whether your phone listens to it, only your phone can show. If it does not, the app tries larger pictures in bigger steps, so that the chip wakes up.
+4. **A larger picture.** With the chip at full speed, 384 x 840 pixels should fit: about 6.2 ms in the fast turn, calculated from your phone's numbers, not measured. The full 512 x 1112 would need about 10.5 ms there, so it only fits in calmer moments.
+5. **An honest check.** It says which part is wrong and why, for the still views and for the moving parts, each on its own. And it checks the first second of the fast turn, not only the end.
+
+- **You test:** the same as before. Look at new land in a fast turn.
+- **Good when:** the app says 120 and "right" for each part, and you see no smear and no blotches.
 
 ## Stage 1: The endless stone
 

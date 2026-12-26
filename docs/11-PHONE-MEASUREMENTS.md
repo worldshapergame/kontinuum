@@ -30,7 +30,7 @@ Battery 31 %, battery saver off. You said: *"it does smear but only for the firs
 | Slowest of 100 | 8.39 ms | 9.46 | 7.71 |
 | Speed of the chip, of its best | 51 % | 59 % | 69 % |
 | Picture size, also the smallest | 256 x 560 | 256 x 560 | 256 x 560 |
-| Voxels, up to | 1.1 pixels | 1.4 | 1.4 |
+| Voxels, up to (the middle of 12 seconds) | 1.1 pixels | 1.4 | 1.4 |
 | Pixels that get a ray | 5.2 % | 5.6 % | 5.9 % |
 | New nodes in a picture | 457 | 643 | 460 |
 | Last picture: shape wrong | 0.05 % | 1.66 % | 1.69 % |
@@ -84,6 +84,55 @@ Its rule: the answer is NO when one of these is true.
 - In the last picture of a moving part, more than 0.5 % was never seen by a ray. Yours in the fast turn: **1.11 %. Not passed.**
 
 So the stone itself is right, and its times do count. The words "see RAYS" were my mistake: they send you to the wrong part of the report.
+
+### Why it smears and looks like blotches
+
+**You were right: it is the first time that something is seen.** I replayed your three moving parts on the test chip, with the same picture of 256 x 560 pixels and with the costs that your phone reported. The replay came close to your phone: 6.5 to 6.8 ms for a picture, rays for 6 to 7 % of the pixels. **The percentages in this part are from the replay, not from your phone.**
+
+The fast turn, at the same place of the way:
+
+| | Waiting for finer stone | Visibly wrong brightness |
+| --- | --- | --- |
+| First time, after 1 second | 70.9 % | **30.9 %** |
+| Second time, 2.7 seconds later | 15.6 % | **3.6 %** |
+
+"Visibly wrong" means: more than 12 of 255 steps of brightness away from the right picture, also from the pixels around.
+
+**1. The blotches are a queue.** New stone starts as coarse blocks. Each pixel needs a new ray for every step finer. When you turn 90 degrees a second, a place is on the screen for only about 25 pictures, and your phone has time for about 6 rays for 100 pixels in each. So most pixels leave the screen before their turn comes. Until then you see the coarse block.
+
+**2. The smear is light that is copied.** A new pixel takes its light from the pixel beside it, and the next one copies that. So shadows are pulled along in the direction of the turn. The wrong places were 37 pixels long across and 23 down.
+
+**3. The small picture makes both larger.** Each of its pixels covers 3.75 x 3.75 points of the picture on the screen.
+
+What I tested, one change at a time, always the first second of the fast turn:
+
+| Change | Visibly wrong |
+| --- | --- |
+| None, as in 0.1.2 | 30.9 % |
+| The old order of new detail, before I changed it | 30.9 % |
+| Voxels never larger than 1.4 pixels | 32.0 % |
+| Each new place asks the sun itself | 31.2 % |
+| Several steps finer in one picture | 27.6 % |
+| One ray for 4 x 4 waiting pixels | 25.2 % |
+| The chip twice as fast | **12.1 %** |
+
+**So my change of the order is not the cause**, and larger voxels are not either. They are larger at the start than your report shows: up to 4 pixels in the first second of the replay. The 1.4 of your report is the middle of 12 seconds. After half a second the old order was even worse (21.3 % instead of 18.8 %).
+
+### The numbers that looked bad
+
+- **Still coarse, 30.55 % in the fast turn:** the queue from above. These pixels show stone that is less fine than it should be.
+- **Not seen yet, 1.11 % in the fast turn:** new pixels that got no ray in that picture, because its time was used up. They show a copy of what is beside them. In the replay, too, some pictures had no time for all of them: in the worst one, 94 of 100 new pixels got their ray.
+- **Light wrong, 5.25 % while looking around:** the copied light again. Once it is wrong, it stays for seconds, because old pixels ask the sun only rarely. In the replay after 7 seconds:
+
+| Looking around | Light wrong | Whole picture, calculated |
+| --- | --- | --- |
+| As in 0.1.2 | 7.75 % | 6.54 ms |
+| Each fourth check asks the sun: now every one | 1.74 % | 6.64 ms |
+| **Each new place asks the sun itself** | **0.39 %** | 6.67 ms |
+
+### Why the picture was so small
+
+The chip ran at only 51 to 69 % of its best speed. It lowers its speed when it has time to spare, and the app then believed that a larger picture would not fit. So the app and the chip held each other down.
 
 ## Version 0.1.2 before your phone had it
 

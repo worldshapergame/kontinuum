@@ -19,6 +19,7 @@
 | [NanoReview](https://nanoreview.net/en/soc/qualcomm-snapdragon-7s-gen-4) | About 589 GFLOPS | Summary |
 | [Flutter issue 160952](https://github.com/flutter/flutter/issues/160952), [Hyper120](https://github.com/Rohan-Reyes/Hyper120) | Xiaomi's 60 Hz limit for games | Summary |
 | [Android thermal API](https://developer.android.com/games/optimize/adpf/thermal) | How to see heat coming | Summary |
+| [Android performance hints](https://developer.android.com/ndk/reference/group/a-performance-hint) | How an app tells the system how long a picture may take and how long the chip needed | Read |
 | [Game Super Resolution 2](https://www.qualcomm.com/developer/blog/2024/10/introducing-snapdragon-game-super-resolution-2), BSD-3 | Upscaler | Summary |
 | [Loading code on Android](https://github.com/agnostic-apollo/Android-Docs/blob/master/site/pages/en/projects/docs/apps/processes/app-data-file-execute-restrictions.md) | An app may load libraries it built itself | Summary |
 
