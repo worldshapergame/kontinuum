@@ -1,0 +1,27 @@
+// The thin C layer of Stage 0: Vulkan. Goose says what to do (src/), these functions only do it.
+// Goose sees them through src/phone.goose. All of them are called from one thread, and they wait until the work is done.
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+typedef struct { uint8_t *data; int64_t len; } Bytes;                 // a slice of Goose
+typedef struct { uint8_t *base; int64_t len; } OutHead;                // a growable list of Goose: the layout belongs to the pinned Goose v2026.6
+typedef struct { uint8_t *top; } OutStack;
+typedef struct { OutHead *head; OutStack *stack; } Out;
+static inline void out_bytes(Out out, const void *bytes, int64_t n) {
+    if (n <= 0) return;
+    memcpy(out.stack->top, bytes, (size_t)n);
+    out.stack->top += n;
+    out.head->len += n;
+}
+static inline void out_text(Out out, const char *text) { out_bytes(out, text, (int64_t)strlen(text)); }
+
+// Everything that is written on a line of the report when something does not work.
+void trouble(const char *how, ...) __attribute__((format(printf, 1, 2)));
+extern char trouble_text[2048];
+
+// What the starter gives: the window of the phone, or nothing when it runs without one.
+extern void *gpu_window;
+bool k_stopped(void);
+void step(const char *what, const char *name);                      // written down, so that a crash can say where it was
