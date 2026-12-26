@@ -33,6 +33,15 @@ Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). 
 | Pixels that get a ray | 3.4 % | 5.3 % | 3.6 % |
 | Rays that look ahead, in each picture | 480 | 5,040 | 290 |
 
+**The start of a sudden turn is the worst moment:**
+
+| Turning fast, after | 0.1 s | 0.2 s | 0.3 s | 1 s | 5 s | 10 s |
+| --- | --- | --- | --- | --- | --- | --- |
+| Blotches | 14.0 % | 20.7 % | **23.2 %** | 16.0 % | 10.4 % | 6.8 % |
+| Time for a picture, calculated | 7.00 ms | 7.01 | 7.09 | 7.23 | 7.22 | 7.17 |
+
+The app cannot know that you will turn before you do. So in the first moment the stone at the side is not ready yet. A small bump stands on the skyline there.
+
 **What can go wrong:** at 45 % of its speed, as in run 3, the chip would need about 14 to 15 ms for a picture of this size in the fast turn. Then it would not hold 120. So everything depends on the chip running faster now. The report shows it. At 80 % it would still just hold: 8.09 ms, 0 % late, 17.5 % in blotches.
 
 ### What changed
@@ -59,16 +68,25 @@ If your phone does not listen, there is a second way. While the chip runs slower
 
 ### Seen in the app, on the virtual phone
 
-I ran the whole check there and looked at 20 pictures of its moving parts. Fine stone, no gray, no black holes. The app's own answers: stone right **YES**, clean while it moves **YES**, at worst 4.9 % in blotches, 0.00 % not seen yet.
+I ran the whole check there twice and looked at 40 pictures of its last part, where it moves:
 
-**That is easier than on your phone,** because the test chip has as much time as it wants. It shows only 3 to 11 pictures a second.
+| The app's own answers | First run | Second run |
+| --- | --- | --- |
+| Is the stone right? | **YES** | **YES** |
+| Is it clean while it moves? | **YES** | **ALMOST** |
+| Blotches at worst | 4.9 % | 22.2 %, at the end of the fast turn |
+| Not seen yet | 0.00 % | 0.00 % |
+
+The test chip shows only 3 to 11 pictures a second there, so the eye jumps up to 15 degrees or more from one picture to the next. How much it gets done changes from run to run. That is the difference between the two.
+
+39 of them show fine stone, without gray and without black holes. One, at the start of a fast turn, had gray dots all over the sky. I replayed that moment at 120 pictures a second: no dots there. If you ever see dots in the sky on your phone, tell me.
 
 Then I turned in walk mode, the same way with 0.1.3 and with 0.1.4:
 
 - **0.1.3:** where new land came in, huge gray blocks stood in the picture for more than a second. Some reached the top of the screen.
 - **0.1.4:** fine stone at once. The skyline had small spikes for a moment.
 
-Stick, arrows, looking around and "Back" work as before. No file of walk mode was changed.
+Stick, ▲, ▼, looking around and "Back" work as before. I tried each one and looked at the pictures. No file of walk mode was changed.
 
 ### What I tried and did not keep
 
@@ -83,7 +101,7 @@ Stick, arrows, looking around and "Back" work as before. No file of walk mode wa
 
 ### What is still not perfect
 
-- **16 % blotches in the first second of a fast turn.** Less than a third of before, but not zero. What is left are mostly voxels of 4 pixels, because making new stone has only 0.7 to 1.4 ms of each picture.
+- **16 to 23 % blotches in the first second of a sudden fast turn.** Less than a third of before after one second, but not zero. What is left are mostly voxels of 4 pixels, because making new stone has only 0.7 to 1.4 ms of each picture.
 - **The skyline is about 3 pixels too high** while you turn fast, for the same reason.
 
 ### All tests
