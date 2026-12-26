@@ -6,6 +6,7 @@
 #include "common.glsl"
 #include "colour.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
+shared uint bright, right;
 bool fits(uvec2 s, ivec2 p) {                 // does the right picture have this depth here?
     if (any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height) return false;
     uvec2 r = seen[pc.at_before + place(p)];
@@ -20,6 +21,14 @@ bool same_light(uvec2 s, ivec2 p) {
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     int i = place(pixel);
+    uint me = gl_LocalInvocationIndex;
+    if (me == 0u) bright = right = 0u;
+    barrier();
+    // Blotches: is this whole patch of 8 x 8 pixels too bright or too dark? Single pixels may differ a little, that is only the grain of the stone.
+    atomicAdd(bright, uint(colour_of(seen[pc.at_now + i].y).y * 255.0 + 0.5));
+    atomicAdd(right, uint(colour_of(seen[pc.at_before + i].y).y * 255.0 + 0.5));
+    barrier();
+    if (me == 0u && (pc.flags & 32) == 0 && abs(float(bright) - float(right)) > 64.0 * 8.0) atomicAdd(told[30], 1u);
     uvec2 r = seen[pc.at_before + i], s = seen[pc.at_now + i];
     if ((pc.flags & 32) != 0) {
         float t = far[pc.at_now + i], z = deep_of(s.x) * length(along(cameras[pc.now], vec2(pixel) + 0.5));
@@ -42,4 +51,16 @@ void main() {
     if ((s.y & GUESS) != 0u) atomicAdd(told[21], 1u);
     if ((s.y & EMPTY) != 0u) atomicAdd(told[22], 1u);
     if ((s.y & (POOR | UNLIT)) != 0u) atomicAdd(told[23], 1u);
+    // Would a person see it? Only if no pixel of the right picture, here or beside here, is about as bright.
+    float off = 9.0;
+    bool known = false;
+    for (int k = 0; k < 9; k++) {
+        uint y = seen[pc.at_before + place(clamp(pixel + ivec2(k % 3, k / 3) - 1, ivec2(0), ivec2(pc.width, pc.height) - 1))].y;
+        off = min(off, abs(colour_of(y).y - a.y));
+        known = known || ((y ^ s.y) & LIT) == 0u;
+    }
+    if (off > 12.0 / 255.0) {
+        atomicAdd(told[25], 1u);
+        atomicAdd(told[(s.y & GUESS) != 0u ? 26 : !known ? 27 : (s.y & POOR) != 0u ? 28 : 29], 1u);     // why: no ray yet, light, coarse stone, something else
+    }
 }

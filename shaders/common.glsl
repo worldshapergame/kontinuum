@@ -51,6 +51,7 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
     uint path[16];                                                              // the nodes around the eye: path[k] has cells of 2^2k units. Down to 2^path_low
     uint thick_x, thick_y, thick_z, thicks;                                     // for thick.comp: tiles of 8 x 8 pixels with many holes
     uint lent, late, make_first, make_most;                                     // lent: pixels with the light of a neighbour. late: wishes that can wait, in the second part
+    uint scouts, scouts_missing;                                                // rays that looked ahead (scout.comp), and how many of them met missing detail
 } control;
 layout(std430, binding = 3) WISH_W buffer Wishes { uvec4 wish[]; };                  // xyz: a place inside the cell, w: pack_node
 #define WISH_PART min(uint(wish.length()) / 2u, uint(pc.wishes))                      // so many fit into each part
@@ -81,9 +82,11 @@ layout(push_constant) uniform Push {
     int shift_x, shift_y;       // how far the middle of the picture moved, in old pixels
     int holes, poor, check;     // how many of the pixels of each kind get a ray, of 65536
     int check_at;               // whose turn it is
-    int room, wishes;           // at most so much work for rays (a ray where nothing is known counts 3), and so many nodes to make
+    int room, wishes;           // at most so much work for rays (a ray where nothing is known counts 2), and so many nodes to make
     int most;                   // pixels of the largest picture
     float fine;                 // the largest voxel, in pixels
+    int lead_x, lead_y;         // so many pixels beside the picture scout.comp looks ahead: right and down, or left and up below 0
+    int scouts_x, scout_at;     // the first groups look sideways, the others up or down; whose turn it is
 } pc;
 
 #define SKY 1e30

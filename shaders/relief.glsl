@@ -11,6 +11,16 @@ float chance(uvec3 c, uint k) {
     h ^= h >> 15; h *= 0x2c1b3c6du; h ^= h >> 13;
     return float(h & 0xffffu) * (2.0 / 65535.0) - 1.0;
 }
+// How the ground leans at place p, down to waves that are `wide` units long, and its shade. `node`: what the node there knows, whose cells are 2^shift units large. It holds only
+// waves that are long for it. So each pixel gets its own colour, however coarse the stone still is: in 0.1.2 up to 64 cells had one colour, and coarse stone looked like blotches.
+vec4 wave(uvec3 p, vec3 more, int k);
+uint fine_look(uvec3 p, uint node, int shift, float wide) {
+    int least = clamp(int(ceil(log2(max(wide, 1.0)))), 1, 24);
+    vec3 up = normalize(vec3(ivec3(p - MIDDLE))), long_ones = direction(node), lean = vec3(0.0);
+    for (int k = min(shift + 3, LONGEST); k >= least; k--) lean += wave(p, vec3(0.0), k).xyz;
+    uint shade = uint(chance(p >> uint(least + 1), 77u) * 3.75 + 4.0);
+    return pack_look(normalize(long_ones / max(dot(long_ones, up), 0.2) - lean), shade);
+}
 // One wave at place p: xyz its slope for each unit, w its height.
 vec4 wave(uvec3 p, vec3 more, int k) {
     uvec3 c = p >> k;

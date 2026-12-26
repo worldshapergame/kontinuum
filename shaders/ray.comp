@@ -11,16 +11,9 @@
 #define LIST_W
 #define TOLD_W
 #include "walk.glsl"
+#include "relief.glsl"
 layout(local_size_x = 64) in;
 shared uint many, first, missing, mine[64];
-
-// 0: does not know. 1: shadow. 2: sun.
-uint light_beside(ivec2 p, float z) {
-    if (any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height || blocks[place(p)] == NOBODY) return 0u;
-    uvec2 o = seen[pc.at_now + place(p)];
-    bool good = (o.y & (EMPTY | GUESS | UNLIT)) == 0u && abs(deep_of(o.x) - z) <= 0.02 * z;
-    return good ? 1u + (o.y >> 26 & 1u) : 0u;
-}
 
 void main() {
     uint job = gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
@@ -52,29 +45,17 @@ void main() {
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);
         if (f.t < 1e29) {
             float z = f.t / len;
+            f.look = fine_look(eye + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * size * f.t);
             bool hole = (e >> 23 & 1u) != 0u, asks = (e >> 22 & 1u) != 0u;
             bool same = !hole && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - z) < 0.02 * z;
             s = uvec2(pack_where(z, vec2(0.5)), f.look | was.y & (LIT | LENT));
             if (f.missing) { s.y |= POOR; atomicAdd(missing, 1u); }
+            // Light is never copied along from old pixels: in 0.1.2 a new pixel took it from the one beside it, and shadows were pulled over the screen. Now each group of
+            // 2 x 2 new pixels asks the sun, and so does every pixel whose stone has just become fine: what it knew was the light on the coarse stone.
+            bool fine_now = !hole && (was.y & POOR) != 0u && !f.missing && (e >> 24 & 1u) == 0u;
             if (dot(direction(f.look), vec3(pc.a, pc.b, pc.c)) <= 0.0) s.y &= ~(LIT | LENT);
-            else if (hole) {
-                // A neighbour that is as deep knows if the sun is there. Only where none does, the sun is asked. flags 64: always ask.
-                // One after the other and not as a loop: from a loop, one compiler (Mesa) made a program that copied shadow where there was light.
-                uint said = 0u;
-                if ((pc.flags & (16 | 64)) == 0) {
-                    said = light_beside(pixel - ivec2(1, 0), z);
-                    if (said == 0u) said = light_beside(pixel + ivec2(1, 0), z);
-                    if (said == 0u) said = light_beside(pixel - ivec2(0, 1), z);
-                    if (said == 0u) said = light_beside(pixel + ivec2(0, 1), z);
-                }
-                if (said == 2u) s.y |= LIT;
-                if (said == 1u) s.y &= ~LIT;
-                bool known = said != 0u;
-                if (!known && asks) mine[atomicAdd(many, 1u)] = e;
-                else if (!known) s.y |= UNLIT;
-            }
-            else if (asks) mine[atomicAdd(many, 1u)] = e;
-            else if (!same) s.y |= UNLIT;
+            else if (asks || fine_now) mine[atomicAdd(many, 1u)] = e;
+            else if (hole || !same) s.y |= UNLIT;
         }
         seen[i] = s;
 #ifdef TELL
