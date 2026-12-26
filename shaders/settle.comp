@@ -64,7 +64,7 @@ void main() {
             else if (crack) {                                                        // the farther of the two: what comes into sight was behind
                 ivec2 beside = row ? ivec2(l > r ? -1 : 1, 0) : ivec2(0, u > d ? -1 : 1);
                 s = old_of(pixel + beside, row ? max(l, r) : max(u, d), p);
-                s = uvec2(pack_where(p.z, vec2(0.5)), s.y | POOR);
+                s = uvec2(pack_where(p.z, vec2(0.5)), s.y | POOR | LENT);
             } else {
                 Camera c = cameras[pc.now];
                 vec3 q = vec3(vec2(pixel) + 0.5, 1.0), o = vec3(dot(c.back[0].xyz, q), dot(c.back[1].xyz, q), dot(c.back[2].xyz, q));
@@ -89,6 +89,7 @@ void main() {
         atomicAdd(poor, 1u);
         ray = dice < uint(pc.poor);
         if ((s.y & UNLIT) != 0u) how = 1u << 22;                                // it waits for its light: asks the sun itself
+        else if (crack) how = 1u << 24;                                         // the light is that of its neighbour, one pixel away
     } else {                                                                    // each pixel once while pc.check_at goes from 0 to 65536
         uint x = uint(pixel.x), y = uint(pixel.y), z = x ^ y;
         uint order = (z & 1u) << 5 | (y & 1u) << 4 | (z >> 1 & 1u) << 3 | (y >> 1 & 1u) << 2 | (z >> 2 & 1u) << 1 | (y >> 2 & 1u);
@@ -111,7 +112,7 @@ void main() {
             uint corner = me & ~9u, quad = light[me >> 5] >> (corner & 31u) & 0x303u;
             if (uint(findLSB(quad)) != me - corner) how = 1u << 23;
         }
-        atomicAdd(load, hole ? 3u : 1u);
+        atomicAdd(load, hole ? 2u : 1u);
         mine[atomicAdd(many, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | how;
     }
     barrier();
