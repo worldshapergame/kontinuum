@@ -42,6 +42,7 @@ On Linux, with Python 3 and nothing else installed:
 ```
 python3 scripts/build.py          the app for the phone
 python3 tests/run.py              the ray tests, on a graphics chip made of software
+python3 tests/run.py swift        the same with another compiler (also: newer, checked, large)
 python3 tests/phone.py on         a virtual phone with Android 16
 python3 tests/phone.py check      the whole check on it
 ```
@@ -52,7 +53,7 @@ python3 tests/phone.py check      the whole check on it
 
 ## How I test without your devices
 
-- The real shaders run here on a slow software graphics chip. That shows whether the result is **right**, not how fast it is.
+- The real shaders run here on three slow software graphics chips with different compilers. That shows whether the result is **right**, not how fast it is.
 - Mesa's compiler counts the instructions for your exact chip.
 - The Windows version runs here in Wine.
 - **Only your phone can say how fast it is and how it feels.** That is why you test every stage.

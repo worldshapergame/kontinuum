@@ -2,6 +2,81 @@
 
 Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). Newest first. Each run says what counts and what does not.
 
+## Version 0.1.2: waiting for your phone
+
+**No number in this part is from your phone.** They are from the test chips here, which are made of software. Counts of work are the same on every chip: in run 2 your phone and the test chip counted the same steps. Times are not.
+
+### Was 120 reached on the virtual phone? No
+
+It cannot be reached there. Its screen shows 60 pictures a second at most, and a normal processor plays the graphics chip. This is its last full check (26 December 2026):
+
+| ms for 128 x 280 pixels | From zero | As in 0.1.1 | New way | With light, new detail and colour |
+| --- | --- | --- | --- | --- |
+| An arm's length away | 4.35 | 3.38 | **1.82** | 2.42 |
+| Standing, turning fast | 39.19 | 19.69 | **3.12** | 3.92 |
+| On a hill, 30 m a second | 35.55 | 17.13 | **1.86** | 2.28 |
+| Standing, walking fast | 37.81 | 19.83 | **3.58** | 4.31 |
+
+So on the same chip, finding what each pixel sees is 2 to 9 times faster than in 0.1.1. These times change a lot with what else this computer does: in a busy run the slowest view took 11.06 ms.
+
+Whole pictures there, at 8.33 ms for 120:
+
+| | Pictures a second | Whole picture | Of that, enlarging | Shape wrong in the last picture | Not seen yet |
+| --- | --- | --- | --- | --- | --- |
+| Looking around | 16.1 | 43.14 ms | 17.49 ms | 0.59 % | 0.00 % |
+| Turning fast | 14.9 | 48.16 ms | 15.91 ms | 2.74 % | 0.00 % |
+| Walking fast | 18.0 | 35.19 ms | 15.52 ms | 1.31 % | 0.00 % |
+
+Enlarging the picture to the screen alone takes twice the time of a whole picture there. On your phone it took 0.57 ms.
+
+### The work, counted at the size of your phone
+
+512 x 1112 pixels. Reads of the stone's tree for one picture:
+
+| View | 0.1.1, seeing | 0.1.2, seeing | 0.1.2, light | Pixels that get a ray | Pixels that ask the sun |
+| --- | --- | --- | --- | --- | --- |
+| An arm's length away | 11.5 million | 0.3 to 0.4 million | 0.6 million | 5 to 7 % | 0.5 % |
+| Standing, turning fast | 23.2 million | 2.6 to 2.7 million | 1.1 to 1.4 million | 8 to 9 % | 1.1 to 1.5 % |
+| On a hill, 30 m a second | not counted | 0.5 to 0.6 million | 0.2 to 0.3 million | 3 to 4 % | 0.3 to 0.4 % |
+| Standing, walking fast | 21.1 million | 1.1 to 1.2 million | 0.5 to 0.8 million | 6 to 7 % | 0.5 to 0.8 % |
+
+Two numbers stand for new land and for land that was seen before. In 0.1.1 the light came on top, too: one ray for 8 pixels.
+
+Not in this table: moving and settling. They do a fixed small job for every pixel. **How long that takes on your phone, nobody knows yet.** It is the first thing I will look at in your report.
+
+### Is the picture right?
+
+Compared with a picture where every pixel gets its own ray from zero. "Wrong" means: more than one pixel away from where it should be. Land that was seen before, 512 x 1112 pixels:
+
+| View | Shape wrong | Light wrong |
+| --- | --- | --- |
+| An arm's length away | 0.00 % | 0.06 % |
+| Standing, turning fast | 0.02 % | 0.26 % |
+| On a hill, 30 m a second | 0.00 % | 0.15 % |
+| Standing, walking fast | 0.01 % | 0.27 % |
+
+- **When you turn fast into new land**, 3.2 % are wrong in shape, and 10.9 % still wait for finer stone. That is at the edge where the new land comes in.
+- In no view was a pixel gray or empty.
+- All tests give the right picture on three different compilers, and Vulkan's own checker found no mistake.
+
+### New detail and memory
+
+New detail may take 0.8 ms of a picture. With the speed of your phone (up to 2,829 nodes in a millisecond) the test chip counted for 12 seconds of each part:
+
+| | Voxels, on average | Memory at the end |
+| --- | --- | --- |
+| Looking around | 1.2 pixels | 85 of 128 MB |
+| Turning fast | 2.0 pixels, in the first 2 seconds 3.0 | 110 of 128 MB |
+| Walking fast | 2.1 pixels | 109 of 128 MB |
+
+So while you walk or turn fast into new land, the stone is a little blockier than one pixel. If the memory should get full earlier on your phone, the app ends that part before, and the report says so. The check of the last picture makes its own new stone, so it always has room.
+
+### What went wrong on the way
+
+- **A compiler trap.** One loop in the new light was translated wrongly for the test chip: 3 to 20 of 100 pixels had wrong light. The same source was right on another compiler. It is written without a loop now, and all three agree.
+- **The control took too much away.** On a chip that is far too slow it cut the rays so much that most of the picture was not seen yet. Now the rays for new places come first, whatever it costs.
+- **The memory could get full** in the middle of a test. Then one large gray block covers the view. Each part starts with an empty memory now, and ends before it is full.
+
 ## Run 2: app 0.1.1, 26 December 2026. All numbers count
 
 Battery 37 %, battery saver off. Installed over 0.1.0. The report: *"Is the stone on the picture right? YES"*.
@@ -106,7 +181,7 @@ The way out is not faster code for the same work. It is **less work**. These cou
 
 What follows from this: [Stage 0, second part](08-STAGES.md#stage-0-second-part-speed).
 
-To count again: `patch -p1 < evidence/counts.patch` in a copy of the source, then `python3 tests/run.py 512 1`. The first number is the width of the picture (512 or 288), the second one the view (0 to 3).
+To count again, in the source of version 0.1.1: `patch -p1 < evidence/counts.patch` in a copy of the source, then `python3 tests/run.py 512 1`. The first number is the width of the picture (512 or 288), the second one the view (0 to 3).
 
 ## Run 1: app 0.1.0, 26 December 2026. Only some numbers count
 

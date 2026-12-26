@@ -19,11 +19,11 @@ A new version installs over the old one, and your kosmoses stay.
 
 ## Stage 0: The check
 
-**State: one goal reached, one missed.** Version 0.1.1 ran on your phone on 26 December 2026. The screen shows a true 120.1, own code runs, and the stone is drawn right. **But no way of tracing is fast enough:** the best one takes up to 34.88 ms, and a whole picture 40.41 ms instead of 8.33 ([all numbers](11-PHONE-MEASUREMENTS.md)).
+**State: one goal reached, one open.** Version 0.1.1 ran on your phone on 26 December 2026. The screen shows a true 120.1, own code runs, and the stone is drawn right. But a whole picture took 40.41 ms instead of 8.33. So the second part, speed, follows below.
 
 A tiny app, a few minutes of your time. It answers what could break the whole plan.
 
-- **In it:** a moving pattern that shows the true speed of the screen, tests of three ways to trace rays, and a piece of code that the app compiles and loads by itself.
+- **In it:** a moving pattern that shows the true speed of the screen, tests of the ways to trace rays, and a piece of code that the app compiles and loads by itself.
 - **You test:** start it, wait, paste the report.
 - **Good when:** the screen truly shows 120, and one way of tracing is fast enough.
 
@@ -31,34 +31,53 @@ What it does, in this order:
 
 1. **The screen.** Two moving bars. The upper one moves in every picture, the lower one 60 times a second. The app counts when each picture truly reached the screen: without a wish, with the wish for 120, and with the fastest mode. If it stays below 100, it asks you to slide a finger over the screen, because some phones only speed up then.
 2. **The graphics chip.** How much it can calculate, read and copy in a second.
-3. **Rays.** The same stone seen in four ways: an arm's length away, turning fast, on a hill, walking fast. Each is traced from zero, from the last picture (with blocks of 4 x 4 and of 2 x 2 pixels), and with boxes that the chip draws. It also compares the pictures, so that a fast way that shows something wrong is found out. You should see gray stones, and a black sky in all views but the first.
+3. **Rays.** The same stone seen in four ways: an arm's length away, turning fast, on a hill, walking fast. Each is traced from zero, as in 0.1.1, and in the new way. The app compares the pictures, so that a fast way that shows something wrong is found out. You should see gray stones, and a black sky in all views but the first.
 4. **Own code.** The app writes a small program in Goose, builds it on your phone and runs it. Mods need this.
-5. **A whole picture**, for 40 seconds: rays, new detail, sunlight, colour, enlarging. It shows whether the phone gets slower as it gets warm.
+5. **Whole pictures, held at 120.** Three parts of 12 seconds: looking around, turning fast, walking fast. The app chooses for each picture how much it can do in the time.
 
 The report shows the answers first and all numbers below them. If the app is interrupted or stops by itself, open it again: it shows how far it came, and that is also worth sending.
 
-**Tested before it came to you:** the whole check ran to its end on a virtual phone with Android 16, and the checker for Vulkan (the way to the graphics chip) found no mistake. That was also true for 0.1.0, and still the stone was missing on your phone: a virtual phone has no real graphics chip and forgives things that a real one does not. So **0.1.1 checks its own picture** and says in the report if it is wrong.
-
-It is not a game yet: grey stone, one sun, nothing to touch. The app asks for no permissions and never goes online.
+It is not a game yet: gray stone, one sun, nothing to touch. The app asks for no permissions and never goes online.
 
 ## Stage 0, second part: Speed
 
-**State: a proposal. It starts when you say so.** By our own rule, a stage that misses its goal is repaired before the next one starts. So this comes before Stage 1.
+**State: built as version 0.1.2. It waits for your phone.** [What was measured so far](11-PHONE-MEASUREMENTS.md#version-012-waiting-for-your-phone). By our own rule, a stage that misses its goal is repaired before the next one starts. So this comes before Stage 1.
 
-It is the same small app, and again only gray stone. It tries faster ways, one by one, and measures each part alone:
+### Your part
 
-1. **Trace only what is new.** This should help the most. When you turn fast, 97 of 100 pixels were already there in the picture before. When you walk fast, more than 99 of 100. Today the app traces all of them again. The new way moves them to their new place, traces the new ones, and checks a part of the old ones in turn.
-2. **The same for the light.** The stone remembers its light. Only new places get a light ray, and a few old ones in turn.
-3. **Begin deeper in the tree.** Today every ray starts at the root. Outdoors that is about 9 of 37 to 41 reads, close up 15 of 20.
-4. **Larger voxels and a smaller picture for hard moments.** At the lowest setting a picture needs 5 million reads instead of 21 to 23 million. That helps, but alone it is not enough.
+Start it, wait, tap "Copy report" and paste it here. Before each of the three moving parts at the end it makes the stone new. That takes a moment.
 
-- **You test:** start it, wait, paste the report. And look whether anything smears or flickers.
-- **Good when:** a whole picture stays below 8.33 ms with some reserve, and your phone shows 120.
+Look at the moving parts and tell me about:
+
+- **Smooth?** Does it look like 120 when it turns, or does it stutter?
+- **Holes:** gray or black places inside the stone.
+- **Smears:** stone that is pulled long, or a ghost behind an edge.
+- **The edge of the screen while it turns:** new land comes in there. It may look blocky for a moment. Is that all right for you, or ugly?
+- **Flicker** of light and shadow.
+- **Sharpness:** does the whole picture get softer and sharper again?
+
+In the report, the line **"Does the stone hold 120?"** is the answer.
+
+- **Good when:** it says YES, and you like what you see. It says YES when all three parts have more than 115 pictures a second and more than 95 of 100 in time.
 - **If not:** I show you the best I have, and we decide together what to give up.
+
+### What I tried
+
+| Idea | Result |
+| --- | --- |
+| **Trace only what is new** | Works. It saves the most. 3 to 9 of 100 pixels get a ray |
+| **The same for the light** | Works. 0.3 to 1.5 of 100 pixels ask the sun |
+| **Begin deeper in the tree** | Works. Each ray begins at the depth of its neighbours, and at the deepest node that holds both the eye and that place |
+| **Larger voxels, smaller picture** | Works as a control for hard moments. It learns from the last pictures what fits |
+| Four thick rays that find the empty space first | A small help: 18 of 100 reads less where whole areas are new. Kept |
+| Taking back places that got lost between two pixels | A large help that I had not planned: it halved the number of rays. Kept |
+| Starting from the last picture with 2 x 2 pixels | Slower than with 4 x 4 on your phone. Taken out |
+| Boxes drawn by the chip | The slowest way on your phone. Taken out |
+| A softer sun, so that light can be guessed from farther away | Changed nothing. Taken out |
 
 ## Stage 1: The endless stone
 
-It starts when the speed is solved. Its goal is 120 pictures a second, and today it would get 25.
+It starts when the speed is solved on your phone and you say so.
 
 The smallest thing that proves the engine.
 

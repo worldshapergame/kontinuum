@@ -4,11 +4,14 @@ Ordered by how much damage it could do.
 
 | Risk | What we know | When we find out | If it goes wrong |
 | --- | --- | --- | --- |
-| Rays are slower than calculated | **It happened.** 29 to 35 ms outdoors on your phone, where 1.6 was the plan | Now | [Speed first](08-STAGES.md#stage-0-second-part-speed): trace only what is new. If that is not enough, I show you the best I have, and we decide what to give up |
+| Rays are slower than calculated | **It happened** in 0.1.1: 29 to 35 ms outdoors on your phone, where 1.6 was the plan. 0.1.2 needs about an eighth of the reads or less, [counted on the test chip](11-PHONE-MEASUREMENTS.md#version-012-waiting-for-your-phone) | When you run 0.1.2 | I show you the best I have, and we decide what to give up |
+| Mistakes that stay, because pixels are kept from picture to picture | Compared with a picture made from zero: small, see the same page. **Smears that only an eye notices** are not excluded | When you run 0.1.2 | More pixels are looked at again in each picture |
+| A compiler for graphics chips translates my code wrongly | **It happened twice.** In 0.1.0 on your phone (a packed number), and now on the test chip: one loop gave wrong light in 3 to 20 of 100 pixels | Every stage | The tests run on three different compilers that must agree. And the app checks its own picture on your phone |
+| The stone's memory gets full | A walk of 12 seconds fills up to 109 of 128 MB. Then new ground cannot be made | Stage 1 | Stage 0 starts each part with an empty memory. The real engine has to forget what nobody sees any more |
 | Your chip does something else than the test chip here | Happened in 0.1.0: gray instead of stone. **Repaired on your phone** in 0.1.1 | Every stage | The app checks its own picture and says what is wrong |
 | ~~The screen stays at 60 Hz~~ | **Solved:** a true 120.1 on your phone | Done | |
 | 120 does not hold on a warm phone | 40 seconds of full work did not warm it: 0.33 before and after (1 = slows down). Ten minutes are not tried | Every stage | The detail control lowers more. If that looks bad, I show you and we decide |
-| Making new detail when you turn fast | The most expensive part in my test | Stage 1 | Fast turns look coarser for a moment |
+| Making new detail when you turn fast | The chip is fast enough for all of it only after a moment: voxels are about 3 pixels large at first, counted with the speed of your phone | When you run 0.1.2 | Fast turns look coarser for a moment |
 | Noisy or slow light | Few rays per picture | Stage 1 | Larger light blocks, longer memory |
 | You can see solids change their way of moving | Never done in this form | Stage 4 | Fewer ways, later changes |
 | Building mods on a real phone | **A small program works on your phone.** It runs 2.8 times slower than one built on a PC. A whole game is not tried | Stage 3 | Build on the PC, use on the phone |
@@ -44,6 +47,8 @@ Rays that met only sky in the last picture are counted as free here. The test go
 
 So starting from the last picture saves two thirds to three quarters of the steps, not the nine tenths that the small test promised. The pictures are right: at most 0.006 % of the pixels differed from tracing from zero, with boxes 0.15 %.
 
+The way with 2 x 2 pixels and the boxes are gone from the source since 0.1.2: both were slower on your phone.
+
 - **The same in the size of your phone** (512 x 1112), also counted on the test chip here:
 
 | View | From zero | Last picture, 4 x 4 | Last picture, 2 x 2 | Reads for one picture, 2 x 2 |
@@ -53,7 +58,7 @@ So starting from the last picture saves two thirds to three quarters of the step
 | Standing, walking fast | 102 | 24 | 18 | 17.3 million |
 | On a hill, 30 m a second | 88 | 22 | 17 | 14.4 million |
 
-**Your phone needs 29 to 35 ms for it outdoors** (4 x 4), and 7 ms at an arm's length. It counted the same steps as the test chip here. With 2 x 2 blocks there are fewer steps, but it takes longer (36 to 43 ms outdoors), so carrying the last picture over costs a lot, too. [All numbers](11-PHONE-MEASUREMENTS.md).
+**Your phone needs 29 to 35 ms for it outdoors** (4 x 4), and 7 ms at an arm's length. It counted the same steps as the test chip here. With 2 x 2 blocks there are fewer steps, but it takes longer (36 to 43 ms outdoors), so carrying the last picture over costs a lot, too. [All numbers, also those of the new way](11-PHONE-MEASUREMENTS.md).
 
 - **Strokes** (`strokes.py`): 1,500 artificial strokes, packed: 28 bytes each when exact to 1/16 of the brush, 19 at 1/8, 11 at 1/4.
 
