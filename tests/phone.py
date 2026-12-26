@@ -246,7 +246,7 @@ def leave():
     wait(phone, '1 of 5', 100)
     time.sleep(3)
     phone.shell('input keyevent HOME')
-    print(wait(phone, 'finished with 2', 60)[-300:])
+    print(wait(phone, 'finished with 2', 60)[-120:])
     phone.shell(f'am start -W -n {APP}/.CheckActivity')
     time.sleep(1)
     phone.shell('logcat -c')

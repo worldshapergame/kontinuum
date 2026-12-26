@@ -12,6 +12,7 @@ let RADIUS = 1945600000.0;                  // 950 km
 let POSES: i32 = 8;                         // the eye moves through this many pictures, forth and back
 
 struct View { name: u8[..32], height: f64, pitch: f64, speed: f64, turn: f64 }   // metres, degrees, metres a second, degrees a second
+struct Right { steps: f64, sky: f64 }   // what tracing from zero has to count in a view: steps of a ray, per cent of sky
 fn views() -> View[4] {
     [View { "an arm's length away", 0.5, -70, 0.2, 0 }, View { "standing, turning fast", 1.7, -6, 0, 90 },
      View { "on a hill, 30 m/s", 100, -8, 30, 0 }, View { "standing, walking fast", 1.7, -6, 5, 0 }]
@@ -24,7 +25,7 @@ fn unit(a: Vec) -> Vec { a / sqrt(dot(a, a)) }
 
 struct Pipes {
     zero: i32, zero_ask: i32, zero_tell: i32, last: i32, last_ask: i32, last_tell: i32, fine: i32, fine_ask: i32, fine_tell: i32, carry_fine: i32, holes: i32, holes_tell: i32,
-    carry: i32, make: i32, plan: i32, boxes: i32, shadow: i32, shadow_ask: i32, shadow_tell: i32, shade: i32, ground: i32
+    carry: i32, make: i32, plan: i32, boxes: i32, shadow: i32, shadow_ask: i32, shadow_tell: i32, shade: i32, ground: i32, peek: i32
 }
 struct World {
     width: i32, height: i32, pixels: i32,   // of the picture that is worked out
@@ -39,7 +40,7 @@ struct World {
 }
 var world: World;
 
-struct Made { nodes: i64, used: i64, rounds: i64, ms: f64, seconds: f64, full: bool }
+struct Made { nodes: i64, used: i64, rounds: i64, ms: f64, seconds: f64, full: bool, missing: i64 }        // missing: detail that was still asked for at the end
 struct Way { ms: f64, slow: f64, count: i64 }                                     // middle and the slowest of 20
 struct Told { steps: f64, reads: f64, most: f64, sky: f64, wrong: f64, zero: f64 }
 
@@ -68,7 +69,7 @@ fn open(software: bool) -> bool {
         fine: phone::pipe("trace_fine"), fine_ask: phone::pipe("trace_fine_ask"), fine_tell: phone::pipe("trace_fine_tell"), carry_fine: phone::pipe("carry_fine"),
         holes: phone::pipe("trace_holes"), holes_tell: phone::pipe("trace_holes_tell"),
         carry: phone::pipe("carry"), make: phone::pipe("make"), plan: phone::pipe("plan"), boxes: phone::pipe("boxes"),
-        shadow: phone::pipe("shadow"), shadow_ask: phone::pipe("shadow_ask"), shadow_tell: phone::pipe("shadow_tell"), shade: phone::pipe("shade"), ground: phone::pipe("ground") };
+        shadow: phone::pipe("shadow"), shadow_ask: phone::pipe("shadow_ask"), shadow_tell: phone::pipe("shadow_tell"), shade: phone::pipe("shade"), ground: phone::pipe("ground"), peek: phone::pipe("peek") };
     guard world.pipes.ground >= 0 && world.pipes.shade >= 0 else { return false; }
     guard phone::begin() else { return false; }
     phone::open_picture();
@@ -115,8 +116,12 @@ fn all(pipe: i32, p: const phone::Push&) { phone::run(pipe, p, world.width / 8, 
 
 // ── Making the tree ─────────────────────────────────────────────────────────────────────
 
-// Traces from zero with one of the eyes and makes what is missing, six rounds in one go. The new nodes of the last round are given back.
-fn ask_and_make(eye: i64, reach: f64, fresh: bool, made: Made&) -> i64 {
+// A chip that works on one thing for seconds is stopped by the phone. So the rounds of one go become fewer when they become slow.
+var rounds_in_one_go: i64 = 6;
+
+// Traces with one of the eyes and makes what is missing, up to six rounds in one go. The new nodes of the last round are given back.
+// `zero`: every ray from zero. Otherwise each round goes on where the one before stopped, which is much less work.
+fn ask_and_make(eye: i64, reach: f64, fresh: bool, zero: bool, made: Made&) -> i64 {
     guard phone::begin() else { return -1; }
     var p = push(eye, eye);
     p.reach = reach as f32;
@@ -127,42 +132,53 @@ fn ask_and_make(eye: i64, reach: f64, fresh: bool, made: Made&) -> i64 {
         phone::run(world.pipes.plan, p, 1, 1); phone::then();
         phone::run_counted(world.pipes.make, p, phone::CONTROL, 16); phone::then();
     }
-    var light = p;
-    light.a = world.sun.x as f32; light.b = world.sun.y as f32; light.c = world.sun.z as f32;
-    p.flags = 4;
+    let rounds = if zero && !fresh { 1 } else { rounds_in_one_go };
+    let from = phone::now();
     phone::stamp();
-    for i in 6 {
-        all(world.pipes.zero_ask, p); phone::then();
+    for i in rounds {
+        p = push(eye, eye);
+        p.reach = reach as f32; p.a = eye_height as f32; p.flags = 4;
+        if zero { all(world.pipes.zero_ask, p); } else { carry(p, false); all(world.pipes.last_ask, p); }
+        phone::then();
+        var light = sunlight(p);
         light.turn = (made.rounds + i) as i32;             // another pixel of each 2 x 4 each time
         phone::run(world.pipes.shadow_ask, light, world.width / 16, (world.height + 31) / 32); phone::then();
         phone::run(world.pipes.plan, p, 1, 1); phone::then();
         phone::stamp();
         phone::run_counted(world.pipes.make, p, phone::CONTROL, 16); phone::then();
         phone::stamp();
+        next();
     }
     let before = if fresh { 0 } else { phone::word(phone::CONTROL, 12) as i64 };
     guard phone::end() else { return -1; }
     let now = phone::word(phone::CONTROL, 12) as i64;
-    for i: i32 in 0..6 { made.ms += phone::ms(i * 2 + 1); }
+    rounds_in_one_go = clamp((0.15 * rounds / max(phone::now() - from, 0.0001)) as i64, 1, 6);
+    for i in rounds { made.ms += phone::ms((i * 2 + 1) as i32); }
     made.nodes += now - before;
     made.used = phone::word(phone::CONTROL, 0);
     made.full = phone::word(phone::CONTROL, 2) != 0;
-    made.rounds += 6;
+    made.rounds += rounds;
     return phone::word(phone::CONTROL, 7);
 }
 
-fn build(v: const View&, eyes: i64) -> Made {
-    var made = Made { 0, 0, 0, 0, 0, false };
+// `most`: seconds after which it stops, even if something is missing.
+fn build(v: const View&, eyes: i64, most: f64) -> Made {
+    var made = Made { 0, 0, 0, 0, 0, false, 0 };
+    rounds_in_one_go = 6;
     let start = phone::now();
     let step = v.speed / 120;
     let reach = v.speed * UNIT / 120 * POSES + 2;
     for e in eyes {
         let i = if eyes > 1 { e * POSES / (eyes - 1) } else { 0 };
         look(i, v.height, step * i, v.pitch, v.turn / 120 * i);
-        for round in 20 {
+        var zero = true;                    // the first go, and the last one: only when no ray from zero misses anything, all of it is there
+        for round in 200 {
             if phone::stopped() { return made; }
-            let left = ask_and_make(i, reach, e == 0 && round == 0, made);
-            if left <= 0 { break; }
+            if phone::now() - start > most { break; }
+            let left = ask_and_make(i, reach, e == 0 && round == 0, zero, made);
+            made.missing = left;
+            if left <= 0 && zero { break; }
+            zero = left <= 0;
         }
     }
     for i in POSES as i64 + 1 { look(i, v.height, step * i, v.pitch, v.turn / 120 * i); }
@@ -239,14 +255,72 @@ fn try(way: i64, seconds: f64) -> Way {
 // How many steps, and is it the same picture?
 fn tell(way: i64) -> Told {
     for i: i64 in 0..12 { phone::set_word(phone::TOLD, i, 0); }
-    if phone::begin() {
-        picture(ZERO, 0, 0, false);
-        for k in 5 { picture(way, k + 1, k, k == 4); }
-        phone::end();
-    }
+    if phone::begin() { picture(ZERO, 0, 0, false); phone::end(); }
+    for k in 5 { if phone::begin() { picture(way, k + 1, k, k == 4); phone::end(); } }
     let n = world.pixels as f64;
     return Told { phone::word(phone::TOLD, 0) / n, phone::word(phone::TOLD, 1) / n, phone::word(phone::TOLD, 4), 100 - 100 * phone::word(phone::TOLD, 2) / n,
                   100 * phone::word(phone::TOLD, 3) / n, 100 * phone::word(phone::TOLD, 5) / n };
+}
+
+// ── Is it the right picture? ────────────────────────────────────────────────────────────
+
+// In 0.1.0 the stone was not made on the real phone, and the report praised the speed of an empty picture. So every view is now compared with
+// what the same view counts on another graphics chip (lavapipe, tests/run.py), in the small size and in the size of the phone.
+fn right(view: i64, software: bool) -> Right {
+    let small: Right[4] = [Right { 12.0, 0 }, Right { 90.9, 31.2 }, Right { 75.8, 36.5 }, Right { 89.3, 31.4 }];
+    let large: Right[4] = [Right { 15.4, 0 }, Right { 105.5, 31.5 }, Right { 88.4, 36.9 }, Right { 102.4, 31.6 }];
+    return if software { small[view] } else { large[view] };
+}
+fn is_right(zero: Told, r: Right) -> bool { abs(zero.steps - r.steps) <= 0.1 * r.steps && abs(zero.sky - r.sky) <= 3 }
+
+// Why did 0.1.0 show only gray? Two things were changed at once. Here both are brought back, one by one: how many nodes exist after six rounds?
+// Nobody has to see the picture for it: a tree that works has at least 7, the broken one had 2.
+fn nodes_after(ask: i32, make: i32) -> i64 {
+    look(0, 1.7, 0, -6, 0);
+    guard ask >= 0 && make >= 0 && phone::begin() else { return -1; }
+    var p = push(0, 0);
+    p.reach = 2; p.a = eye_height as f32; p.flags = 5;
+    phone::fill(phone::NODES, 0); phone::then();
+    phone::run(world.pipes.plan, p, 1, 1); phone::then();
+    phone::run_counted(make, p, phone::CONTROL, 16); phone::then();
+    p.flags = 4;
+    for i in 6 {
+        all(ask, p); phone::then();
+        phone::run(world.pipes.plan, p, 1, 1); phone::then();
+        phone::run_counted(make, p, phone::CONTROL, 16); phone::then();
+    }
+    guard phone::end() else { return -1; }
+    return phone::word(phone::CONTROL, 12);
+}
+struct Why { now: i64, both: i64, top: i64, names: i64 }
+fn why() -> Why {
+    let make = world.pipes.make;
+    let top = phone::pipe("make_top");
+    return Why { nodes_after(world.pipes.zero_ask, make), nodes_after(phone::pipe("ask_old"), top), nodes_after(phone::pipe("ask_top"), top), nodes_after(phone::pipe("ask_names"), make) };
+}
+
+// The beginning of the tree as numbers, for the report when it is wrong: its counters, node 0, the first nodes below it, and the first wish.
+fn put_words(out: u8[>..]&, buffer: i32, from: i64) {
+    for i in 4 { out.push(' '); hex(out, phone::word(buffer, from + i)); }
+}
+fn hex(out: u8[>..]&, w: u32) {
+    let digits = "0123456789abcdef";
+    for i in 8 { out.push(digits[((w >> ((7 - i) * 4) as! u32) & 15) as i64]); }
+}
+fn beginning(out: u8[>..]&) {
+    out.append("  counters"); for i in 4 { put_words(out, phone::CONTROL, i * 4); } out.push('\n');
+    guard phone::begin() else { return; }
+    let p = push(0, 0);
+    phone::run(world.pipes.peek, p, 1, 1);
+    guard phone::end() else { return; }
+    var lines = 0;
+    for i in 65 {
+        if i > 0 && phone::word(phone::TOLD, 34 + i * 4) == 0 { continue; }
+        if lines == 6 { break; }
+        lines += 1;
+        out.append(str("  node ", if i == 0 { 0 } else { 15 + i }, ":")); put_words(out, phone::TOLD, 32 + i * 4); out.push('\n');
+    }
+    out.append("  wish 0:"); put_words(out, phone::TOLD, 292); out.push('\n');
 }
 
 // ── The rest of a picture ───────────────────────────────────────────────────────────────
@@ -265,7 +339,7 @@ fn rest(seconds: f64) -> Rest {
         picture(ZERO, 0, 0, false);
         world.slot = 1 - world.slot;                                                // look at the picture that was just made
         phone::stamp();
-        for i in 8 {
+        for i in 4 {
             let p = sunlight(push(0, 0));
             phone::run(world.pipes.shadow, p, world.width / 16, (world.height + 31) / 32); phone::then(); phone::stamp();
             all(world.pipes.shade, p); phone::then(); phone::stamp();
@@ -274,7 +348,7 @@ fn rest(seconds: f64) -> Rest {
         }
         world.slot = 1 - world.slot;
         if !phone::end() { break; }
-        for i: i32 in 0..8 { a.push(phone::ms(i * 3)); b.push(phone::ms(i * 3 + 1)); c.push(phone::ms(i * 3 + 2)); }
+        for i: i32 in 0..4 { a.push(phone::ms(i * 3)); b.push(phone::ms(i * 3 + 1)); c.push(phone::ms(i * 3 + 2)); }
     }
     return Rest { numbers::middle(a), numbers::middle(b), numbers::middle(c) };
 }
