@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: makes one node that a ray asked for. Which of its 64 cells touch the ground of the moon?
+// Stage 0: makes one node that a ray asked for, or gives children to one that was fine enough until now. Which of its 64 cells touch the ground of the moon?
 // Long waves are nearly straight inside one node: the 64 threads work them out once, together. Only the three shortest are asked for each cell.
 #define NODES_W
 #define CONTROL_W
@@ -52,13 +52,13 @@ void main() {
     if (i == 0u) {
         float nearest = max(length(to) - 4.0 * c - pc.reach, 0.0);
         uint many = uint(bitCount(mask[0]) + bitCount(mask[1])), state = LAST;
-        if (many > 0u && cell > 0 && c - 1.0 >= cameras[pc.now].ahead.w * nearest) {
+        if (many > 0u && cell > 0 && c - 1.0 >= cameras[pc.now].ahead.w * pc.fine * nearest) {
             uint first = atomicAdd(control.nodes_used, many);
             if (first + many <= uint(nodes.length())) state = first;
             else control.nodes_full = 1u;
         }
         vec3 slope = normalize(normalize(eye + to) - exact.xyz);
-        uint shade = uint(chance(middle >> clamp(size, 1, 31), 77u) * 40.0 + 128.0);
+        uint shade = uint(chance(middle >> clamp(size, 1, 31), 77u) * 3.75 + 4.0);
         nodes[node] = uvec4(mask[0], mask[1], state, pack_look(slope, shade));
         atomicAdd(control.made, 1u);
     }

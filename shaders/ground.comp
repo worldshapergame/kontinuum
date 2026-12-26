@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: how high is the ground below the eye? Halves the way from 6 km under the smooth ball to 6 km above it, along the line to the middle.
+// Stage 0: how high is the ground below the eye, and at places pc.reach units further ahead, one for each group? Halves the way from 6 km under the smooth ball to 6 km above it, along the line to the middle.
 #define TOLD_W
 #include "common.glsl"
 #include "relief.glsl"
@@ -10,9 +10,9 @@ void main() {
     float low = -12.0e6, high = 12.0e6;
     for (int i = 0; i < 40; i++) {
         float h = (low + high) * 0.5, ground = 0.0;
-        uvec3 p = uvec3(cameras[pc.now].eye.xyz) + uvec3(ivec3(floor(up * h)));
+        uvec3 p = uvec3(cameras[pc.now].eye.xyz) + uvec3(ivec3(floor(up * h + cameras[pc.now].ahead.xyz * (pc.reach * float(gl_WorkGroupID.x)))));
         for (int k = LONGEST; k >= 1; k--) ground += wave(p, vec3(0.0), k).w;
         if (h > ground) high = h; else low = h;
     }
-    told[16] = floatBitsToUint(high);
+    told[1024u + gl_WorkGroupID.x] = floatBitsToUint(high);
 }

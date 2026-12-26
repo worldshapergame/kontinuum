@@ -1,9 +1,10 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0, way 2: carries the last picture over to the new eye. For each block of 4 x 4 (or 2 x 2) pixels: the nearest and the farthest thing in it are put where they
+// Stage 0, the way of 0.1.1: carries the last picture over to the new eye. For each block of 4 x 4 pixels: the nearest and the farthest thing in it are put where they
 // are now, and every block between those two places learns how far it is free.
 #define BLOCKS_W
 #include "common.glsl"
+#define BLOCK 2
 layout(local_size_x = 8, local_size_y = 8) in;
 
 ivec2 lands(vec3 p, Camera c, out bool shown) {

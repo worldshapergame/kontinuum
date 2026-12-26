@@ -1,0 +1,45 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 0: is the picture right? `seen` now is compared with the same view where every pixel got its own ray from zero (`seen` before).
+// flags 32: that one is compared with trace.comp, which was written before it and works on its own.
+#define TOLD_W
+#include "common.glsl"
+#include "colour.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+bool fits(uvec2 s, ivec2 p) {                 // does the right picture have this depth here?
+    if (any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height) return false;
+    uvec2 r = seen[pc.at_before + place(p)];
+    if (((r.y | s.y) & EMPTY) != 0u) return ((r.y ^ s.y) & EMPTY) == 0u;
+    float a = deep_of(r.x), b = deep_of(s.x);
+    return abs(a - b) <= 0.03 * a;
+}
+bool same_light(uvec2 s, ivec2 p) {
+    if (any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height) return false;
+    return ((seen[pc.at_before + place(p)].y ^ s.y) & LIT) == 0u;
+}
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    int i = place(pixel);
+    uvec2 r = seen[pc.at_before + i], s = seen[pc.at_now + i];
+    if ((pc.flags & 32) != 0) {
+        float t = far[pc.at_now + i], z = deep_of(s.x) * length(along(cameras[pc.now], vec2(pixel) + 0.5));
+        bool sky = (s.y & EMPTY) != 0u;
+        if (sky != (t > 1e29) || !sky && abs(t - z) > 0.01 * t) atomicAdd(told[24], 1u);
+        return;
+    }
+    bool shape = fits(s, pixel), light = (s.y & EMPTY) != 0u || same_light(s, pixel);
+    if (!shape) atomicAdd(told[16], 1u);
+    if (!light) atomicAdd(told[17], 1u);
+    for (int k = 0; k < 9; k++) {             // an edge may be off by one pixel
+        ivec2 p = pixel + ivec2(k % 3, k / 3) - 1;
+        shape = shape || fits(s, p);
+        light = light || same_light(s, p);
+    }
+    if (!shape) atomicAdd(told[18], 1u);
+    if (!light) atomicAdd(told[19], 1u);
+    vec3 a = colour_of(s.y), b = colour_of(r.y);
+    atomicAdd(told[20], uint(abs(a.y - b.y) * 255.0 + 0.5));
+    if ((s.y & GUESS) != 0u) atomicAdd(told[21], 1u);
+    if ((s.y & EMPTY) != 0u) atomicAdd(told[22], 1u);
+    if ((s.y & (POOR | UNLIT)) != 0u) atomicAdd(told[23], 1u);
+}
