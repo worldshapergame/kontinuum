@@ -11,7 +11,8 @@ extern fn finger(what: i32) -> f64 = "k_pad";          // 0, 1: the stick, right
 extern fn tell_speed(speed: f64) = "k_tell_speed";  // metres a second, for the words over the stick
 
 let SLOWEST = 0.3;                          // m/s, with the stick just off its middle
-let FASTEST = 300.0;                        // m/s, with the stick at its ring. Each step outward multiplies the speed, before the ring and beyond it
+let FASTEST = 300.0;                        // m/s, with the stick at its ring. Each step outward multiplies the speed: gently at first, much more close to the ring and beyond it
+let GENTLE = 4.2; let LATE = 10.0;          // the logarithm of the speed grows by GENTLE from the middle to the ring, and the rest comes with this power of the distance
 let RING = 0.97;                            // from here on the speed also doubles again and again
 let CLIMB = 3.0;                            // m/s, up and down at first
 let CLIMB_TWICE = 0.7;                      // seconds until that is doubled
@@ -43,6 +44,12 @@ fn over_the_ball(metres: f64, to_right: f64, to_ahead: f64) {
     w.sun = rays::unit(w.up * 0.22 + w.side * 0.85 + w.ahead * 0.3);
 }
 
+// How much faster than SLOWEST, as a logarithm, with the finger `out` rings from the middle.
+fn growth(out: f64) -> f64 {
+    let all = log(FASTEST / SLOWEST);
+    return if out < 1 { GENTLE * out + (all - GENTLE) * pow(out, LATE) } else { out * all };
+}
+
 fn move(dt: f64) {
     yaw = (yaw + finger(4)) % (2 * PI);
     pitch = clamp(pitch + finger(5), -1.55, 1.55);
@@ -57,7 +64,7 @@ fn move(dt: f64) {
     // At the ring the speed doubles every second. A finger twice as far out doubles it twice as often.
     more = if out >= RING { min(more + dt * log(2.0) * short, MOST) } else { 0.0 };
     climbing = if up != 0 { climbing + dt } else { 0.0 };
-    let wish = min(log(SLOWEST) + out * log(FASTEST / SLOWEST) + more, MOST);
+    let wish = min(log(SLOWEST) + growth(out) + more, MOST);
     quick += (wish - quick) * soft;
     let speed = exp(quick);
     let lift = max(min(CLIMB * exp(min(climbing / CLIMB_TWICE * log(2.0), MOST - 2)), 1e300), if out > 0 { speed } else { 0.0 }) * rise;
