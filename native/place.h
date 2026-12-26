@@ -13,7 +13,7 @@ extern "C" {
 enum { SPOTS = 32, RINGS = 4, FRAMES = 280, WAVES = 4200, STROKES_MOST = 65536 };
 
 // What the shaders read about the eye of one picture (binding 14) …
-typedef struct { int32_t low, frames, levels, rule; float pixel; int32_t longest, edits, epoch; float sun[4]; float dots[2][4]; float edit[4][8]; uint32_t eye[FRAMES][4]; } EyePlace;
+typedef struct { int32_t low, frames, levels, rule; float pixel; int32_t longest, edits, epoch; uint32_t seed, spare[3]; float sun[4]; float dots[2][4]; float edit[4][8]; uint32_t eye[FRAMES][4]; } EyePlace;
 // … and about the rule around the anchor (binding 15): see shaders/kosmos/rule.glsl
 typedef struct { float n[3], z, axis[3], u, lo, hi, round, spare; int32_t ez, el, er, info; } Surface;
 typedef struct { float middle[3]; int32_t e; float half[3]; int32_t adds; } Group;

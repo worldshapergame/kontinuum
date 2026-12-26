@@ -9,7 +9,7 @@
 float tall(int i) { return i + EYE.low >= 22 ? 0.012 : 0.05; }                  // a wave is so high, for each unit of its length: those longer than 2 km are flatter
 float chance(uvec3 c, int i) {
     uint k = uint(i + EYE.low);
-    uint h = (c.x & 0xffffu) * 0x8da6b343u ^ (c.y & 0xffffu) * 0xd8163841u ^ (c.z & 0xffffu) * 0xcb1ab31fu ^ k * 0x9e3779b9u;
+    uint h = (c.x & 0xffffu) * 0x8da6b343u ^ (c.y & 0xffffu) * 0xd8163841u ^ (c.z & 0xffffu) * 0xcb1ab31fu ^ k * 0x9e3779b9u ^ EYE.seed;
     h ^= h >> 15; h *= 0x2c1b3c6du; h ^= h >> 13;
     return float(h & 0xffffu) * (2.0 / 65535.0) - 1.0;
 }

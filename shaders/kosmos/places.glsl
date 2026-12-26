@@ -11,7 +11,7 @@
 #define ROUNDS 48               // of redo.comp in one picture
 #define DROPS 32768u
 
-struct Eye { int low, frames, levels, rule; float pixel; int longest, edits, epoch; vec4 sun, dots[2], edit[4][2]; uvec4 at[FRAMES]; };
+struct Eye { int low, frames, levels, rule; float pixel; int longest, edits, epoch; uint seed, spare1, spare2, spare3; vec4 sun, dots[2], edit[4][2]; uvec4 at[FRAMES]; };
 // low: one unit is 2^low half millimetres. levels: of the tree, from the whole cube down to cells of one unit. 0: the eye is outside of it. rule: which of RULES. edits, edit: what changes
 // with this picture: from (xyz, radius) to (xyz, 1: added), seen from the eye. sun: the way to its middle in 2^w units. dots: bodies too small for the tree, see shade.comp.
 layout(std430, binding = 4) readonly buffer Eyes { Eye eyes[8]; };

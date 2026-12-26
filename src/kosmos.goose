@@ -216,7 +216,17 @@ var waking: i32 = 0;                        // so many pictures more in which th
 var light_share: f64 = 1;                   // how many of the wished light rays that bounce are sent
 let LIGHT_AT = 48 + 49 * 16 + 80 + 16;       // where their groups are counted in `State`
 var changes: i32 = 0;                       // places that change with the next picture
-let ROUNDS: i32 = 9; let MOST_ROUNDS: i32 = 48;          // sizes of stone that the brush may change in one picture
+let ROUNDS: i32 = 11; let MOST_ROUNDS: i32 = 48;          // sizes of stone that the brush may change in one picture
+var rounds: i32 = 11;                       // for the changes of now
+// Stone changes with the next picture: a ball that goes from one place to the other, seen from DRAWN in units of 2^low.
+fn change(one: const f64[3]&, two: const f64[3]&, r: f64, added: bool) {
+    if changes >= 4 { return; }
+    far::edit(changes, one, two, r, added);
+    changes += 1;
+    let v = far::vec(one);
+    let near = max(length(v) - 1.1 * r, you.near);                               // the finest cells there are a pixel wide
+    rounds = max(rounds, clamp(ceil(log2_(max(4 * r / (near * pixel()), 1)) / 2) + 5, ROUNDS, MOST_ROUNDS) as i64 as! i32);
+}
 
 fn open(software: bool) -> bool {
     sunward = rays::unit(rays::unit(rays::Vec { 0.3, 0.8, 0.52 }) * 0.32 + rays::unit(rays::Vec { 0.8, -0.2, -0.3 }) * 0.8);
@@ -324,7 +334,6 @@ fn picture(share: rays::Share, fresh: bool) {
     if !sent { far::send_rule(); sent = true; }
     if forget_all { waking = 2; }
     else if phone::word(phone::CONTROL, 20) > 26 { waking = 1; }                 // some pictures ago the nodes around the eye were still far larger than what is near
-    var rounds = ROUNDS;
     if waking > 0 && changes == 0 {         // as if a brush had touched everything around: rays alone would need a picture for every size of cell, and there are 27 of them
         let here = far::list(rays::Vec { 0, 0, 0 });
         far::edit(0, here, here, you.near * 0.1, false);
@@ -380,5 +389,5 @@ fn picture(share: rays::Share, fresh: bool) {
     phone::stamp();
     w.check_at = (w.check_at + share.check) & 65535;
     rays::next();
-    forget_all = false; changes = 0;
+    forget_all = false; changes = 0; rounds = ROUNDS;
 }

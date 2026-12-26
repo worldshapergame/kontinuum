@@ -141,15 +141,22 @@ extern "C" void k_spot_round(int32_t to, int32_t from, const double *v, int32_t 
         for (int i = 0; i < WORDS && i * 64 < p; i++) x.w[i] = p - i * 64 >= 64 ? 0 : x.w[i] & ~0ull << (p - i * 64);
     }
 }
-extern "C" uint32_t k_spot_bits(int32_t s, int32_t axis, int32_t from) { return bits(spots[s].at[axis], from); }
+// For the file: one of its three numbers, without its sign. How many bits it has above bit `from`, and 32 of them.
+extern "C" int32_t k_spot_top(int32_t s, int32_t axis, int32_t from) { Long v = spots[s].at[axis]; if (below_zero(v)) negate(v); int n = top_bit(v) + 1 - from; return n > 0 && top_bit(v) >= LOWEST ? n : 0; }
+extern "C" bool k_spot_minus(int32_t s, int32_t axis) { return below_zero(spots[s].at[axis]); }
+extern "C" uint32_t k_spot_bits(int32_t s, int32_t axis, int32_t from) { Long v = spots[s].at[axis]; if (below_zero(v)) negate(v); return bits(v, from); }
+extern "C" void k_spot_take(int32_t s, int32_t other) { for (int x = 0; x < 3; x++) sub(spots[s].at[x], spots[other].at[x]); }
+extern "C" void k_spot_join(int32_t s, int32_t other) { for (int x = 0; x < 3; x++) add(spots[s].at[x], spots[other].at[x]); }
 extern "C" void k_spot_put(int32_t s, int32_t axis, int32_t at, uint32_t w, bool minus) { add_at(spots[s].at[axis], minus ? -(i128)w : (i128)w, at); }
 
 // ── The waves of the ground ─────────────────────────────────────────────────────────────
 
 enum { LONGEST = 27, FINE = 20 };                                   // 2^27 units = 64 km
+static uint32_t start_number;                                       // of this kosmos: another number, another ground
+extern "C" void k_rule_start(uint32_t n) { start_number = n; }
 static inline double tall(int k) { return k >= 22 ? 0.012 : 0.05; }  // a wave of 2^k units is so high, for each unit of its length
 static inline uint32_t chance16(uint32_t x, uint32_t y, uint32_t z, int k) {    // the same as `chance` in rule.glsl
-    uint32_t h = (x & 0xffff) * 0x8da6b343u ^ (y & 0xffff) * 0xd8163841u ^ (z & 0xffff) * 0xcb1ab31fu ^ (uint32_t)k * 0x9e3779b9u;
+    uint32_t h = (x & 0xffff) * 0x8da6b343u ^ (y & 0xffff) * 0xd8163841u ^ (z & 0xffff) * 0xcb1ab31fu ^ (uint32_t)k * 0x9e3779b9u ^ start_number;
     h ^= h >> 15; h *= 0x2c1b3c6du; h ^= h >> 13;
     return h & 0xffff;
 }
@@ -707,7 +714,7 @@ extern "C" int32_t k_piece_kind(int32_t i) { return strokes[pieces[i].stroke].ki
 extern "C" void k_eye_dot(int32_t i, double x, double y, double wide, double bright) { e.dots[i][0] = (float)x; e.dots[i][1] = (float)y; e.dots[i][2] = (float)wide; e.dots[i][3] = (float)bright; }
 // The eye of the next picture. `slot`: of eight places. edits: how many places change. sun: the way to the middle of the sun and its power of two.
 extern "C" void k_eye_send(int32_t slot, int32_t spot, int32_t low, int32_t edits, int32_t epoch, double pixel) {
-    e.low = low; e.edits = edits; e.epoch = epoch; e.pixel = (float)pixel; e.rule = a.ring; e.longest = LONGEST - low;
+    e.seed = start_number; e.low = low; e.edits = edits; e.epoch = epoch; e.pixel = (float)pixel; e.rule = a.ring; e.longest = LONGEST - low;
     e.levels = (56 - low) / 2;                                      // the whole cube is 2^56 units wide
     e.frames = (56 - low) / 16 + 3;
     if (e.frames > FRAMES) e.frames = FRAMES;

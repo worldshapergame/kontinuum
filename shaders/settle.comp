@@ -99,7 +99,10 @@ void main() {
             a /= r; b /= r;
             vec3 p = d * deep;
             float wide = 1.1 + 4.0 * pixel_size * min(deep, length(a) + length(b)) + 4.0 / r;
-            if (apart(vec3(0.0), p, a, b) < wide && (EYE.edit[k][1].w > 0.5 || apart(p, p, a, b) < wide)) { hole = true; s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT); break; }
+            bool added = EYE.edit[k][1].w > 0.5;
+            float off = apart(added ? vec3(0.0) : p, p, a, b);
+            if (off < wide) { hole = true; s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT); break; }
+            if ((s.y & EMPTY) == 0u && off < wide + 12.0 * pixel_size * deep * pc.fine) s.y |= POOR | UNLIT;       // the cells beside the change lean a little otherwise now
             if ((s.y & EMPTY) == 0u && dot(direction(s.y), sun) > 0.0 && apart(p, p + sun * (length(p - a) + length(p - b) + 2.0), a, b) < wide) s.y |= UNLIT;
         }
     }

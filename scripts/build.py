@@ -104,7 +104,7 @@ def pc():
     out.mkdir(parents=True, exist_ok=True)
     include = ['-I', BUILD / 'gen', '-I', part('vulkan-headers') / 'include', '-I', ROOT / 'native']
     place = compiled(out / 'place.o', ['c++', '-c', *PLACE, ROOT / 'native/place.cpp'], [ROOT / 'native' / f for f in ('place.cpp', 'place.h', 'gpu.h')])
-    run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', code, place, '-ldl', '-lm', '-lpthread'], 'the ray tests')
+    run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', ROOT / 'native/keep.c', code, place, '-ldl', '-lm', '-lpthread'], 'the ray tests')
     return out / 'check'
 
 

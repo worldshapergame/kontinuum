@@ -10,11 +10,16 @@ extern fn between(to: i32, from: i32, e: i32, v: f64[3]&) = "k_spot_between";   
 extern fn round_to(to: i32, from: i32, v: const f64[3]&, e: i32, grid: i32) = "k_spot_round";       // `from` + v * 2^e, to the nearest multiple of 2^grid
 extern fn planet(spot: i32) = "k_spot_planet";                                                      // its middle
 extern fn sun(spot: i32) = "k_spot_sun";
-extern fn bits(spot: i32, axis: i32, from: i32) -> u32 = "k_spot_bits";
+extern fn take(spot: i32, other: i32) = "k_spot_take";                                              // spot -= other
+extern fn join(spot: i32, other: i32) = "k_spot_join";                                              // spot += other
+extern fn top(spot: i32, axis: i32, from: i32) -> i32 = "k_spot_top";                               // one of its three numbers without its sign: how many bits it has above bit `from`
+extern fn minus(spot: i32, axis: i32) -> bool = "k_spot_minus";
+extern fn bits(spot: i32, axis: i32, from: i32) -> u32 = "k_spot_bits";                             // 32 of them
 extern fn put_bits(spot: i32, axis: i32, at: i32, w: u32, minus: bool) = "k_spot_put";
 extern fn bits_of(v: f64) -> u32 = "k_bits_of";                                                     // of a small number
 
 extern fn set_sun(x: f64, y: f64, z: f64) = "k_rule_sun";                                           // metres from the middle of the planet
+extern fn start_number(n: u32) = "k_rule_start";                                                    // of this kosmos: another number, another ground
 extern fn anchor(spot: i32, low: i32) = "k_anchor";                                                 // works out everything around this place
 extern fn anchor_strokes() = "k_anchor_strokes";                                                    // only the newest stroke again
 extern fn field(spot: i32, n: f64[3]&) -> f64 = "k_field";                                          // so far to the next stone, in units of the anchor. Below 0: inside. n: which way is out

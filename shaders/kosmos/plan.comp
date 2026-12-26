@@ -38,7 +38,7 @@ void find_path() {
     }
 }
 
-// Where the brush touches the tree: for each corner of the box around the change, the smallest node that is at least as wide as the box, or the last one that exists.
+// Where the brush touches the tree: for each corner of the box around the change, a node that is some times as wide as the box, or the last one that exists.
 void find_changed() {
     vec3 low = vec3(1e38), high = vec3(-1e38);
     for (int k = 0; k < EYE.edits; k++) {
@@ -48,13 +48,14 @@ void find_changed() {
     int f = 0;
     while (max(max(max(-low.x, high.x), max(-low.y, high.y)), max(-low.z, high.z)) > 5e8) { low *= 1.0 / 65536.0; high *= 1.0 / 65536.0; f++; }
     if (f + 3 > EYE.frames) return;
-    int wide = 16 * f + max(int(ceil(log2(max(high.x - low.x, max(high.y - low.y, high.z - low.z))))), 0);      // the box is 2^wide units wide at most
+    int wide = 16 * f + max(int(ceil(log2(max(high.x - low.x, max(high.y - low.y, high.z - low.z))))), 0) + 4;      // the box is 2^(wide - 4) units wide at most. Two sizes
+    // more: a cell above the ground may have been full only because of the stone that goes away now. Its mark is in the node above. If it stayed, it would throw a shadow
     uvec3 eye = EYE.at[f].xyz, places[8];
     uint found[8];
     int levels[8], many = 0;
     for (int k = 0; k < 8; k++) {
         uvec3 p = eye + uvec3(ivec3(floor(mix(low, high, vec3(k & 1, k >> 1 & 1, k >> 2)))));
-        int level = clamp(level_of(p, eye, f), int(state.path_low), EYE.levels * 2 - 2);
+        int level = clamp(max(level_of(p, eye, f), wide & ~1), int(state.path_low), EYE.levels * 2 - 2);
         uint node = state.path[level >> 1];
         for (int go = 0; go < LEVELS && level >= wide; go++) {
             uvec4 n = nodes[node];
@@ -100,7 +101,7 @@ void main() {
         float light = state.dark > 0u ? float(state.bright) / 64.0 / float(state.dark) : 1.0, wide = uintBitsToFloat(state.light.w), wish_wide = clamp(pow(0.8 / max(light, 0.001), 0.8), 1.0, 9.0);
         wide = (pc.flags & 16) != 0 || !(wide >= 1.0) ? wish_wide : wide + (wish_wide - wide) * 0.03;
         state.light = uvec4(0u, 1u, 1u, floatBitsToUint(wide));
-        state.light_jobs = state.bright = state.dark = 0u;
+        state.light_jobs = state.bright = state.dark = state.redone = 0u;
         find_path();
         control.path_low = state.path_low;                                       // the processor looks if the nodes around the eye are far too large still
         if (EYE.levels > 0 && nodes[0].z == NEW) {                               // the whole cube is the first wish
@@ -136,6 +137,6 @@ void main() {
         told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
         told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;
         told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing;
-        told[at + 12u] = state.redone; told[at + 13u] = state.forgotten;
+        told[at + 12u] = state.redone; told[at + 13u] = state.forgotten; told[at + 14u] = min(state.light_jobs, 9216u);
     }
 }
