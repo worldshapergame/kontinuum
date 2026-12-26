@@ -42,7 +42,7 @@ layout(std430, binding = 0) NODES_W buffer Nodes { uvec4 nodes[]; };
 layout(std430, binding = 1) SEEN_W buffer Seen { uvec2 seen[]; };                    // two pictures: x: pack_where, y: look and marks (below)
 
 layout(std430, binding = 2) CONTROL_W buffer Control {
-    uint nodes_used, asked, nodes_full, asked_lost;                             // asked: how many entries `wish` has
+    uint nodes_used, asked, nodes_full, asked_lost;                             // asked: urgent wishes, in the first part of `wish`
     uint make_x, make_y, make_z, make_count;                                    // groups for make.comp
     uint ray_x, ray_y, ray_z, rays;                                             // groups for ray.comp, and entries in the first half of `list`
     uint sun_x, sun_y, sun_z, suns;                                             // the same for sun.comp, second half
@@ -50,9 +50,10 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
     uint path_low, checks, missing, load;                                       // missing: rays that met missing detail. load: work given to ray.comp
     uint path[16];                                                              // the nodes around the eye: path[k] has cells of 2^2k units. Down to 2^path_low
     uint thick_x, thick_y, thick_z, thicks;                                     // for thick.comp: tiles of 8 x 8 pixels with many holes
-    uint lent, spare0, spare1, spare2;                                          // pixels with the light of a neighbour
+    uint lent, late, make_first, make_most;                                     // lent: pixels with the light of a neighbour. late: wishes that can wait, in the second part
 } control;
 layout(std430, binding = 3) WISH_W buffer Wishes { uvec4 wish[]; };                  // xyz: a place inside the cell, w: pack_node
+#define WISH_PART min(uint(wish.length()) / 2u, uint(pc.wishes))                      // so many fit into each part
 layout(std430, binding = 4) FAR_W buffer Far { float far[]; };                      // the old ways: how far each pixel sees; SKY for nothing
 layout(std430, binding = 5) LOOK_W buffer Look { uint look[]; };                     // the old ways: direction and shade of what it sees
 layout(std430, binding = 6) BLOCKS_W buffer Blocks { uint blocks[]; };                 // for each pixel: which old one lands here. Old ways: where a ray may start

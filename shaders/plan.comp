@@ -13,7 +13,7 @@ void main() {
         control.nodes_used = FIRST_CHILD; control.nodes_full = 0u; control.asked_lost = 0u; control.made = 0u;
         nodes[0] = uvec4(0u, 0u, ASKED, 0u);
         wish[0] = uvec4(0u, 0u, 0u, 0u);
-        control.asked = 1u;
+        control.asked = 1u; control.late = 0u;
     }
     if ((pc.flags & 8) != 0) {
         control.ray_x = control.sun_x = control.thick_x = 0u;
@@ -35,10 +35,10 @@ void main() {
         control.path_low = uint(max(shift, 0));
     }
     if ((pc.flags & 4) != 0) {
-        uint asked = control.asked, n = min(asked, min(uint(wish.length()), uint(pc.wishes)));
-        control.make_count = n;
+        uint asked = control.asked + control.late, first = min(control.asked, WISH_PART), n = first + min(control.late, WISH_PART);
+        control.make_count = n; control.make_first = first; control.make_most = uint(pc.wishes);      // the coarsest places first
         control.make_x = min(n, 1024u); control.make_y = (n + 1023u) / 1024u; control.make_z = 1u;
-        control.asked = 0u;
+        control.asked = control.late = 0u;
         uint at = 512u + uint(pc.turn & 7) * 16u;                               // the last eight pictures
         told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
         told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;

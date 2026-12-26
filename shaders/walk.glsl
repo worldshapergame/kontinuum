@@ -5,10 +5,10 @@
 struct Found { float t; uint look; bool missing; int steps, reads, shift; };    // missing: there will be finer detail soon. shift: the full cell is 2^shift wide
 
 #ifdef ASKS
-void ask(uint node, uint is, uint then, uvec3 p, int size) {                    // this detail is missing: put it on the list, once. The node is 2^size units wide
+void ask(uint node, uint is, uint then, uvec3 p, int size, bool urgent) {       // this detail is missing: put it on the list, once. The node is 2^size units wide
     if (nodes[node].z != is || atomicCompSwap(nodes[node].z, is, then) != is) return;
-    uint i = atomicAdd(control.asked, 1u);
-    if (i < min(uint(wish.length()), uint(pc.wishes))) wish[i] = uvec4(p, pack_node(node, size));
+    uint i = urgent ? atomicAdd(control.asked, 1u) : atomicAdd(control.late, 1u);
+    if (i < WISH_PART) wish[urgent ? i : WISH_PART + i] = uvec4(p, pack_node(node, size));
     else { nodes[node].z = is; atomicAdd(control.asked_lost, 1u); }
 }
 #endif
@@ -48,7 +48,7 @@ Found walk(uvec3 eye, vec3 d, float t, float size0, float size1, int shift) {
             if (float(low) < size0 + size1 * t) return Found(t, n.w, false, steps, reads, shift);
             if (n.z < FIRST_CHILD) {
 #ifdef ASKS
-                if (n.z == LAST) ask(node, LAST, SPLIT, p, shift + 2);
+                if (n.z == LAST) ask(node, LAST, SPLIT, p, shift + 2, float(low) > 8.0 * (size0 + size1 * t));
 #endif
                 return Found(t, n.w, true, steps, reads, shift);
             }
@@ -57,7 +57,7 @@ Found walk(uvec3 eye, vec3 d, float t, float size0, float size1, int shift) {
             reads++;
             if (m.z < LAST) {
 #ifdef ASKS
-                ask(next, NEW, ASKED, p, shift);
+                ask(next, NEW, ASKED, p, shift, float(low) > 8.0 * (size0 + size1 * t));
 #endif
                 return Found(t, n.w, true, steps, reads, shift);
             }

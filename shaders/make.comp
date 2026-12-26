@@ -14,8 +14,9 @@ shared vec4 whole, exact;
 void main() {
     uint job = gl_WorkGroupID.y * 1024u + gl_WorkGroupID.x, i = gl_LocalInvocationIndex;
     if (job >= control.make_count) return;
-    uvec4 w = wish[job];
+    uvec4 w = wish[job < control.make_first ? job : WISH_PART + job - control.make_first];
     uint node = node_of(w.w);
+    if (job >= control.make_most) { if (i == 0u) nodes[node].z -= 1u; return; }  // no time for it now: ASKED is NEW again, SPLIT is LAST again
     int size = shift_of(w.w);                                                    // 2^size units wide, its cells 2^cell
     if (size == 0) size = 32;                                                    // the whole cube
     int cell = size - 2;

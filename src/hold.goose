@@ -61,8 +61,8 @@ fn least_ms(h: const Hold&, width: i32) -> f64 {
     return h.last + h.node * min(h.asked, limit(h)) + n * (h.pixel + h.ray * least_work(h));
 }
 
-// Voxels grow when more new detail is asked for than fits, and shrink again slowly.
-fn finer(fine: f64, asked: f64, nodes: f64) -> f64 { return if asked > nodes { min(fine * 1.05, 4) } else if asked < 0.6 * nodes { max(fine * 0.97, 1) } else { fine }; }
+// Voxels grow when more new detail is asked for than fits, the more the faster, and shrink again slowly.
+fn finer(fine: f64, asked: f64, nodes: f64) -> f64 { return if asked > nodes { min(fine * clamp(pow(asked / max(nodes, 1), 0.15), 1.03, 1.2), 4) } else if asked < 0.6 * nodes { max(fine * 0.97, 1) } else { fine }; }
 
 // The next picture: its size is set, and its rays are given back.
 fn choose(h: Hold&) -> rays::Share {
