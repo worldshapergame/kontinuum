@@ -43,7 +43,7 @@ DECLARE(GetInstanceProcAddr) DECLARE(CreateInstance) DECLARE(EnumerateInstanceVe
 DECLARE(GetPhysicalDeviceSurfaceSupportKHR) DECLARE(GetPhysicalDeviceSurfaceCapabilitiesKHR) DECLARE(GetPhysicalDeviceSurfaceFormatsKHR)
 DECLARE(GetPastPresentationTimingGOOGLE) DECLARE(GetRefreshCycleDurationGOOGLE)
 
-enum { SLOTS = 3, STAMPS = 64, IMAGES = 8, BUFFERS = 11, CAMERAS = 13, EYES = 64, EYE = 160, PIPES = 48, PUSH = 96 };
+enum { SLOTS = 3, STAMPS = 64, IMAGES = 8, BUFFERS = 11, CAMERAS = 13, EYES = 64, EYE = 160, PIPES = 48, PUSH = 112 };
 enum { AT_PICTURE_WRITE = 11, AT_PICTURE_READ = 12 };
 
 static struct {
@@ -65,7 +65,7 @@ static struct {
     VkSampler smooth;
     VkCommandPool commands;
     VkQueryPool stamps;
-    struct { VkCommandBuffer cmd; VkFence done; VkSemaphore ready; uint32_t stamps; bool busy, timed; } slot[SLOTS];
+    struct { VkCommandBuffer cmd; VkFence done; VkSemaphore ready; uint32_t stamps; bool busy, timed, shown; double start, cpu; } slot[SLOTS];
     int now;                                                       // the slot that is being filled
     double ms[STAMPS];
     uint32_t ms_count;
@@ -402,6 +402,12 @@ static bool finish(int i) {
     vkResetFences(g.device, 1, &g.slot[i].done);
     g.slot[i].busy = false;
     collect(i);
+    if (g.slot[i].shown) {                                         // a picture for the screen is finished: tell Android how long it took
+        double sum = 0;
+        for (uint32_t k = 0; k < g.ms_count; k++) sum += g.ms[k];
+        if (g.slot[i].timed) hurry_told(g.slot[i].start, g.slot[i].cpu, sum * 0.001);
+        g.slot[i].shown = false;
+    }
     return true;
 }
 
@@ -561,12 +567,15 @@ bool k_frame(void) {
     if (!k_begin()) return false;
     VkResult r = vkAcquireNextImageKHR(g.device, g.chain, 5000000000ull, g.slot[g.now].ready, VK_NULL_HANDLE, &g.image);
     if (r == VK_SUBOPTIMAL_KHR) r = VK_SUCCESS;
+    g.slot[g.now].start = k_now();
     return ok(r, "the next picture");
 }
 bool k_show(bool pattern, const void *push) {
     draw(g.screen_pass, g.frames[g.image], g.screen_width, g.screen_height, pattern ? PIPE_PATTERN : PIPE_SCREEN, push);
     k_stamp();
     if (!send(g.slot[g.now].ready, g.finished[g.image])) return false;
+    g.slot[g.now].cpu = k_now() - g.slot[g.now].start;
+    g.slot[g.now].shown = !pattern;
     VkPresentTimeGOOGLE time = { ++g.shown_id, 0 };
     VkPresentTimesInfoGOOGLE times = { VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE, .swapchainCount = 1, .pTimes = &time };
     VkPresentInfoKHR info = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, g.has_timing ? &times : NULL, 1, &g.finished[g.image], 1, &g.chain, &g.image, NULL };
@@ -589,6 +598,7 @@ void k_idle(void) { for (int i = 0; i < SLOTS; i++) finish(i); }
 
 static void drop_image(struct Image *i) { vkDestroyImageView(g.device, i->view, NULL); vkDestroyImage(g.device, i->image, NULL); vkFreeMemory(g.device, i->memory, NULL); }
 void k_gpu_close(void) {
+    hurry_end();
     if (g.device) {
         vkDeviceWaitIdle(g.device);
         for (int i = 0; i < PIPES; i++) vkDestroyPipeline(g.device, g.pipes[i].pipe, NULL);
