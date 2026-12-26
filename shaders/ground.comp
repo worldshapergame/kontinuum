@@ -1,0 +1,18 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 0: how high is the ground below the eye? Halves the way from 6 km under the smooth ball to 6 km above it, along the line to the middle.
+#define TOLD_W
+#include "common.glsl"
+#include "relief.glsl"
+layout(local_size_x = 1) in;
+void main() {
+    vec3 up = cameras[pc.now].up.xyz;                                            // the eye lies on the smooth ball
+    float low = -12.0e6, high = 12.0e6;
+    for (int i = 0; i < 40; i++) {
+        float h = (low + high) * 0.5, ground = 0.0;
+        uvec3 p = uvec3(cameras[pc.now].eye.xyz) + uvec3(ivec3(floor(up * h)));
+        for (int k = LONGEST; k >= 1; k--) ground += wave(p, vec3(0.0), k).w;
+        if (h > ground) high = h; else low = h;
+    }
+    told[16] = floatBitsToUint(high);
+}

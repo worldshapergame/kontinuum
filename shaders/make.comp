@@ -1,0 +1,65 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 0: makes one node that a ray asked for. Which of its 64 cells touch the ground of the moon?
+// Long waves are nearly straight inside one node: the 64 threads work them out once, together. Only the three shortest are asked for each cell.
+#define NODES_W
+#define CONTROL_W
+#include "common.glsl"
+#include "relief.glsl"
+layout(local_size_x = 64) in;
+shared vec4 part[64];
+shared uint mask[2];
+shared vec4 whole, exact;
+
+void main() {
+    uint job = gl_WorkGroupID.y * 1024u + gl_WorkGroupID.x, i = gl_LocalInvocationIndex;
+    if (job >= control.make_count) return;
+    uvec4 w = wish[job];
+    uint node = w.w & 0x0fffffffu;
+    int size = int(w.w >> 28) * 2;                                               // 2^size units wide, its cells 2^cell
+    if (size == 0) size = 32;                                                    // the whole cube
+    int cell = size - 2;
+    uvec3 corner = size == 32 ? uvec3(0u) : w.xyz >> size << size;
+    uvec3 middle = corner + (1u << (size - 1));
+
+    int k = LONGEST - int(i);
+    part[i] = k >= max(cell + 1, 1) && k >= 0 ? wave(middle, vec3(0.0), k) : vec4(0.0);
+    if (i < 2u) mask[i] = 0u;
+    barrier();
+    if (i == 0u) {
+        whole = exact = vec4(0.0);
+        for (int j = 0; j <= LONGEST; j++) { exact += part[j]; if (LONGEST - j >= size + 2) whole += part[j]; }
+    }
+    barrier();
+
+    vec3 eye = vec3(ivec3(cameras[pc.now].eye.xyz - ivec3(MIDDLE)));             // from the middle of the moon to the eye
+    float eye_far = length(eye);
+    float c = float(1u << cell);
+    vec3 off = (vec3(i & 3u, i >> 2 & 3u, i >> 4) - 1.5) * c;                     // from the middle of the node to the middle of the cell
+    uvec3 at = uvec3(cameras[pc.now].eye.xyz);
+    vec3 to = size > 24 ? vec3(middle) - vec3(at) : vec3(ivec3(middle - at)), r = to + off;
+    float up = (2.0 * dot(eye, r) + dot(r, r)) / (length(eye + r) + eye_far);     // how much higher than the eye, without large numbers
+    float ground = whole.w + dot(whole.xyz, off);
+    uvec3 p = corner + uvec3(i & 3u, i >> 2 & 3u, i >> 4) * (1u << cell) + (cell > 0 ? 1u << (cell - 1) : 0u);
+    vec3 more = vec3(cell > 0 ? 0.0 : 0.5);
+    int shortest = max(cell + 1, 1);
+    for (int j = size + 1; j >= shortest; j--) if (j <= LONGEST) ground += wave(p, more, j).w;
+    float left = height_left(min(shortest, LONGEST + 1)) + 1.2 * c + 0.75;        // shorter waves, the corners of the cell, and rounding
+    float high = up + pc.a - ground;                                              // pc.a: height of the eye above the smooth ball
+    if (abs(high) < left) atomicOr(mask[i >> 5], 1u << (i & 31u));
+    barrier();
+
+    if (i == 0u) {
+        float nearest = max(length(to) - 4.0 * c - pc.reach, 0.0);
+        uint many = uint(bitCount(mask[0]) + bitCount(mask[1])), state = LAST;
+        if (many > 0u && cell > 0 && c - 1.0 >= cameras[pc.now].ahead.w * nearest) {
+            uint first = atomicAdd(control.nodes_used, many);
+            if (first + many <= uint(nodes.length())) state = first;
+            else control.nodes_full = 1u;
+        }
+        vec3 slope = normalize(normalize(eye + to) - exact.xyz);
+        uint shade = uint(chance(middle >> max(size, 1), 77u) * 40.0 + 128.0);
+        nodes[node] = uvec4(mask[0], mask[1], state, pack_look(slope, shade));
+        atomicAdd(control.made, 1u);
+    }
+}

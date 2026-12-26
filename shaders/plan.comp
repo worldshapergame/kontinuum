@@ -1,0 +1,23 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 0: how many groups does make.comp need? flags 1: start a new tree. flags 2: begin a new list of boxes. flags 4: groups for the wishes.
+#define NODES_W
+#define CONTROL_W
+#define WISH_W
+#include "common.glsl"
+layout(local_size_x = 1) in;
+void main() {
+    if ((pc.flags & 1) != 0) {                                                  // node 0 is the whole cube; it is the first wish
+        control.nodes_used = FIRST_CHILD; control.nodes_full = 0u; control.asked_lost = 0u; control.made = 0u;
+        nodes[0] = uvec4(0u, 0u, ASKED, 0u);
+        wish[0] = uvec4(0u, 0u, 0u, 0u);
+        control.asked = 1u;
+    }
+    if ((pc.flags & 2) != 0) { control.box_corners = 14u; control.box_count = 0u; control.box_first = 0u; control.box_base = 0u; }
+    if ((pc.flags & 4) != 0) {
+        uint n = min(control.asked, uint(wish.length()));
+        control.make_count = n;
+        control.make_x = min(n, 1024u); control.make_y = (n + 1023u) / 1024u; control.make_z = 1u;
+        control.asked = 0u;
+    }
+}
