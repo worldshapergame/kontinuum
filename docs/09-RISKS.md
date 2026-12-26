@@ -4,13 +4,14 @@ Ordered by how much damage it could do.
 
 | Risk | What we know | When we find out | If it goes wrong |
 | --- | --- | --- | --- |
-| The screen stays at 60 Hz | Reported for Xiaomi games | Stage 0 | Present the app differently, or a system setting on your phone |
-| Rays are slower than calculated | Phone speeds are measured, our code is not | Stage 0 and 1 | Another of the three ways, larger voxels, a smaller picture |
-| 120 does not hold on a warm phone | Unknown | Every stage | The detail control lowers more. If that looks bad, I show you and we decide |
+| Rays are slower than calculated | **More likely than before**, see below. Not measured yet | Stage 0, version 0.1.1 | Another of the three ways, larger voxels, a smaller picture |
+| Your chip does something else than the test chip here | **Happened in 0.1.0**: gray instead of stone | Every stage | The app checks its own picture and says what is wrong |
+| ~~The screen stays at 60 Hz~~ | **Solved:** a true 120.1 on your phone | Done | |
+| 120 does not hold on a warm phone | 40 seconds did not warm it, but that picture was nearly empty | Every stage | The detail control lowers more. If that looks bad, I show you and we decide |
 | Making new detail when you turn fast | The most expensive part in my test | Stage 1 | Fast turns look coarser for a moment |
 | Noisy or slow light | Few rays per picture | Stage 1 | Larger light blocks, longer memory |
 | You can see solids change their way of moving | Never done in this form | Stage 4 | Fewer ways, later changes |
-| Building mods on a real phone | Works in tests, not proven on a real phone | Stage 0 and 3 | Build on the PC, use on the phone |
+| Building mods on a real phone | **A small program works on your phone.** It runs 2.8 times slower than one built on a PC. A whole game is not tried | Stage 3 | Build on the PC, use on the phone |
 | Files grow past 10 MB | About 1 month of extreme building fits into 10 MB | Stage 1 and 2 | They keep growing, as you decided. We pack better, and never lose detail for it |
 | Goose is young | It changes quickly | Always | We stay on one version and change it only on purpose |
 
@@ -41,7 +42,18 @@ Rays that met only sky in the last picture are counted as free here. The test go
 | Standing, walking fast | 89 | 29 | 21 |
 | On a hill, 30 m a second | 76 | 27 | 19 |
 
-So starting from the last picture saves two thirds to three quarters of the steps, not the nine tenths that the small test promised. Whether your phone is fast enough for that is what Stage 0 finds out. The pictures are right: at most 0.006 % of the pixels differed from tracing from zero, with boxes 0.15 %.
+So starting from the last picture saves two thirds to three quarters of the steps, not the nine tenths that the small test promised. The pictures are right: at most 0.006 % of the pixels differed from tracing from zero, with boxes 0.15 %.
+
+- **The same in the size of your phone** (512 x 1112), also counted on the test chip here:
+
+| View | From zero | Last picture, 4 x 4 | Last picture, 2 x 2 | Reads for one picture, 2 x 2 |
+| --- | --- | --- | --- | --- |
+| An arm's length away | 15 | 4.5 | 4.2 | 11.3 million |
+| Standing, turning fast | 105 | 27 | 21 | 19.3 million |
+| Standing, walking fast | 102 | 24 | 18 | 17.3 million |
+| On a hill, 30 m a second | 88 | 22 | 17 | 14.4 million |
+
+**This worries me.** In its first run your phone managed 6.8 million reads in 8.33 ms when they lay within 0.5 MB, and 0.7 million within 32 MB. The rays need more than that. Rays beside each other read the same places, which is much cheaper, so this does not say how slow it will be. But 1.6 ms for this step now looks too hopeful. Version 0.1.1 measures it.
 
 - **Strokes** (`strokes.py`): 1,500 artificial strokes, packed: 28 bytes each when exact to 1/16 of the brush, 19 at 1/8, 11 at 1/4.
 

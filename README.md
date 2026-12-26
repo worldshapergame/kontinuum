@@ -2,7 +2,7 @@
 
 A physics and building game with no largest and no smallest thing, for phone and PC. Written in Goose. By Brainiac.
 
-**Now:** the plan is complete and its four questions are answered. Stage 0, a small app that checks the phone, is built (version 0.1.0). Next is its report from the real phone.
+**Now:** the plan is complete and its four questions are answered. Stage 0, a small app that checks the phone, ran on the real phone on 26 December 2026. **The screen shows a true 120, and the phone builds its own code.** The ray tests showed only gray, because of a mistake in the app. Version 0.1.1 repairs it, and measures the rays again.
 
 ## The plan in one minute
 
@@ -29,6 +29,7 @@ A physics and building game with no largest and no smallest thing, for phone and
 8. [The stages, and how to install](docs/08-STAGES.md)
 9. [What is hard or unknown](docs/09-RISKS.md)
 10. [Sources](docs/10-SOURCES.md)
+11. [What your phone measured](docs/11-PHONE-MEASUREMENTS.md)
 
 **[Your answers to the four questions](docs/QUESTIONS.md)**
 

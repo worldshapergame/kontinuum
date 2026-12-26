@@ -14,9 +14,11 @@ Your model number belongs to the Redmi Note 15 Pro+ 5G (Snapdragon 7s Gen 4, Adr
 
 **Memory is the limit, not maths.** Agon's paper calculations were about seven times too hopeful, because they missed this. So everything here is kept small and close together in memory.
 
+Your phone measured less in the first run of our own app: 6.8 million reads from places all over 0.5 MB, 0.7 million from all over 32 MB, and 1.0 billion sums in 8.33 ms. The battery was at 7 %, and the chip may have run slower than it can. [All numbers](11-PHONE-MEASUREMENTS.md).
+
 ## The plan for one picture
 
-Calculated from the phone's real speeds, **not yet measured with our code**:
+Calculated from the phone's real speeds. **Our own code has not confirmed it yet**, because the first run had no stone to look at:
 
 | Work on the graphics chip | Time |
 | --- | --- |
@@ -74,9 +76,11 @@ After ten minutes of play on your phone, at least 99 of 100 pictures arrive in t
 
 There are no made-up pictures in between. Each of the 120 is a real one.
 
-## The Xiaomi trap
+## The Xiaomi trap: passed
 
-Xiaomi's system seems to hold unknown **games** at 60 Hz, whatever the game asks for. Several developers report this. One got 120 back by changing how the app presents itself to the phone. Stage 0 checks this first, because nothing else matters if the screen stays at 60.
+**Your phone shows a true 120.1 pictures a second in our app, without touching it** (26 December 2026). An app that calls itself a game was not tried.
+
+Xiaomi's system seems to hold unknown **games** at 60 Hz, whatever the game asks for. Several developers report this. One got 120 back by changing how the app presents itself to the phone. Stage 0 checked this first, because nothing else matters if the screen stays at 60.
 
 - The Stage 0 app does not tell the phone that it is a game.
 - It asks for 120 in two ways, and counts the pictures that truly reached the screen. The system's own number is only shown beside it.
