@@ -2,19 +2,14 @@
 // Places are whole numbers, so nothing shakes; only distances from the eye are fractions.
 #include "common.glsl"
 
-struct Found { float t; uint look, node; int shift, steps, reads; };
+struct Found { float t; uint look; bool missing; int steps, reads, shift; };    // missing: there will be finer detail soon. shift: the full cell is 2^shift wide
 
 #ifdef ASKS
-void ask(uint node, uvec3 p, int shift) {                                       // this detail is missing: put it on the list, once
-#ifdef TWO_NAMES
-#define STATE raw[node * 4u + 2u]
-#else
-#define STATE nodes[node].z
-#endif
-    if (STATE != NEW || atomicCompSwap(STATE, NEW, ASKED) != NEW) return;
+void ask(uint node, uint is, uint then, uvec3 p, int size) {                    // this detail is missing: put it on the list, once. The node is 2^size units wide
+    if (nodes[node].z != is || atomicCompSwap(nodes[node].z, is, then) != is) return;
     uint i = atomicAdd(control.asked, 1u);
-    if (i < uint(wish.length())) wish[i] = uvec4(p, pack_node(node, shift));
-    else { STATE = NEW; atomicAdd(control.asked_lost, 1u); }
+    if (i < min(uint(wish.length()), uint(pc.wishes))) wish[i] = uvec4(p, pack_node(node, size));
+    else { nodes[node].z = is; atomicAdd(control.asked_lost, 1u); }
 }
 #endif
 
@@ -24,9 +19,15 @@ uint child(uvec4 n, bool high, uint bit) {
     return n.z + (high ? uint(bitCount(n.x) + bitCount(n.y & below)) : uint(bitCount(n.x & below)));
 }
 
+// The node that holds both the eye of the camera and the place p. Everything above it needs no reading.
+int common_with(uvec3 home, uvec3 p) {
+    uvec3 other = home ^ p;
+    return max(findMSB(other.x | other.y | other.z) & ~1, int(control.path_low));
+}
+
 // eye, d: the ray. t: where it starts. A cell is small enough when it is <= size0 + size1 * t.
-// node, shift: the node to begin in; its cells are 2^shift large. bound: shift of the box that the ray must not leave, or 32.
-Found walk(uvec3 eye, vec3 d, float t, float size0, float size1, uint node, int shift, int bound) {
+// shift: the ray begins in the node around the eye of the camera whose cells are 2^shift large. 30: the whole cube.
+Found walk(uvec3 eye, vec3 d, float t, float size0, float size1, int shift) {
     uint above[16];
     d = mix(d, vec3(1e-9), lessThan(abs(d), vec3(1e-9)));
     vec3 inv = abs(1.0 / d);
@@ -34,6 +35,8 @@ Found walk(uvec3 eye, vec3 d, float t, float size0, float size1, uint node, int 
     vec3 edge = mix(vec3(eye), vec3(~eye), plus) * inv;                         // where the cube ends
     float end = min(2.0e9, 0.999 * min(edge.x, min(edge.y, edge.z)));
     uvec3 p = eye + uvec3(ivec3(floor(d * t)));
+    int known = shift;                                                          // from here up, the nodes around the ray are those around the eye
+    uint node = control.path[shift >> 1];
     uvec4 n = nodes[node];
     int steps = 0, reads = 1;
     for (int guard = 0; guard < 1024; guard++) {
@@ -42,16 +45,21 @@ Found walk(uvec3 eye, vec3 d, float t, float size0, float size1, uint node, int 
         uint word = high ? n.y : n.x, bit = c.x | c.y << 2 | (c.z & 1u) << 4;
         uint low = (1u << shift) - 1u;                                          // the bits inside this cell
         if ((word >> bit & 1u) != 0u) {
-            if (float(low) < size0 + size1 * t) return Found(t, n.w, node, shift, steps, reads);
-            if (n.z < FIRST_CHILD) return Found(t, n.w, node, shift, steps, reads);
+            if (float(low) < size0 + size1 * t) return Found(t, n.w, false, steps, reads, shift);
+            if (n.z < FIRST_CHILD) {
+#ifdef ASKS
+                if (n.z == LAST) ask(node, LAST, SPLIT, p, shift + 2);
+#endif
+                return Found(t, n.w, true, steps, reads, shift);
+            }
             uint next = child(n, high, bit);
             uvec4 m = nodes[next];
             reads++;
             if (m.z < LAST) {
 #ifdef ASKS
-                ask(next, p, shift);
+                ask(next, NEW, ASKED, p, shift);
 #endif
-                return Found(t, n.w, node, shift, steps, reads);
+                return Found(t, n.w, true, steps, reads, shift);
             }
             above[shift >> 1] = node;
             node = next; n = m; shift -= 2;
@@ -72,12 +80,12 @@ Found walk(uvec3 eye, vec3 d, float t, float size0, float size1, uint node, int 
         int h = findMSB(other.x | other.y | other.z);
         p = q;
         if (h >= shift + 2) {                                                   // out of this node: up to the one that holds both places
-            if (h >= bound) break;
             shift = h & ~1;
-            node = above[shift >> 1];
+            if (shift >= known) { known = shift; node = control.path[shift >> 1]; }
+            else node = above[shift >> 1];
             n = nodes[node];
             reads++;
         }
     }
-    return Found(SKY, 0u, 0u, 0, steps, reads);
+    return Found(SKY, 0u, false, steps, reads, 0);
 }

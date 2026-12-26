@@ -2,7 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 // Stage 0: what can this chip do in a second? From the check page of Agon. KIND 0: sums. 1: sums in the shared memory of a group. 2: reads of 16 bytes
 // from places all over. 3: the same, but each place is known only when the read before has arrived. 4: copy. One run: 1024 groups of 64 threads.
-// It reads `boxes`, which is empty here, and pc.width says how much of it.
+// It reads `large`, which is empty, and pc.width says how much of it.
 #define WISH_W
 #include "common.glsl"
 layout(local_size_x = 64) in;
@@ -28,13 +28,13 @@ void main() {
     wish[id & 65535] = uvec4(here[t]);
 #elif KIND == 2                                // 64 reads
     uvec4 all = uvec4(0);
-    for (int i = 0; i < 64; i++) all += boxes[id * 7919 + i * 12289 & most];
+    for (int i = 0; i < 64; i++) all += large[id * 7919 + i * 12289 & most];
     wish[id & 65535] = all;
 #elif KIND == 3                                // 32 reads
     int at = id * 7919 & most;
-    for (int i = 0; i < 32; i++) at = at * 5 + 12289 + int(boxes[at].x) & most;
+    for (int i = 0; i < 32; i++) at = at * 5 + 12289 + int(large[at].x) & most;
     wish[id & 65535] = uvec4(at);
 #else                                          // 16 bytes from one memory to another, one after the other
-    wish[id] = boxes[id];
+    wish[id] = large[id];
 #endif
 }

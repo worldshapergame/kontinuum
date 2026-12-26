@@ -1,9 +1,8 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: what does each pixel see? Built several times:
-//   WAY=1  from zero          every ray starts at the eye
-//   WAY=2  from the last picture      every ray starts where the last picture knew that nothing is in the way (carry.comp)
-//   WAY=3  only the holes that the boxes left open (boxes.vert, boxes.frag), as in way 2
+// Stage 0, the two old ways to find out what each pixel sees. They stay as a yardstick for the new one (move, settle, ray, sun).
+//   WAY=1  from zero          every ray starts at the eye and goes down from the whole cube
+//   WAY=2  last picture       every ray starts where the last picture knew that nothing is in the way (carry.comp). The way of 0.1.1
 //   ASKS   puts missing detail on the list for make.comp       TELL   also counts steps, and compares with the other picture
 #ifdef ASKS
 #define NODES_W
@@ -15,9 +14,6 @@
 #define TOLD_W
 #include "walk.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
-#if WAY == 3
-layout(binding = 15) uniform usampler2D drawn;
-#endif
 
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
@@ -26,8 +22,8 @@ void main() {
     float size = c.ahead.w, start = 0.0;
     bool sky = false;
 #if WAY != 1
-    ivec2 block = pixel >> BLOCK;
-    uint known = blocks[block.y * (pc.width >> BLOCK) + block.x];
+    ivec2 block = pixel >> 2;
+    uint known = blocks[block.y * (pc.width >> 2) + block.x];
     if (known != 0xffffffffu && ((block.x & 3) | (block.y & 7) << 2) != (pc.turn & 31)) {     // one block of 32 looks again from zero each time
         start = uintBitsToFloat(known);
         sky = start > 1e29;
@@ -35,16 +31,8 @@ void main() {
     }
 #endif
     int i = place(pixel);
-#if WAY == 3
-    uvec2 seen = texelFetch(drawn, pixel, 0).xy;
-    Found f;
-    if (seen.x != 0u) f = Found(uintBitsToFloat(seen.x), seen.y, 0u, 0, 0, 0);
-    else if (sky) f = Found(SKY, 0u, 0u, 0, 0, 0);
-    else f = walk(uvec3(c.eye.xyz), d, start, 0.0, size, 0u, 30, 32);
-#else
-    Found f = Found(SKY, 0u, 0u, 0, 0, 0);
-    if (!sky) f = walk(uvec3(c.eye.xyz), d, start, 0.0, size, 0u, 30, 32);
-#endif
+    Found f = Found(SKY, 0u, false, 0, 0, 0);
+    if (!sky) f = walk(uvec3(c.eye.xyz), d, start, 0.0, size * pc.fine, 30);
     far[pc.at_now + i] = f.t;
     look[pc.at_now + i] = f.look;
 #ifdef TELL
