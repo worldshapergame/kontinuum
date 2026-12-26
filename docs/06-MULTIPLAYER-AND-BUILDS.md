@@ -1,0 +1,41 @@
+# Playing together, and the builds
+
+## Playing together
+
+- One device is the host, phone or PC. The others join.
+- **Your changes** (strokes, copies, cuts) go to everyone in the same order. They are tiny, and everyone gets exactly the same kosmos.
+- **Moving things** are decided by the host. The others show them at once and correct small differences softly.
+- Each player receives only what they could notice. It is the same rule as for the picture.
+- When things come to rest, the host sends the exact final places.
+
+**Why not let every device calculate the same?** Agon did that. But then every device must work at the same detail, and the slowest one decides. You want detail to change freely on each device, so the host decides.
+
+- A strong PC as host gives the phone richer physics than the phone could do alone.
+- Mods of the host are offered to those who join. Nothing is installed without a yes.
+- Same Wi-Fi comes first, and it costs nothing. Playing over the internet may need a small server that costs money. I will ask you before that.
+
+## Written in Goose
+
+- Goose is an open-source language by Wouter van Oortmerssen (Apache-2.0). Agon uses version 2026.6, and so do we.
+- It becomes C, so the same game code runs on Android, Windows and Linux.
+- **Goose:** the game, the world, solids, saving, multiplayer, mods.
+- **C:** a thin layer for Vulkan, window, touch, sound and network. Goose has no ready parts for these. The innermost loops of the solids may also be C, if that proves faster.
+- **Shaders (GLSL):** everything on the graphics chip: rays, light, flow, new detail.
+
+## What we reuse from Agon
+
+It is your own code, and it already does this job:
+
+- the build scripts for Android, Windows and Linux
+- the thin C layer for Vulkan, window and touch
+- the page that checks a phone
+- the way to compile mods inside the game
+
+The newest Agon work is not on its main branch. It is on a side branch at version 0.0.32, and I start from there. The matter system is **not** taken.
+
+## How I test without your devices
+
+- The real shaders run here on a slow software graphics chip. That shows whether the result is **right**, not how fast it is.
+- Mesa's compiler counts the instructions for your exact chip.
+- The Windows version runs here in Wine.
+- **Only your phone can say how fast it is and how it feels.** That is why you test every stage.
