@@ -34,5 +34,5 @@ void main() {
     }
     if (marks[node] == uint(pc.turn) || atomicExchange(marks[node], uint(pc.turn)) == uint(pc.turn)) return;
     uint i = atomicAdd(control.box_count, 1u);
-    if (i < uint(boxes.length())) boxes[i] = uvec4(b.xyz >> (b.w + 2u) << (b.w + 2u), node | b.w >> 1 << 28);
+    if (i < uint(boxes.length())) boxes[i] = uvec4(b.xyz >> (b.w + 2u) << (b.w + 2u), pack_node(node, int(b.w)));
 }

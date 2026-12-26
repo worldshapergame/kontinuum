@@ -41,7 +41,9 @@
 #endif
 
 layout(std430, binding = 0) NODES_W buffer Nodes { uvec4 nodes[]; };
-layout(std430, binding = 1) NODES_W buffer Raw { uint raw[]; };                       // the same memory, for single words
+#ifdef TWO_NAMES
+layout(std430, binding = 1) NODES_W buffer Raw { uint raw[]; };                       // the same memory again, for single words. Only as in 0.1.0
+#endif
 
 layout(std430, binding = 2) CONTROL_W buffer Control {
     uint nodes_used, asked, nodes_full, asked_lost;                             // asked: how many entries `wish` has
@@ -49,12 +51,12 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
     uint box_corners, box_count, box_first, box_base;                           // for drawing the boxes
     uint made, spare0, spare1, spare2;
 } control;
-layout(std430, binding = 3) WISH_W buffer Wishes { uvec4 wish[]; };                  // xyz: a place inside the cell, w: node | shift/2 << 28
+layout(std430, binding = 3) WISH_W buffer Wishes { uvec4 wish[]; };                  // xyz: a place inside the cell, w: pack_node
 layout(std430, binding = 4) FAR_W buffer Far { float far[]; };                      // two pictures: how far each pixel sees; SKY for nothing
 layout(std430, binding = 5) LOOK_W buffer Look { uint look[]; };                     // two pictures: direction and shade of what it sees
 layout(std430, binding = 6) BLOCKS_W buffer Blocks { uint blocks[]; };                 // for each block of pixels: where a ray may start
 layout(std430, binding = 7) LIT_W buffer Shade { float lit[]; };                    // for each 2 x 4 pixels: does the sun reach it?
-layout(std430, binding = 8) BOXES_W buffer Boxes { uvec4 boxes[]; };                  // xyz: corner, w: node | shift/2 << 28
+layout(std430, binding = 8) BOXES_W buffer Boxes { uvec4 boxes[]; };                  // xyz: corner, w: pack_node
 layout(std430, binding = 9) MARKS_W buffer Marks { uint marks[]; };                   // for each node: the picture that last put it on the list of boxes
 layout(std430, binding = 10) TOLD_W buffer Told { uint told[]; };                    // numbers for the processor
 
@@ -74,6 +76,19 @@ layout(push_constant) uniform Push {
 #define SKY 1e30
 #ifndef BLOCK
 #define BLOCK 2             // way 2: blocks of 4 x 4 pixels. 1: of 2 x 2
+#endif
+
+// A node and the size of its cells (2^shift) in one word. The size lies in the low 4 bits, so the top bit is never set.
+// 0.1.0 had it in the top 4 bits, and gave the tree two names (`raw`). On the Adreno 810 the tree then ended at its second node and the picture stayed gray.
+// The switches bring both back, so that the app can show on the phone itself which of them it was (rays::why).
+#ifndef SIZE_ON_TOP
+uint pack_node(uint node, int shift) { return node << 4 | uint(shift) >> 1; }
+uint node_of(uint w) { return w >> 4; }
+int shift_of(uint w) { return int(w & 15u) * 2; }
+#else
+uint pack_node(uint node, int shift) { return node | uint(shift) >> 1 << 28; }
+uint node_of(uint w) { return w & 0x0fffffffu; }
+int shift_of(uint w) { return int(w >> 28) * 2; }
 #endif
 
 int place(ivec2 p) {            // 8 x 8 pixels lie together

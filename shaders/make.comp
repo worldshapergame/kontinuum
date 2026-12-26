@@ -15,8 +15,8 @@ void main() {
     uint job = gl_WorkGroupID.y * 1024u + gl_WorkGroupID.x, i = gl_LocalInvocationIndex;
     if (job >= control.make_count) return;
     uvec4 w = wish[job];
-    uint node = w.w & 0x0fffffffu;
-    int size = int(w.w >> 28) * 2;                                               // 2^size units wide, its cells 2^cell
+    uint node = node_of(w.w);
+    int size = shift_of(w.w);                                                    // 2^size units wide, its cells 2^cell
     if (size == 0) size = 32;                                                    // the whole cube
     int cell = size - 2;
     uvec3 corner = size == 32 ? uvec3(0u) : w.xyz >> size << size;
@@ -58,7 +58,7 @@ void main() {
             else control.nodes_full = 1u;
         }
         vec3 slope = normalize(normalize(eye + to) - exact.xyz);
-        uint shade = uint(chance(middle >> max(size, 1), 77u) * 40.0 + 128.0);
+        uint shade = uint(chance(middle >> clamp(size, 1, 31), 77u) * 40.0 + 128.0);
         nodes[node] = uvec4(mask[0], mask[1], state, pack_look(slope, shade));
         atomicAdd(control.made, 1u);
     }

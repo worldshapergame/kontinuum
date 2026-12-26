@@ -30,8 +30,10 @@ SHADERS = {                                    # name in the app: file and switc
     'trace_last': ('trace.comp', 'WAY=2'), 'trace_last_ask': ('trace.comp', 'WAY=2', 'ASKS'), 'trace_last_tell': ('trace.comp', 'WAY=2', 'TELL'),
     'trace_fine': ('trace.comp', 'WAY=2', 'BLOCK=1'), 'trace_fine_ask': ('trace.comp', 'WAY=2', 'BLOCK=1', 'ASKS'), 'trace_fine_tell': ('trace.comp', 'WAY=2', 'BLOCK=1', 'TELL'), 'carry_fine': ('carry.comp', 'BLOCK=1'),
     'trace_holes': ('trace.comp', 'WAY=3'), 'trace_holes_tell': ('trace.comp', 'WAY=3', 'TELL'),
+    'ask_old': ('trace.comp', 'WAY=1', 'ASKS', 'SIZE_ON_TOP', 'TWO_NAMES'), 'ask_top': ('trace.comp', 'WAY=1', 'ASKS', 'SIZE_ON_TOP'), 'ask_names': ('trace.comp', 'WAY=1', 'ASKS', 'TWO_NAMES'),
+    'make_top': ('make.comp', 'SIZE_ON_TOP'),
     'shadow': ('shadow.comp',), 'shadow_ask': ('shadow.comp', 'ASKS'), 'shadow_tell': ('shadow.comp', 'TELL'),
-    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'boxes', 'shade', 'ground')},
+    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'boxes', 'shade', 'ground', 'peek')},
     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
     **{n: (n,) for n in ('boxes.vert', 'boxes.frag', 'full.vert', 'final.frag', 'pattern.frag')},
 }

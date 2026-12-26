@@ -6,10 +6,15 @@ struct Found { float t; uint look, node; int shift, steps, reads; };
 
 #ifdef ASKS
 void ask(uint node, uvec3 p, int shift) {                                       // this detail is missing: put it on the list, once
-    if (raw[node * 4u + 2u] != NEW || atomicCompSwap(raw[node * 4u + 2u], NEW, ASKED) != NEW) return;
+#ifdef TWO_NAMES
+#define STATE raw[node * 4u + 2u]
+#else
+#define STATE nodes[node].z
+#endif
+    if (STATE != NEW || atomicCompSwap(STATE, NEW, ASKED) != NEW) return;
     uint i = atomicAdd(control.asked, 1u);
-    if (i < uint(wish.length())) wish[i] = uvec4(p, node | uint(shift) >> 1 << 28);
-    else { raw[node * 4u + 2u] = NEW; atomicAdd(control.asked_lost, 1u); }
+    if (i < uint(wish.length())) wish[i] = uvec4(p, pack_node(node, shift));
+    else { STATE = NEW; atomicAdd(control.asked_lost, 1u); }
 }
 #endif
 

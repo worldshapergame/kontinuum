@@ -1,0 +1,10 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 0: hands the first nodes and wishes to the processor, for the report when the tree is wrong. Node 0, then nodes 16 to 79, then 4 wishes.
+#define TOLD_W
+#include "common.glsl"
+layout(local_size_x = 1) in;
+void main() {
+    for (uint i = 0u; i < 65u; i++) for (uint k = 0u; k < 4u; k++) told[32u + i * 4u + k] = nodes[i == 0u ? 0u : 15u + i][k];
+    for (uint i = 0u; i < 4u; i++) for (uint k = 0u; k < 4u; k++) told[292u + i * 4u + k] = wish[i][k];
+}

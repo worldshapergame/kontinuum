@@ -8,7 +8,7 @@ layout(depth_less) out float gl_FragDepth;
 void main() {
     Camera c = cameras[pc.now];
     vec3 d = look_along(c, gl_FragCoord.xy);
-    int shift = int(box.w >> 28) * 2;
+    int shift = shift_of(box.w);
     uvec3 eye = uvec3(c.eye.xyz);
     vec3 a = vec3(ivec3(box.xyz - eye)), inv = 1.0 / mix(d, vec3(1e-9), lessThan(abs(d), vec3(1e-9)));
     vec3 b = a + float(4u << shift), one = a * inv, two = b * inv, near = min(one, two), most = max(one, two);
@@ -18,7 +18,7 @@ void main() {
     float t = from + min(0.25 * c.ahead.w * from, 0.5 * (to - from));
     uvec3 p = eye + uvec3(ivec3(floor(d * t)));
     if (any(notEqual(p >> (shift + 2), box.xyz >> (shift + 2)))) discard;
-    Found f = walk(eye, d, t, 0.0, c.ahead.w, box.w & 0x0fffffffu, shift, shift + 2);
+    Found f = walk(eye, d, t, 0.0, c.ahead.w, node_of(box.w), shift, shift + 2);
     if (f.t > 1e29) discard;
     // Was this place outside the last picture? Then something unknown may stand before it, and this pixel looks from zero.
     Camera was = cameras[pc.before];
