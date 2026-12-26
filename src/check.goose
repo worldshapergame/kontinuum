@@ -8,8 +8,9 @@ import numbers;
 import rays;
 import hold;
 import trial;
+import walk;
 
-let VERSION = "0.1.2";
+let VERSION = "0.1.3";
 let IN_TIME = 0.0125;                       // seconds: later than this after the one before, a picture missed its 120th of a second
 let BUDGET = 8.333;
 
@@ -391,6 +392,13 @@ export fn check() -> i32 {
     return 0;
 }
 fn warmth(v: f64) -> u8[>..] { if v < 0 { return str("unknown"); } return num(v, 2); }
+// Walk mode (src/walk.goose). The numbers it gives back are those of `check`.
+export fn walk_about() -> i32 {
+    let how = walk::run();
+    if how == 1 { var why: u8[>..] = []; phone::trouble(why); phone::say("Walk", why); }
+    phone::gpu_close();
+    return how;
+}
 export fn check_report() -> const u8[:] { return report; }
 fn match_words(m: const rays::Match&) -> u8[>..] {
     return str("wrong by more than a pixel: shape ", num(m.far_shape, 2), " %, light ", num(m.far_light, 2), " %; not seen yet ", num(m.guess, 2), " %, still coarse ", num(m.later, 2), " %");
