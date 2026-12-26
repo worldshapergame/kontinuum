@@ -24,4 +24,6 @@ extern char trouble_text[2048];
 // What the starter gives: the window of the phone, or nothing when it runs without one.
 extern void *gpu_window;
 bool k_stopped(void);
+void hurry_told(double start, double cpu, double gpu);              // native/hurry.c: after each picture that was shown, seconds
+void hurry_end(void);
 void step(const char *what, const char *name);                      // written down, so that a crash can say where it was

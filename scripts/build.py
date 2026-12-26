@@ -28,7 +28,7 @@ CPU = {'arm64-v8a': 'aarch64', 'x86_64': 'x86_64'}
 SHADERS = {                                    # name in the app: file and switches
     'trace_zero': ('trace.comp', 'WAY=1'), 'trace_zero_ask': ('trace.comp', 'WAY=1', 'ASKS'), 'trace_zero_tell': ('trace.comp', 'WAY=1', 'TELL'),
     'trace_last': ('trace.comp', 'WAY=2'), 'trace_last_tell': ('trace.comp', 'WAY=2', 'TELL'),
-    'ray': ('ray.comp', 'ASKS'), 'ray_tell': ('ray.comp', 'ASKS', 'TELL'), 'thick': ('thick.comp',), 'thick_tell': ('thick.comp', 'TELL'), 'sun': ('sun.comp', 'ASKS'), 'sun_tell': ('sun.comp', 'ASKS', 'TELL'),
+    'ray': ('ray.comp', 'ASKS'), 'ray_tell': ('ray.comp', 'ASKS', 'TELL'), 'thick': ('thick.comp',), 'thick_tell': ('thick.comp', 'TELL'), 'sun': ('sun.comp', 'ASKS'), 'sun_tell': ('sun.comp', 'ASKS', 'TELL'), 'scout': ('scout.comp', 'ASKS'), 'scout_tell': ('scout.comp', 'ASKS', 'TELL'),
     **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'shade', 'compare', 'ground', 'peek')},
     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
@@ -137,7 +137,7 @@ def libraries(abi):
     tcc, maker = source / 'third_party/tinycc', maker_parts()
     aim = [f'--target={CPU[abi]}-linux-android{LEAST}', '-fPIC', '-O2']
     pages = ['-Wl,-z,max-page-size=16384', '-Wl,--no-undefined', '-Wl,--build-id=none', '-s']
-    code = [native / f for f in ('phone.c', 'walk.c', 'gpu.c', 'make.c')]
+    code = [native / f for f in ('phone.c', 'walk.c', 'hurry.c', 'gpu.c', 'make.c')]
     of_goose = [f for f in files_in(source / 'src') if f.suffix in ('.h', '.c')]
     return dict(zip(('libkontinuum.so', 'libmaker.so', 'libgoosec.so'), many([
         (compiled, out / 'libkontinuum.so', [tools / 'clang', *aim, '-std=gnu11', '-ffp-contract=off', '-fvisibility=hidden', '-w', '-shared', '-Wl,-soname,libkontinuum.so', *pages,
