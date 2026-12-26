@@ -4,10 +4,10 @@ Ordered by how much damage it could do.
 
 | Risk | What we know | When we find out | If it goes wrong |
 | --- | --- | --- | --- |
-| Rays are slower than calculated | **More likely than before**, see below. Not measured yet | Stage 0, version 0.1.1 | Another of the three ways, larger voxels, a smaller picture |
-| Your chip does something else than the test chip here | **Happened in 0.1.0**: gray instead of stone | Every stage | The app checks its own picture and says what is wrong |
+| Rays are slower than calculated | **It happened.** 29 to 35 ms outdoors on your phone, where 1.6 was the plan | Now | [Speed first](08-STAGES.md#stage-0-second-part-speed): trace only what is new. If that is not enough, I show you the best I have, and we decide what to give up |
+| Your chip does something else than the test chip here | Happened in 0.1.0: gray instead of stone. **Repaired on your phone** in 0.1.1 | Every stage | The app checks its own picture and says what is wrong |
 | ~~The screen stays at 60 Hz~~ | **Solved:** a true 120.1 on your phone | Done | |
-| 120 does not hold on a warm phone | 40 seconds did not warm it, but that picture was nearly empty | Every stage | The detail control lowers more. If that looks bad, I show you and we decide |
+| 120 does not hold on a warm phone | 40 seconds of full work did not warm it: 0.33 before and after (1 = slows down). Ten minutes are not tried | Every stage | The detail control lowers more. If that looks bad, I show you and we decide |
 | Making new detail when you turn fast | The most expensive part in my test | Stage 1 | Fast turns look coarser for a moment |
 | Noisy or slow light | Few rays per picture | Stage 1 | Larger light blocks, longer memory |
 | You can see solids change their way of moving | Never done in this form | Stage 4 | Fewer ways, later changes |
@@ -53,7 +53,7 @@ So starting from the last picture saves two thirds to three quarters of the step
 | Standing, walking fast | 102 | 24 | 18 | 17.3 million |
 | On a hill, 30 m a second | 88 | 22 | 17 | 14.4 million |
 
-**This worries me.** In its first run your phone managed 6.8 million reads in 8.33 ms when they lay within 0.5 MB, and 0.7 million within 32 MB. The rays need more than that. Rays beside each other read the same places, which is much cheaper, so this does not say how slow it will be. But 1.6 ms for this step now looks too hopeful. Version 0.1.1 measures it.
+**Your phone needs 29 to 35 ms for it outdoors** (4 x 4), and 7 ms at an arm's length. It counted the same steps as the test chip here. With 2 x 2 blocks there are fewer steps, but it takes longer (36 to 43 ms outdoors), so carrying the last picture over costs a lot, too. [All numbers](11-PHONE-MEASUREMENTS.md).
 
 - **Strokes** (`strokes.py`): 1,500 artificial strokes, packed: 28 bytes each when exact to 1/16 of the brush, 19 at 1/8, 11 at 1/4.
 

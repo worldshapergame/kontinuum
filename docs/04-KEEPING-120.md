@@ -14,21 +14,23 @@ Your model number belongs to the Redmi Note 15 Pro+ 5G (Snapdragon 7s Gen 4, Adr
 
 **Memory is the limit, not maths.** Agon's paper calculations were about seven times too hopeful, because they missed this. So everything here is kept small and close together in memory.
 
-Your phone measured less in the first run of our own app: 6.8 million reads from places all over 0.5 MB, 0.7 million from all over 32 MB, and 1.0 billion sums in 8.33 ms. The battery was at 7 %, and the chip may have run slower than it can. [All numbers](11-PHONE-MEASUREMENTS.md).
+Our own app measured less, twice the same way (battery at 7 % and at 37 %): 1.0 billion sums in 8.33 ms, 6.0 to 6.8 million reads from places all over 0.5 MB, and 0.4 to 0.7 million from all over 32 MB. It counts in another way than Agon did. [All numbers](11-PHONE-MEASUREMENTS.md).
 
 ## The plan for one picture
 
-Calculated from the phone's real speeds. **Our own code has not confirmed it yet**, because the first run had no stone to look at:
+The plan was calculated. The last column is what our own code needs on your phone (version 0.1.1, 26 December 2026):
 
-| Work on the graphics chip | Time |
-| --- | --- |
-| Find what each pixel sees | 1.6 ms |
-| New light rays | 1.1 ms |
-| Remembered light and filter | 1.0 ms |
-| Final picture | 1.1 ms |
-| Make new detail | 0.5 ms |
-| Flow, air, heat | 0.6 ms |
-| **Together** | **5.9 of 8.33 ms** |
+| Work on the graphics chip | Plan | Measured |
+| --- | --- | --- |
+| Find what each pixel sees | 1.6 ms | **31.62 ms** |
+| New light rays | 1.1 ms | **6.69 ms** |
+| Remembered light and filter | 1.0 ms | not built yet |
+| Final picture | 1.1 ms | 1.00 ms |
+| Make new detail | 0.5 ms | 0.10 ms |
+| Flow, air, heat | 0.6 ms | not built yet |
+| **Together** | **5.9 of 8.33 ms** | **40.41 ms, so 25.1 pictures a second** |
+
+**Two lines are far too slow: seeing and light.** Together they take 38.3 ms. With the other lines as they are, 5.6 ms are left for them. So they must become about 7 times faster. How: [Stage 0, second part](08-STAGES.md#stage-0-second-part-speed).
 
 The rest is a reserve, because a warm phone gets slower. Solids run on the processor at the same time.
 
@@ -74,7 +76,7 @@ Larger voxels still sit on the world grid. So when detail drops, the world looks
 
 After ten minutes of play on your phone, at least 99 of 100 pictures arrive in time. Each stage has to pass this. If one cannot, I tell you the real number instead of hiding it.
 
-There are no made-up pictures in between. Each of the 120 is a real one.
+There are no made-up pictures in between. Each of the 120 is a real one: it shows where everything is at that moment. What the app already knows from the picture before may be used again at its new place. What is new, or has changed, is traced.
 
 ## The Xiaomi trap: passed
 

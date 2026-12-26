@@ -2,7 +2,113 @@
 
 Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). Newest first. Each run says what counts and what does not.
 
-## Run 1: app 0.1.0, 26 December 2026
+## Run 2: app 0.1.1, 26 December 2026. All numbers count
+
+Battery 37 %, battery saver off. Installed over 0.1.0. The report: *"Is the stone on the picture right? YES"*.
+
+### In short
+
+- **The gray picture is repaired on your phone.** All four views show the right stone.
+- **The screen shows a true 120.1** again, 100.0 % in time.
+- **The rays are far too slow.** The best way takes up to 34.88 ms. The plan hoped for 1.6 ms.
+- **A whole picture takes 40.41 ms** instead of 8.33. So you saw 25.1 pictures a second, and none came in time for 120.
+
+### The cause of the gray, found
+
+The app tried the old ways again on your phone and counted the nodes of the tree after six rounds. 7 or more is right:
+
+| Way | Nodes |
+| --- | --- |
+| Now (0.1.1) | 7 |
+| As in 0.1.0 | **2** |
+| Only the size in the top bits | **2** |
+| Only the two names for one memory | 7 |
+
+**It was the packed number.** 0.1.0 stored the size of a node in the top 4 bits of a number, beside its address. On your chip that alone stops the tree at its second node. The two names were innocent. The size now lies in the low 4 bits.
+
+Why the chip's driver gets it wrong, the report does not show. The same happens here when the top bit is read as a minus sign, so that is my best guess.
+
+### Rays, in ms for 512 x 1112 pixels
+
+The middle value, and in brackets the slowest of 20:
+
+| View | From zero | Last picture, 4 x 4 | Last picture, 2 x 2 | Boxes |
+| --- | --- | --- | --- | --- |
+| An arm's length away | 10.11 (10.12) | **7.08** (7.16) | 9.30 (9.34) | 10.99 (11.23) |
+| Standing, turning fast | 69.30 (69.74) | **34.88** (38.84) | 43.03 (44.25) | 79.16 (81.36) |
+| On a hill, 30 m a second | 57.46 (57.67) | **29.28** (29.96) | 35.62 (36.51) | 60.24 (60.99) |
+| Standing, walking fast | 67.63 (68.09) | **32.73** (33.30) | 41.32 (42.23) | 73.63 (76.70) |
+
+| View | Steps from zero | Steps, 4 x 4 | Steps, 2 x 2 | Pixels that differ, at most | Sky |
+| --- | --- | --- | --- | --- | --- |
+| An arm's length away | 15.4 | 4.5 | 4.2 | 0.000 % | 0 % |
+| Standing, turning fast | 105.5 | 27.4 | 21.3 | 0.004 %, boxes 0.108 % | 32 % |
+| On a hill, 30 m a second | 88.4 | 22.4 | 16.7 | 0.051 %, boxes 0.060 % | 37 % |
+| Standing, walking fast | 103.5 | 24.5 | 18.6 | 0.005 %, boxes 0.076 % | 32 % |
+
+### Making the stone
+
+| View | Nodes | Time on the chip | Memory | Ready after |
+| --- | --- | --- | --- | --- |
+| An arm's length away | 65,656 | 25.2 ms | 2 MB | 2.0 s |
+| Standing, turning fast | 1,409,344 | 512.5 ms | 46 MB | 13.9 s |
+| On a hill, 30 m a second | 968,778 | 342.4 ms | 33 MB | 11.2 s |
+| Standing, walking fast | 1,144,474 | 416.4 ms | 37 MB | 11.3 s |
+
+That is 2,611 to 2,829 nodes in a millisecond. **Making new detail is fast enough:** 0.10 ms in each picture, where the plan allowed 0.5.
+
+### A whole picture, 40 seconds long
+
+| Part | Measured | The plan |
+| --- | --- | --- |
+| Find what each pixel sees | 31.62 ms | 1.6 |
+| Make new detail | 0.10 ms | 0.5 |
+| Light rays, one for 8 pixels | 6.69 ms | 1.1 |
+| Colour and enlarging | 0.43 + 0.57 ms | 1.1 |
+| **Together** | **40.41 ms** | 8.33 for everything |
+
+- First 5 seconds 40.27 ms, last 5 seconds 39.45 ms, slowest of 100 pictures 46.01 ms.
+- 25.1 pictures a second from the beginning to the end, 0.0 % in time. Longest wait 50 ms.
+- 2,262,210 new nodes on the way.
+- Warmth 0.34 at the start, 0.33 before, 0.33 after (1 = slows down). It did not slow down.
+- Alone, the light rays took 7.29 ms.
+
+### The rest
+
+| What | Measured |
+| --- | --- |
+| Screen: no wish, 120 wished, fastest mode, held for 8 s | each 120.1 pictures a second, 100.0 % in time |
+| The system wakes the app | 119.6 times a second |
+| Sums, and sums in shared memory | 124 and 3.15 thousand million a second |
+| Reads all over 0.5 MB, all over 32 MB, one after the other | 0.72, 0.05 and 0.21 thousand million a second |
+| Copies (of empty memory) | 43.4 GB a second |
+| Goose to C, C to machine code | 72 ms and 6 ms, right answer |
+| Speed of code built on the phone | 58.1 ms, the same built on a PC 21.0 ms. So 2.8 times slower, as in run 1 |
+| A library file that the app wrote itself | loads |
+| Everything | 128 s |
+
+### What it means
+
+**The rays read too much memory.** In the outdoor views one ray needs 32 to 41 reads (4 x 4). That is 18 to 23 million for a picture. Your chip did 0.6 to 1.8 thousand million in a second, depending on the view and the way. So in 1.6 ms there is room for 2 to 5 reads for each pixel.
+
+The way out is not faster code for the same work. It is **less work**. These counts were made on the test chip here, with the same views:
+
+| Count | An arm's length away | Turning fast | Walking fast |
+| --- | --- | --- | --- |
+| Pixels that were already visible in the picture before | 99.7 % | 96.7 % | 99.9 % |
+| Reads for each ray, 4 x 4 | 20.2 | 40.8 | 37.1 |
+| Of these, only for the way down from the root | 15.2 | 9.3 | 9.3 |
+| Reads for one picture | 11.5 million | 23.2 million | 21.1 million |
+| The same with voxels of 4 pixels | 9.7 million | 16.6 million | 14.7 million |
+| The same, and a picture of 288 x 624: the lowest setting | not counted | 5.4 million | 4.8 million |
+
+"Already visible" means: the same place, to 3 %, was in one of the 3 x 3 pixels around it, 1/120 second before.
+
+What follows from this: [Stage 0, second part](08-STAGES.md#stage-0-second-part-speed).
+
+To count again: `patch -p1 < evidence/counts.patch` in a copy of the source, then `python3 tests/run.py 512 1`. The first number is the width of the picture (512 or 288), the second one the view (0 to 3).
+
+## Run 1: app 0.1.0, 26 December 2026. Only some numbers count
 
 Battery 7 %, battery saver off. You said: *"yes it looked smoother, but at the parts where it was making rays or the image i only saw gray no image"*.
 
@@ -31,7 +137,7 @@ Battery 7 %, battery saver off. You said: *"yes it looked smoother, but at the p
 | The same while the whole picture ran at 120 | 1.34 and 1.75 ms |
 | Warmth before and after 40 s (1 = slows down) | 0.29 and 0.28 |
 
-The last two lines about colour and enlarging do the same work at different speeds. My reading: the phone lets the chip run slower when it has time to spare.
+The two lines about colour and enlarging do the same work at different speeds. My reading: the phone lets the chip run slower when it has time to spare. Run 2 fits to that: with a busy chip they took 0.43 and 0.57 ms again.
 
 ### These numbers do not count
 
@@ -45,7 +151,7 @@ The last two lines about colour and enlarging do the same work at different spee
 **Why gray?** The tree of the stone ended after 2 nodes. The right one has 65,656 and more. Every ray stopped at once at the same huge cell, so every pixel got the same gray.
 
 - On this computer the same app makes the whole stone. When I put a fault into the making of the second node on purpose, I get the numbers of your report exactly: 2 nodes, 0.0 steps, 0 % sky, in all four views. On the virtual phone the whole picture is then one single gray. Without the fault it has 172 different brightnesses, and a third of it is black sky.
-- Two things in my code could do this on your chip: a packed number that uses its top bit, and one memory with two names. Version 0.1.1 has neither. **I cannot prove here that this was the reason on your chip.** Only your phone can show it: the app now tries the old ways, too, and writes into the report which of them fails.
+- Two things in my code could do this on your chip: a packed number that uses its top bits, and one memory with two names. Version 0.1.1 has neither. **Run 2 showed that it was the packed number.**
 - The report should have noticed it, and it praised an empty picture instead. Version 0.1.1 compares each view with what is right, and says so.
 
 **Why 88.5?** The phone tells the app a little later when a picture was shown. The app counted five old pictures, the oldest from about 14 seconds before this part began. That pulled the average down. It was not the low battery: 99.6 % of the pictures came in time, which cannot be true at 88.5 a second.

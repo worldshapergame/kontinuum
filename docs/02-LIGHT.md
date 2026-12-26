@@ -12,7 +12,8 @@
 A ray walks through the tree and stops at the first full cell that is not larger than a pixel.
 
 - Starting from zero is too slow: about 113 steps for each ray when you stand on the ground.
-- So each ray starts from what the last picture already knew. I measured 12 steps when walking, 15 when turning quickly.
+- So each ray starts from what the last picture already knew. My first small test needed 12 to 15 steps for that. The real code needs 22 to 27 outdoors.
+- **On your phone that takes 29 to 35 ms outdoors, and 1.6 was the plan.** So this is not enough. Next I try to trace only the pixels that are new: when you turn fast, 97 of 100 were already there in the picture before ([more](08-STAGES.md#stage-0-second-part-speed)).
 - Fewer than 1 pixel in 10,000 came out different.
 - In turn, some pixels are still traced from zero in every picture. So any mistake is gone within a fraction of a second.
 
@@ -20,7 +21,7 @@ A ray walks through the tree and stops at the first full cell that is not larger
 Every visible patch of the world remembers the light that reaches it. When you turn around, the light is already there.
 
 **3. A few new light rays in each picture.**
-About one ray for every 8 pixels, about 70,000 in each picture.
+About one ray for every 8 pixels, about 70,000 in each picture. On your phone they take 6.7 ms, and 1.1 was the plan. So there must be fewer in each picture, and the remembered light must do more.
 
 - Some go to the sun or a lamp. That gives real shadows.
 - Some bounce. Where they land, they read the remembered light. So light bounces on and on, over several pictures, without extra rays.

@@ -19,7 +19,7 @@ A new version installs over the old one, and your kosmoses stay.
 
 ## Stage 0: The check
 
-**State: half done.** Version 0.1.0 ran on your phone. The screen and the own code passed. The rays were not measured, because the stone was missing ([all numbers](11-PHONE-MEASUREMENTS.md)). Version 0.1.1 repairs that and waits for your phone.
+**State: one goal reached, one missed.** Version 0.1.1 ran on your phone on 26 December 2026. The screen shows a true 120.1, own code runs, and the stone is drawn right. **But no way of tracing is fast enough:** the best one takes up to 34.88 ms, and a whole picture 40.41 ms instead of 8.33 ([all numbers](11-PHONE-MEASUREMENTS.md)).
 
 A tiny app, a few minutes of your time. It answers what could break the whole plan.
 
@@ -41,7 +41,24 @@ The report shows the answers first and all numbers below them. If the app is int
 
 It is not a game yet: grey stone, one sun, nothing to touch. The app asks for no permissions and never goes online.
 
+## Stage 0, second part: Speed
+
+**State: a proposal. It starts when you say so.** By our own rule, a stage that misses its goal is repaired before the next one starts. So this comes before Stage 1.
+
+It is the same small app, and again only gray stone. It tries faster ways, one by one, and measures each part alone:
+
+1. **Trace only what is new.** This should help the most. When you turn fast, 97 of 100 pixels were already there in the picture before. When you walk fast, more than 99 of 100. Today the app traces all of them again. The new way moves them to their new place, traces the new ones, and checks a part of the old ones in turn.
+2. **The same for the light.** The stone remembers its light. Only new places get a light ray, and a few old ones in turn.
+3. **Begin deeper in the tree.** Today every ray starts at the root. Outdoors that is about 9 of 37 to 41 reads, close up 15 of 20.
+4. **Larger voxels and a smaller picture for hard moments.** At the lowest setting a picture needs 5 million reads instead of 21 to 23 million. That helps, but alone it is not enough.
+
+- **You test:** start it, wait, paste the report. And look whether anything smears or flickers.
+- **Good when:** a whole picture stays below 8.33 ms with some reserve, and your phone shows 120.
+- **If not:** I show you the best I have, and we decide together what to give up.
+
 ## Stage 1: The endless stone
+
+It starts when the speed is solved. Its goal is 120 pictures a second, and today it would get 25.
 
 The smallest thing that proves the engine.
 
