@@ -43,6 +43,7 @@ On Linux, with Python 3 and nothing else installed:
 python3 scripts/build.py          the app for the phone
 python3 tests/run.py              the ray tests, on a graphics chip made of software
 python3 tests/run.py swift        the same with another compiler (also: newer, checked, large)
+python3 tests/run.py replay       the moving parts, with the times that your phone reported
 python3 tests/phone.py on         a virtual phone with Android 16
 python3 tests/phone.py check      the whole check on it
 ```

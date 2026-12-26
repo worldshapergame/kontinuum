@@ -2,7 +2,9 @@
 
 A physics and building game with no largest and no smallest thing, for phone and PC. Written in Goose. By Brainiac.
 
-**Now:** Stage 0, a small app that checks the phone. On 26 December 2026 version 0.1.2 ran on the real phone at **120 pictures a second** with the real stone. But the picture was small (256 x 560 pixels), and it smears where something is seen for the first time. The cause is found, and [the next step](docs/08-STAGES.md#stage-0-third-part-the-clean-picture) waits for a go-ahead. [All numbers](docs/11-PHONE-MEASUREMENTS.md).
+**Now:** Stage 0, a small app that checks the phone. On 26 December 2026 version 0.1.2 ran on the real phone at **120 pictures a second** with the real stone. But the picture was small (256 x 560 pixels), and it smeared where something was seen for the first time.
+
+**Version 0.1.4 repairs that:** stone is made before it comes into view, light is not copied any more, and the picture has at least 384 x 840 pixels. In a replay with the phone's own costs, blotches in a fast turn fell from 57.2 to 16.0 %. [It waits for a test on the real phone](docs/08-STAGES.md#stage-0-third-part-the-clean-picture). [All numbers](docs/11-PHONE-MEASUREMENTS.md).
 
 **Walk mode, new in 0.1.3:** tap "Walk around" and move through the stone without any test. [How it works](docs/12-WALK-MODE.md).
 

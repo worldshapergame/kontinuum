@@ -34,7 +34,7 @@ The plan was calculated. The last column is what version 0.1.1 needed on your ph
 
 **Version 0.1.2 holds 120 on your phone:** 119.6 to 120.1 pictures a second while looking around, turning fast and walking. [All numbers](11-PHONE-MEASUREMENTS.md#run-3-app-012-26-december-2026-from-your-phone-all-numbers-count). But it pays for that with a small picture of 256 x 560 pixels, a quarter of the plan, and new places [smear at first](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches).
 
-The chip ran at only 51 to 69 % of its best speed, because it seemed to have time to spare. So the next step is to wake it up and to use that time. [The proposal](08-STAGES.md#stage-0-third-part-the-clean-picture).
+The chip ran at only 51 to 69 % of its best speed, because it seemed to have time to spare. **Version 0.1.4 asks Android for full speed** and uses it for a larger picture, at least 384 x 840 pixels. Calculated with the costs of your phone: 7.23 ms in the fast turn. [It waits for your phone](11-PHONE-MEASUREMENTS.md#version-014-waiting-for-your-phone).
 
 The rest is a reserve, because a warm phone gets slower. Solids run on the processor at the same time.
 
@@ -52,7 +52,10 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 - If your chip gets slower, it does less in the next pictures.
 - If there is time again, voxels go back to one pixel, and the picture back to full size.
 - Some work it never cuts: every picture gets enough rays for the new places. So on a chip that is far too slow, pictures come late, but they are not gray or empty.
-- New detail may take 0.8 ms of a picture. So when much new land comes into view, it starts coarse and gets fine. **In a fast turn that is too slow:** most new places leave the screen before they are fine. [What I propose](08-STAGES.md#stage-0-third-part-the-clean-picture).
+- New detail may take 0.7 to 1.4 ms of a picture. So when much new land comes into view, it starts coarse and gets fine. In a fast turn that was too slow in 0.1.2.
+- **Since 0.1.4 it looks ahead:** up to 18 % of the work for rays goes past the edge of the screen, to the side where you turn. So the stone there is ready, or nearly, when you see it.
+- **It keeps the chip awake.** It tells Android after each picture how long it took. While the chip runs slower than it can, a picture may fill 94 % of its time instead of 84. If the chip is hot, that cannot help, and the app stops trying after half a second.
+- If a picture would come too late for the screen, a few of the newest pixels at the edge wait for the next one.
 
 **3. Least noticed first.** Fast-moving areas, dark areas, far things and the edge of the screen lose detail first. What you hold or look at loses it last.
 
@@ -63,7 +66,7 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 | Part | Best | Lowest |
 | --- | --- | --- |
 | Voxel size on screen | 1 pixel | 4 pixels |
-| Picture size before enlarging | 0.4 of the screen's width | 0.2 |
+| Picture size before enlarging | 0.4 of the screen's width | 0.3. It was 0.2 until 0.1.3 |
 | Old pixels that are looked at again in each picture | 4 of 100 | 4 of 1,000 |
 | Light blocks | 1 pixel | 16 pixels |
 | Fully worked out solids | as many as fit | about 100 nearest you |

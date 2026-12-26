@@ -19,8 +19,9 @@ A picture is made in these steps now:
 
 1. **Move.** Every place that the last picture saw goes to the pixel where it is now. If two want the same pixel, the nearer one wins.
 2. **Settle.** Each pixel looks at what it got. Small cracks are closed with the place that was lost there. Real holes and edges get a ray. So do a few old pixels in turn: every pixel is looked at again about once a second.
-3. **Rays.** Each starts close to its target, at the depth of its neighbours, and deep in the tree instead of at its root. Where a whole area is new, four thick rays for 8 x 8 pixels go first and find the empty space.
-4. **Light.** Only where it is not known yet.
+3. **Look ahead**, since 0.1.4. Some rays go past the edge of the screen, to the side where you turn, and ask for the stone and the light there.
+4. **Rays.** Each starts close to its target, at the depth of its neighbours, and deep in the tree instead of at its root. Where a whole area is new, four thick rays for 8 x 8 pixels go first and find the empty space.
+5. **Light.** Only where it is not known yet.
 
 How right the picture is, was compared pixel by pixel with one where every pixel got its own ray from zero: [the numbers](11-PHONE-MEASUREMENTS.md#run-3-app-012-26-december-2026-from-your-phone-all-numbers-count).
 
@@ -30,7 +31,11 @@ Every visible patch of the world remembers the light that reaches it. When you t
 **3. A few new light rays in each picture.**
 In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On your phone they took 6.7 ms, and 1.1 was the plan.
 
-**In 0.1.2 only new places ask for light**, 1 to 2 pixels in 100 even when you turn fast. One ray lights four new pixels side by side. Pixels that borrowed their light ask for their own one only where light and shadow meet. **This borrowing was a mistake:** on your phone it [pulls shadows along](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches) when you turn. The next version should not do it any more. This is still only the direct light of one sun. Bounced light comes in Stage 1.
+**Since 0.1.2 only new places ask for light**, 1 to 2 pixels in 100 even when you turn fast. One ray lights four new pixels side by side.
+
+**In 0.1.2 new pixels borrowed light from the pixel beside them. That was a mistake:** on your phone it [pulled shadows along](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches) when you turned. **Since 0.1.4 nothing borrows light.** Each new place asks the sun itself, and once more when its stone has become fine.
+
+This is still only the direct light of one sun. Bounced light comes in Stage 1.
 
 - Some go to the sun or a lamp. That gives real shadows.
 - Some bounce. Where they land, they read the remembered light. So light bounces on and on, over several pictures, without extra rays.
