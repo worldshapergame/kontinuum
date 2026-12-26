@@ -195,6 +195,8 @@ class Device:
     def begin(self):
         self.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
         self.shell(f'pm clear {APP}; logcat -c; am start -W -n {APP}/.CheckActivity')
+        time.sleep(2)
+        self.tap('Start the check')
 
 
 def device():
