@@ -8,7 +8,7 @@ Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). 
 
 ### Was 120 reached on the virtual phone? No
 
-It cannot be reached there. Its screen shows 60 pictures a second at most, and a normal processor plays the graphics chip. This is its last full check (26 December 2026):
+It cannot be reached there. Its screen shows 60 pictures a second at most, and a normal processor plays the graphics chip. This is a full check while this computer was quiet (26 December 2026):
 
 | ms for 128 x 280 pixels | From zero | As in 0.1.1 | New way | With light, new detail and colour |
 | --- | --- | --- | --- | --- |
@@ -17,7 +17,7 @@ It cannot be reached there. Its screen shows 60 pictures a second at most, and a
 | On a hill, 30 m a second | 35.55 | 17.13 | **1.86** | 2.28 |
 | Standing, walking fast | 37.81 | 19.83 | **3.58** | 4.31 |
 
-So on the same chip, finding what each pixel sees is 2 to 9 times faster than in 0.1.1. These times change a lot with what else this computer does: in a busy run the slowest view took 11.06 ms.
+So on the same chip, finding what each pixel sees is 2 to 9 times faster than in 0.1.1.
 
 Whole pictures there, at 8.33 ms for 120:
 
@@ -27,7 +27,9 @@ Whole pictures there, at 8.33 ms for 120:
 | Turning fast | 14.9 | 48.16 ms | 15.91 ms | 2.74 % | 0.00 % |
 | Walking fast | 18.0 | 35.19 ms | 15.52 ms | 1.31 % | 0.00 % |
 
-Enlarging the picture to the screen alone takes twice the time of a whole picture there. On your phone it took 0.57 ms.
+Enlarging the picture to the screen alone takes about twice as long there as a whole picture may take. On your phone it took 0.57 ms.
+
+**These times change a lot with what else this computer does.** After that run I only changed the order in which new detail is made. The two full checks of the final version ran while other work took up to a quarter of this computer's time: 5 to 7 pictures a second, 79 to 119 ms for a whole picture. Seeing took 7.34 and 10.38 ms at most, and the way of 0.1.1 took 52.88 and 65.78 ms. In every check the stone was right, and 0.00 % was not seen yet.
 
 ### The work, counted at the size of your phone
 
@@ -55,7 +57,17 @@ Compared with a picture where every pixel gets its own ray from zero. "Wrong" me
 | On a hill, 30 m a second | 0.00 % | 0.15 % |
 | Standing, walking fast | 0.01 % | 0.27 % |
 
-- **When you turn fast into new land**, 3.2 % are wrong in shape, and 10.9 % still wait for finer stone. That is at the edge where the new land comes in.
+- **When you turn fast into land that was never seen**, the edge where it comes in is coarser for a moment. Counted with the speed of your phone, 90 degrees a second, voxels of 4 pixels:
+
+| After | Shape wrong at first | Now |
+| --- | --- | --- |
+| 0.2 seconds | 16.9 % | 7.7 % |
+| 0.45 seconds | 5.1 % | 4.2 % |
+| 0.7 seconds | 5.9 % | 5.9 % |
+| 0.9 seconds | 7.5 % | 7.5 % |
+
+Two changes halved the first moment: the coarsest places get their new detail first, and voxels get larger at once when too much is asked for.
+
 - In no view was a pixel gray or empty.
 - All tests give the right picture on three different compilers, and Vulkan's own checker found no mistake.
 
@@ -65,16 +77,17 @@ New detail may take 0.8 ms of a picture. With the speed of your phone (up to 2,8
 
 | | Voxels, on average | Memory at the end |
 | --- | --- | --- |
-| Looking around | 1.2 pixels | 85 of 128 MB |
-| Turning fast | 2.0 pixels, in the first 2 seconds 3.0 | 110 of 128 MB |
-| Walking fast | 2.1 pixels | 109 of 128 MB |
+| Looking around | 1.2 pixels | 86 of 128 MB |
+| Turning fast | 2.2 pixels, in the first 2 seconds 3.2 | 103 of 128 MB |
+| Walking fast | 2.2 pixels | 108 of 128 MB |
 
-So while you walk or turn fast into new land, the stone is a little blockier than one pixel. If the memory should get full earlier on your phone, the app ends that part before, and the report says so. The check of the last picture makes its own new stone, so it always has room.
+So while you walk or turn fast into new land, the stone is a little blockier than one pixel. If the memory should get full earlier on your phone, the app ends that part before, and the report says so. The check of the last picture makes its own new stone, so it always has room. It needed 6 to 33 MB for that.
 
 ### What went wrong on the way
 
 - **A compiler trap.** One loop in the new light was translated wrongly for the test chip: 3 to 20 of 100 pixels had wrong light. The same source was right on another compiler. It is written without a loop now, and all three agree.
 - **The control took too much away.** On a chip that is far too slow it cut the rays so much that most of the picture was not seen yet. Now the rays for new places come first, whatever it costs.
+- **Going several levels deeper in one picture** where new land comes in helped only a little (7.3 % instead of 7.7 % after 0.2 seconds, 4.3 instead of 7.5 after 0.9) and took about 15 % more memory. Taken out again.
 - **The memory could get full** in the middle of a test. Then one large gray block covers the view. Each part starts with an empty memory now, and ends before it is full.
 
 ## Run 2: app 0.1.1, 26 December 2026. All numbers count

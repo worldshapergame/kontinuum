@@ -71,6 +71,8 @@ In the report, the line **"Does the stone hold 120?"** is the answer.
 | **Larger voxels, smaller picture** | Works as a control for hard moments. It learns from the last pictures what fits |
 | Four thick rays that find the empty space first | A small help: 18 of 100 reads less where whole areas are new. Kept |
 | Taking back places that got lost between two pixels | A large help that I had not planned: it halved the number of rays. Kept |
+| New detail for the coarsest places first | Works. Halved the coarse edge in the first moment of a fast turn. Kept |
+| Several levels of new detail in one picture | Helped only a little and took about 15 % more memory. Taken out |
 | Starting from the last picture with 2 x 2 pixels | Slower than with 4 x 4 on your phone. Taken out |
 | Boxes drawn by the chip | The slowest way on your phone. Taken out |
 | A softer sun, so that light can be guessed from farther away | Changed nothing. Taken out |
