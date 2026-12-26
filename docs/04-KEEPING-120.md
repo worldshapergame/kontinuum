@@ -32,7 +32,7 @@ The plan was calculated. The last column is what version 0.1.1 needed on your ph
 
 **Two lines were far too slow: seeing and light.** Together they took 38.3 ms, and 5.6 ms are left for them. So they must become about 7 times faster.
 
-Version 0.1.2 does both with far less work. [What it needs now](11-PHONE-MEASUREMENTS.md#version-012-waiting-for-your-phone) is counted, but not in milliseconds of your phone. Only your phone can tell those.
+Version 0.1.2 does both with far less work. [What it needs now](11-PHONE-MEASUREMENTS.md#run-3-app-012-26-december-2026-from-your-phone-all-numbers-count) is counted, but not in milliseconds of your phone. Only your phone can tell those.
 
 The rest is a reserve, because a warm phone gets slower. Solids run on the processor at the same time.
 

@@ -4,7 +4,7 @@ Ordered by how much damage it could do.
 
 | Risk | What we know | When we find out | If it goes wrong |
 | --- | --- | --- | --- |
-| Rays are slower than calculated | **It happened** in 0.1.1: 29 to 35 ms outdoors on your phone, where 1.6 was the plan. 0.1.2 needs about an eighth of the reads or less, [counted on the test chip](11-PHONE-MEASUREMENTS.md#version-012-waiting-for-your-phone) | When you run 0.1.2 | I show you the best I have, and we decide what to give up |
+| Rays are slower than calculated | **It happened** in 0.1.1: 29 to 35 ms outdoors on your phone, where 1.6 was the plan. 0.1.2 needs about an eighth of the reads or less, [counted on the test chip](11-PHONE-MEASUREMENTS.md#run-3-app-012-26-december-2026-from-your-phone-all-numbers-count) | When you run 0.1.2 | I show you the best I have, and we decide what to give up |
 | Mistakes that stay, because pixels are kept from picture to picture | Compared with a picture made from zero: small, see the same page. **Smears that only an eye notices** are not excluded | When you run 0.1.2 | More pixels are looked at again in each picture |
 | A compiler for graphics chips translates my code wrongly | **It happened twice.** In 0.1.0 on your phone (a packed number), and now on the test chip: one loop gave wrong light in 3 to 20 of 100 pixels | Every stage | The tests run on three different compilers that must agree. And the app checks its own picture on your phone |
 | The stone's memory gets full | A walk of 12 seconds fills 108 of 128 MB. Then new ground cannot be made | Stage 1 | Stage 0 starts each part with an empty memory. The real engine has to forget what nobody sees any more |

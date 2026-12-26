@@ -2,7 +2,90 @@
 
 Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). Newest first. Each run says what counts and what does not.
 
-## Version 0.1.2: waiting for your phone
+## Run 3: app 0.1.2, 26 December 2026. From your phone, all numbers count
+
+Battery 31 %, battery saver off. You said: *"it does smear but only for the first time it sees something i think, which also i think causes everything to look like blotches when it moves"*.
+
+### In short
+
+- **Your phone holds 120 with the real stone:** 120.1, 120.0 and 119.6 pictures a second in the three moving parts, 99.8 to 100.0 % in time.
+- **But only with a small picture.** The app chose 256 x 560 pixels all the time. The plan is 512 x 1112, four times as many.
+- **The app said "Is the stone right? NO".** The four still views are right. The NO comes from the last picture of the fast turn, see below.
+
+### Whole pictures, 12 seconds each
+
+| | Looking around | Turning fast | Walking fast |
+| --- | --- | --- | --- |
+| Pictures a second | 120.1 | 120.0 | 119.6 |
+| In time | 100.0 % | 99.9 % | 99.8 % |
+| Longest wait | 9 ms | 17 ms | 42 ms |
+| Move | 0.50 ms | 0.44 | 0.50 |
+| Settle | 1.11 ms | 1.14 | 1.05 |
+| Rays | 2.05 ms | 2.29 | 1.98 |
+| Light | 0.42 ms | 0.54 | 0.43 |
+| New detail | 0.40 ms | 0.59 | 0.48 |
+| Colour | 0.25 ms | 0.28 | 0.25 |
+| Enlarging | 1.43 ms | 1.63 | 1.43 |
+| **Together, of 8.33** | **6.28 ms** | **6.90** | **6.16** |
+| Slowest of 100 | 8.39 ms | 9.46 | 7.71 |
+| Speed of the chip, of its best | 51 % | 59 % | 69 % |
+| Picture size, also the smallest | 256 x 560 | 256 x 560 | 256 x 560 |
+| Voxels, up to | 1.1 pixels | 1.4 | 1.4 |
+| Pixels that get a ray | 5.2 % | 5.6 % | 5.9 % |
+| New nodes in a picture | 457 | 643 | 460 |
+| Last picture: shape wrong | 0.05 % | 1.66 % | 1.69 % |
+| Last picture: light wrong | 5.25 % | 0.80 % | 2.63 % |
+| Last picture: not seen yet | 0.00 % | **1.11 %** | 0.00 % |
+| Last picture: still coarse | 8.07 % | **30.55 %** | 11.60 % |
+| Memory at the end, of 128 MB | 55 MB | 66 MB | 67 MB |
+
+### Each part alone, 512 x 1112 pixels
+
+The middle value in ms, and in brackets the slowest of 20:
+
+| | An arm's length away | Turning fast | On a hill | Walking fast |
+| --- | --- | --- | --- | --- |
+| Every ray from zero | 10.15 (10.17) | 69.50 (69.89) | 57.33 (57.40) | 67.68 (68.25) |
+| As in 0.1.1 | 7.16 (7.21) | 34.26 (35.08) | 28.46 (29.21) | 32.13 (32.58) |
+| **New way, seeing** | **4.96** | **8.37** | **5.02** | **6.58** |
+| Of that: move, settle, rays | 1.43, 2.53, 1.00 | 1.14, 2.07, 5.15 | 1.13, 1.99, 1.89 | 1.16, 2.11, 3.32 |
+| Light | 0.60 | 0.97 | 0.25 | 0.74 |
+| New detail, colour | 0.01, 0.42 | 0.16, 0.42 | 0.03, 0.42 | 0.08, 0.42 |
+| **Together, without enlarging** | **6.04** (6.24) | **9.91** (10.77) | **5.75** (5.91) | **7.82** (8.22) |
+| Pixels that get a ray | 6.2 % | 7.1 % | 3.5 % | 5.5 % |
+| Shape wrong, light wrong | 0.00 %, 0.12 % | 0.01 %, 0.44 % | 0.00 %, 0.31 % | 0.01 %, 0.49 % |
+| Not seen yet, still coarse | 0.00 %, 0.00 % | 0.00 %, 0.07 % | 0.00 %, 0.01 % | 0.00 %, 0.10 % |
+| Nodes, and per ms | 65,655, 2,449 | 1,407,113, 2,681 | 967,192, 2,769 | 1,144,184, 2,678 |
+| Stone ready after | 6.1 s | 3.1 s | 1.8 s | 2.6 s |
+
+Light is where it was hoped to be (1.1 ms). Seeing is 1.4 to 5.7 times faster than in 0.1.1, but not the 1.6 ms of the plan.
+
+### The rest
+
+| What | Measured |
+| --- | --- |
+| Screen: no wish, 120 wished, fastest mode, held for 8 s | 120.1, 119.3, 120.1 and 120.1 pictures a second, 99.7 to 100.0 % in time |
+| The system wakes the app | 119.1 times a second |
+| Sums, and sums in shared memory | 124 and 1.24 thousand million a second |
+| Reads all over 0.5 MB, all over 32 MB, one after the other | 0.87, 0.04 and 0.22 thousand million a second |
+| Copies (of empty memory) | 43.4 GB a second |
+| Goose to C, C to machine code | 69 ms and 6 ms, right answer |
+| Speed of code built on the phone | 43.9 ms, the same built on a PC 15.0 ms |
+| A library file that the app wrote itself | loads |
+| Warmth (1 = slows down) | 0.10 at the start, 0.11 before, 0.12 after. It did not slow down |
+| Everything | 104 s |
+
+### Why the app said NO
+
+Its rule: the answer is NO when one of these is true.
+
+- In a still view, more than 2 % of the shape or 5 % of the light is wrong. Your highest: 0.01 % and 0.49 %. **Passed.**
+- In a still view, more than 0.5 % of the pixels was never seen by a ray. Yours: 0.00 %. **Passed.**
+- In the last picture of a moving part, more than 0.5 % was never seen by a ray. Yours in the fast turn: **1.11 %. Not passed.**
+
+So the stone itself is right, and its times do count. The words "see RAYS" were my mistake: they send you to the wrong part of the report.
+
+## Version 0.1.2 before your phone had it
 
 **No number in this part is from your phone.** They are from the test chips here, which are made of software. Counts of work are the same on every chip: in run 2 your phone and the test chip counted the same steps. Times are not.
 
@@ -44,7 +127,7 @@ Enlarging the picture to the screen alone takes about twice as long there as a w
 
 Two numbers stand for new land and for land that was seen before. In 0.1.1 the light came on top, too: one ray for 8 pixels.
 
-Not in this table: moving and settling. They do a fixed small job for every pixel. **How long that takes on your phone, nobody knows yet.** It is the first thing I will look at in your report.
+Not in this table: moving and settling. They do a fixed small job for every pixel. On your phone they took 3.1 to 4.0 ms at this size, as run 3 shows.
 
 ### Is the picture right?
 

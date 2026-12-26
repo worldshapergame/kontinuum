@@ -41,7 +41,7 @@ It is not a game yet: gray stone, one sun, nothing to touch. The app asks for no
 
 ## Stage 0, second part: Speed
 
-**State: built as version 0.1.2. It waits for your phone.** [What was measured so far](11-PHONE-MEASUREMENTS.md#version-012-waiting-for-your-phone). By our own rule, a stage that misses its goal is repaired before the next one starts. So this comes before Stage 1.
+**State: built as version 0.1.2. It waits for your phone.** [What was measured so far](11-PHONE-MEASUREMENTS.md#run-3-app-012-26-december-2026-from-your-phone-all-numbers-count). By our own rule, a stage that misses its goal is repaired before the next one starts. So this comes before Stage 1.
 
 ### Your part
 

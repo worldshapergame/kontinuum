@@ -22,7 +22,7 @@ A picture is made in these steps now:
 3. **Rays.** Each starts close to its target, at the depth of its neighbours, and deep in the tree instead of at its root. Where a whole area is new, four thick rays for 8 x 8 pixels go first and find the empty space.
 4. **Light.** Only where it is not known yet.
 
-How right the picture is, was compared pixel by pixel with one where every pixel got its own ray from zero: [the numbers](11-PHONE-MEASUREMENTS.md#version-012-waiting-for-your-phone).
+How right the picture is, was compared pixel by pixel with one where every pixel got its own ray from zero: [the numbers](11-PHONE-MEASUREMENTS.md#run-3-app-012-26-december-2026-from-your-phone-all-numbers-count).
 
 **2. Light lives in the world, not in the picture.**
 Every visible patch of the world remembers the light that reaches it. When you turn around, the light is already there.
