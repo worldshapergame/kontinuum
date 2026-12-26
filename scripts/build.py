@@ -137,7 +137,7 @@ def libraries(abi):
     tcc, maker = source / 'third_party/tinycc', maker_parts()
     aim = [f'--target={CPU[abi]}-linux-android{LEAST}', '-fPIC', '-O2']
     pages = ['-Wl,-z,max-page-size=16384', '-Wl,--no-undefined', '-Wl,--build-id=none', '-s']
-    code = [native / f for f in ('phone.c', 'gpu.c', 'make.c')]
+    code = [native / f for f in ('phone.c', 'walk.c', 'gpu.c', 'make.c')]
     of_goose = [f for f in files_in(source / 'src') if f.suffix in ('.h', '.c')]
     return dict(zip(('libkontinuum.so', 'libmaker.so', 'libgoosec.so'), many([
         (compiled, out / 'libkontinuum.so', [tools / 'clang', *aim, '-std=gnu11', '-ffp-contract=off', '-fvisibility=hidden', '-w', '-shared', '-Wl,-soname,libkontinuum.so', *pages,
