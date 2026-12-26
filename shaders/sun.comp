@@ -8,7 +8,11 @@
 #endif
 #define SEEN_W
 #define TOLD_W
+#ifdef KOSMOS
+#include "kosmos/walk.glsl"
+#else
 #include "walk.glsl"
+#endif
 layout(local_size_x = 64) in;
 void main() {
     uint job = gl_GlobalInvocationID.x;
@@ -21,13 +25,19 @@ void main() {
     vec3 n = direction(s.y), sun = vec3(pc.a, pc.b, pc.c), at = along(c, vec2(pixel) + inside_of(s.x)) * deep_of(s.x);
     float size = c.ahead.w * length(at);
     // 4 pixels off the ground, so that the ray does not meet the cell it starts from. Its cells may be 4 pixels large.
+#ifndef KOSMOS
     uvec3 eye = uvec3(c.eye.xyz), from = eye + uvec3(ivec3(floor(at + n * (8.0 * size + 3.0))));
+#endif
 #ifdef THIN_SUN
     float wide = 4.0 * c.ahead.w;
 #else
     float wide = max(4.0 * c.ahead.w, 0.0093);                                   // the sun is a disc half a degree wide: far away, larger cells are fine enough
 #endif
+#ifdef KOSMOS
+    Found f = walk_to_sun(at, n, sun, size, wide);
+#else
     Found f = walk(from, sun, 0.0, 4.0 * size, wide, common_with(eye, from));
+#endif
     uint lit = f.missing ? s.y & LIT : f.t > 1e29 ? LIT : 0u;                   // detail was missing: as before, and ask again
     if (f.missing) atomicAdd(control.missing, 1u);
     seen[i].y = s.y & ~(LIT | UNLIT | LENT) | lit | (f.missing ? UNLIT : 0u);

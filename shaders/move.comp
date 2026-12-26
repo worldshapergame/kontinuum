@@ -16,5 +16,10 @@ void main() {
     if (any(lessThan(at, vec2(0.0))) || any(greaterThanEqual(at, vec2(pc.width, pc.height)))) return;
     ivec2 to = ivec2(at), from = pixel - usual(to) + 128;
     if (any(lessThan(from, ivec2(0))) || any(greaterThan(from, ivec2(255)))) return;        // moved more than 127 pixels against the rest: a new ray finds it
-    atomicMin(blocks[place(to)], uint(clamp(log2(p.z) * 1024.0, 0.0, 32766.0)) << 16 | uint(from.y) << 8 | uint(from.x));
+#ifdef KOSMOS
+#define NEAR min(pack_where(p.z, vec2(0.0)) >> 16, 32766u)
+#else
+#define NEAR uint(clamp(log2(p.z) * 1024.0, 0.0, 32766.0))
+#endif
+    atomicMin(blocks[place(to)], NEAR << 16 | uint(from.y) << 8 | uint(from.x));
 }

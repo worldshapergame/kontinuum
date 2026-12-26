@@ -1,0 +1,20 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: forgets. The stone that nobody has looked at for some seconds gives its memory back, so the zoom needs no more memory after an hour than after a minute. In each picture some
+// thousand nodes are looked at. The rule can make everything again.
+#define NODES_W
+#define STATE_W
+#include "../common.glsl"
+layout(local_size_x = 64) in;
+void main() {
+    uint node = state.sweep.w + gl_GlobalInvocationID.x;
+    if (node >= state.first_new) { node -= state.first_new; if (node >= state.sweep.w) return; }
+    uvec4 n = nodes[node];
+    if (n.z < FIRST_CHILD || (uint(EYE.epoch) - (n.w >> 25 & 63u) & 63u) < state.stale) return;
+    uint many = uint(bitCount(n.x) + bitCount(n.y)), kind = block_kind(many);
+    for (uint i = 0u; i < many; i++) if (nodes[n.z + i].z >= FIRST_CHILD) return;                     // first the smallest stone, then what holds it
+    if (atomicCompSwap(nodes[node].z, n.z, LAST) != n.z) return;
+    for (uint i = 0u; i < many; i++) nodes[n.z + i] = uvec4(0u);
+    state.heap[state.loose_at[kind] + uint(atomicAdd(state.loose[kind], 1))] = n.z;
+    atomicAdd(state.forgotten, 1u);
+}

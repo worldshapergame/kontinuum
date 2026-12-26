@@ -3,9 +3,16 @@
 // Stage 0: gives every pixel its colour.
 #include "common.glsl"
 #include "colour.glsl"
+#ifdef KOSMOS
+#include "kosmos/shade.glsl"
+#endif
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = 11, rgba8) writeonly uniform image2D picture;
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+#ifdef KOSMOS
+    imageStore(picture, pixel, vec4(kosmos_colour(pixel), 1.0));
+#else
     imageStore(picture, pixel, vec4(colour_of(seen[pc.at_now + place(pixel)].y), 1.0));
+#endif
 }

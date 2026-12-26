@@ -5,6 +5,7 @@ import rays;
 import numbers;
 import math;
 import hold;
+import kosmos_pc;
 
 // Gives back how many things were wrong. `only`: 0 to 3 one view, 4 to 7 a pretend phone, 8 to 10 the memory, from 100 on a replay (all below), -1 all views.
 // `fine`: the largest voxel, in pixels.

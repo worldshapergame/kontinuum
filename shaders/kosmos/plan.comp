@@ -1,0 +1,141 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: small work for one thread, between the large ones. flags 1: forget the whole tree. flags 8: begin a picture: empty lists, the nodes around the eye, and what the memory needs.
+// flags 128: only the nodes around the eye again, because the brush has changed some. flags 4: groups for the wishes, and the numbers of this picture for the processor.
+#define NODES_W
+#define CONTROL_W
+#define WISH_W
+#define TOLD_W
+#define STATE_W
+#include "../common.glsl"
+layout(local_size_x = 1) in;
+
+uint cell_bit(uvec3 c) { return c.x | c.y << 2 | c.z << 4; }
+bool holds(uvec4 n, uint b) { return ((b < 32u ? n.x : n.y) >> (b & 31u) & 1u) != 0u; }
+uint child_of(uvec4 n, uint b) {
+    uint below = (1u << (b & 31u)) - 1u;
+    return n.z + (b < 32u ? uint(bitCount(n.x & below)) : uint(bitCount(n.x) + bitCount(n.y & below)));
+}
+uvec3 cell_at(uvec3 p, int f, int level) {                                       // which cell of its node a place of frame f is in
+    int s = level - 16 * f;
+    while (s > 28) { p = up(p, f); f++; s -= 16; }
+    return p >> s & 3u;
+}
+
+void find_path() {
+    int level = EYE.levels * 2 - 2;
+    state.path_low = uint(max(level, 0));
+    uint node = 0u;
+    for (; level >= 0; level -= 2) {
+        uvec4 n = nodes[node];
+        if (stale_stamp(n.w)) nodes[node].w = stamped(n.w);
+        state.path[level >> 1] = node;
+        state.path_low = uint(level);
+        uint b = cell_bit(EYE.at[level >> 4].xyz >> (level & 15) & 3u);
+        if (level == 0 || n.z < FIRST_CHILD || !holds(n, b)) break;
+        node = child_of(n, b);
+        if (nodes[node].z < LAST) break;
+    }
+}
+
+// Where the brush touches the tree: for each corner of the box around the change, the smallest node that is at least as wide as the box, or the last one that exists.
+void find_changed() {
+    vec3 low = vec3(1e38), high = vec3(-1e38);
+    for (int k = 0; k < EYE.edits; k++) {
+        float r = EYE.edit[k][0].w * 1.1 + 4.0;
+        low = min(low, min(EYE.edit[k][0].xyz, EYE.edit[k][1].xyz) - r); high = max(high, max(EYE.edit[k][0].xyz, EYE.edit[k][1].xyz) + r);
+    }
+    int f = 0;
+    while (max(max(max(-low.x, high.x), max(-low.y, high.y)), max(-low.z, high.z)) > 5e8) { low *= 1.0 / 65536.0; high *= 1.0 / 65536.0; f++; }
+    if (f + 3 > EYE.frames) return;
+    int wide = 16 * f + max(int(ceil(log2(max(high.x - low.x, max(high.y - low.y, high.z - low.z))))), 0);      // the box is 2^wide units wide at most
+    uvec3 eye = EYE.at[f].xyz, places[8];
+    uint found[8];
+    int levels[8], many = 0;
+    for (int k = 0; k < 8; k++) {
+        uvec3 p = eye + uvec3(ivec3(floor(mix(low, high, vec3(k & 1, k >> 1 & 1, k >> 2)))));
+        int level = clamp(level_of(p, eye, f), int(state.path_low), EYE.levels * 2 - 2);
+        uint node = state.path[level >> 1];
+        for (int go = 0; go < LEVELS && level >= wide; go++) {
+            uvec4 n = nodes[node];
+            uint b = cell_bit(cell_at(p, f, level));
+            if (n.z < FIRST_CHILD || !holds(n, b) || level < 2) break;
+            uint next = child_of(n, b);
+            if (nodes[next].z < LAST) break;
+            node = next; level -= 2;
+        }
+        if (nodes[node].z < LAST) continue;
+        bool inside = false;                                                     // of one that is already on the list, or the other way round
+        for (int j = 0; j < many; j++) inside = inside || found[j] == node || levels[j] >= level && level_of(p, places[j], f) <= levels[j];
+        if (inside) continue;
+        int kept = 0;
+        for (int j = 0; j < many; j++) if (!(levels[j] < level && level_of(p, places[j], f) <= level)) { found[kept] = found[j]; levels[kept] = levels[j]; places[kept] = places[j]; kept++; }
+        found[kept] = node; levels[kept] = level; places[kept] = p;
+        many = kept + 1;
+    }
+    for (int j = 0; j < many; j++) {
+        uvec3 p = places[j];
+        int g = f, size = levels[j] + 2 - 16 * f;
+        while (size > 22) { p = up(p, g); g++; size -= 16; }
+        if (size < 7 && g > 0) { p = p >> size << size + 16; g--; size += 16; }
+        wish[2 * j] = uvec4(p, found[j]); wish[2 * j + 1] = uvec4(uint(g), uint(size), 0u, 0u);
+    }
+    state.redo[0].x = uint(many);
+}
+
+void main() {
+    if ((pc.flags & 1) != 0) {
+        control.nodes_used = 0u; control.nodes_full = 0u; control.asked_lost = 0u; control.made = 0u; control.asked = control.late = 0u;
+        state.first_new = FIRST_CHILD; state.sweep_from = 0u; state.forgotten = 0u; state.redone = 0u;
+        state.drops_next = 0u; state.drop = uvec4(0u, 1u, 1u, 0u); state.sun_beyond = 0u;
+        uint at = 0u;
+        for (uint k = 0u; k < KINDS; k++) { state.loose[k] = 0; state.loose_at[k] = at; at += uint(nodes.length()) / nodes_in(k); }
+    }
+    if ((pc.flags & 8) != 0) {
+        control.ray_x = control.sun_x = control.thick_x = 0u;
+        control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = 1u;
+        control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = 0u;
+        control.nodes_full = 0u;
+        // The eye opens in the dark, slowly.
+        float light = state.dark > 0u ? float(state.bright) / 64.0 / float(state.dark) : 1.0, wide = uintBitsToFloat(state.light.w), wish_wide = clamp(pow(0.8 / max(light, 0.001), 0.8), 1.0, 9.0);
+        wide = (pc.flags & 16) != 0 || !(wide >= 1.0) ? wish_wide : wide + (wish_wide - wide) * 0.03;
+        state.light = uvec4(0u, 1u, 1u, floatBitsToUint(wide));
+        state.light_jobs = state.bright = state.dark = 0u;
+        find_path();
+        control.path_low = state.path_low;                                       // the processor looks if the nodes around the eye are far too large still
+        if (EYE.levels > 0 && nodes[0].z == NEW) {                               // the whole cube is the first wish
+            int f = 0, size = EYE.levels * 2;
+            while (size > 22) { f++; size -= 16; }
+            nodes[0].z = ASKED;
+            wish[0] = uvec4(0u); wish[1] = uvec4(uint(f), uint(size), NEW, 0u);
+            control.asked = 1u;
+        }
+        // The memory: how much is in use, and how long a block may lie there without a ray that needs it.
+        uint most = uint(nodes.length());
+        state.first_new = min(state.first_new, most);
+        uint used = state.first_new;
+        for (uint k = 0u; k < KINDS; k++) used -= uint(max(state.loose[k], 0)) * nodes_in(k);
+        control.nodes_used = used;
+        float full = float(used) / float(most);
+        state.stale = full < 0.25 ? 64u : uint(mix(40.0, 3.0, clamp((full - 0.25) / 0.17, 0.0, 1.0)));
+        uint groups = full < 0.25 ? 0u : (most >> 6) / (full > 0.4 ? 160u : 480u);
+        state.sweep = uvec4(groups, 1u, 1u, state.sweep_from);
+        state.sweep_from = (state.sweep_from + groups * 64u) % state.first_new;
+        state.drop = uvec4(min(state.drops_next, DROPS), 1u, 1u, state.drop.w ^ 1u);
+        state.drops_next = 0u;
+        for (int k = 0; k <= ROUNDS; k++) state.redo[k] = uvec4(0u, 1u, 1u, 0u);
+        if (EYE.edits > 0 && EYE.levels > 0 && nodes[0].z >= LAST) find_changed();
+    }
+    if ((pc.flags & 128) != 0) find_path();
+    if ((pc.flags & 4) != 0) {
+        uint asked = control.asked + control.late, first = min(control.asked, WISH_PART), n = first + min(control.late, WISH_PART);
+        control.make_count = n; control.make_first = first; control.make_most = uint(pc.wishes);      // the coarsest places first
+        control.make_x = min(n, 1024u); control.make_y = (n + 1023u) / 1024u; control.make_z = 1u;
+        control.asked = control.late = 0u;
+        uint at = 512u + uint(pc.turn & 7) * 16u;                               // the last eight pictures
+        told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
+        told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;
+        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing;
+        told[at + 12u] = state.redone; told[at + 13u] = state.forgotten;
+    }
+}

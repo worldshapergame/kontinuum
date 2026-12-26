@@ -36,6 +36,16 @@ bool other_light(ivec2 old, uint than) {      // does this old pixel see stone w
     return (o & (EMPTY | GUESS)) == 0u && ((o ^ than) & LIT) != 0u;
 }
 
+#ifdef KOSMOS
+float apart(vec3 a, vec3 b, vec3 c, vec3 d) {                                   // the shortest way between two straight lines, from a to b and from c to d
+    vec3 u = b - a, v = d - c, w = a - c;
+    float uu = dot(u, u), uv = dot(u, v), vv = dot(v, v), uw = dot(u, w), vw = dot(v, w), all = uu * vv - uv * uv;
+    float s = all > 1e-6 * uu * vv ? clamp((uv * vw - vv * uw) / all, 0.0, 1.0) : 0.0, t = vv > 0.0 ? clamp((uv * s + vw) / vv, 0.0, 1.0) : 0.0;
+    s = uu > 0.0 ? clamp((uv * t - uw) / uu, 0.0, 1.0) : 0.0;
+    return length(w + u * s - v * t);
+}
+#endif
+
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     uint me = gl_LocalInvocationIndex;
@@ -76,6 +86,24 @@ void main() {
             }
         }
     }
+
+#ifdef KOSMOS
+    // The brush changes stone with this picture. Who sees that place, or would see new stone in front of it, gets a new ray. Whose light passes there asks the sun again.
+    if (EYE.edits > 0 && !hole) {
+        Camera c = cameras[pc.now];
+        vec3 d = along(c, vec2(pixel) + 0.5), sun = vec3(pc.a, pc.b, pc.c);
+        float pixel_size = c.ahead.w * length(d);
+        for (int k = 0; k < EYE.edits; k++) {
+            vec3 a = EYE.edit[k][0].xyz, b = EYE.edit[k][1].xyz;
+            float r = EYE.edit[k][0].w, deep = (s.y & EMPTY) != 0u ? 1e8 : min(deep_of(s.x) / r, 1e8);        // from here on the brush is 1 wide
+            a /= r; b /= r;
+            vec3 p = d * deep;
+            float wide = 1.1 + 4.0 * pixel_size * min(deep, length(a) + length(b)) + 4.0 / r;
+            if (apart(vec3(0.0), p, a, b) < wide && (EYE.edit[k][1].w > 0.5 || apart(p, p, a, b) < wide)) { hole = true; s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT); break; }
+            if ((s.y & EMPTY) == 0u && dot(direction(s.y), sun) > 0.0 && apart(p, p + sun * (length(p - a) + length(p - b) + 2.0), a, b) < wide) s.y |= UNLIT;
+        }
+    }
+#endif
 
     // Who gets a ray?
     uint h = mixed(uvec3(pixel, pc.turn)), dice = h & 0xffffu;

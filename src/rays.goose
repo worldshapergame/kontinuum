@@ -137,9 +137,12 @@ fn aim(now: i64, before: i64) {
     c.back[2] = small(Vec { dot(a.ahead, to_x), dot(a.ahead, to_y), dot(a.ahead, to) }, 0);
     phone::camera(now as! i32, c);
     let deep = max(dot(a.ahead, b.ahead), 0.1);
-    shift_x = clamp(floor(dot(old_x, b.ahead) / deep - a.width / 2.0 + 0.5) as i64, -4096, 4096) as! i32;
-    shift_y = clamp(floor(dot(old_y, b.ahead) / deep - a.height / 2.0 + 0.5) as i64, -4096, 4096) as! i32;
-    turned_x = clamp(dot(old_x, b.ahead) / deep - a.width / 2.0, -4096, 4096); turned_y = clamp(dot(old_y, b.ahead) / deep - a.height / 2.0, -4096, 4096);
+    turned_by(dot(old_x, b.ahead), dot(old_y, b.ahead), deep, a.width, a.height);
+}
+fn turned_by(x: f64, y: f64, deep: f64, width: i32, height: i32) {               // where the middle of the new picture was in the old one, and how far that is from the old middle
+    shift_x = clamp(floor(x / deep - width / 2.0 + 0.5) as i64, -4096, 4096) as! i32;
+    shift_y = clamp(floor(y / deep - height / 2.0 + 0.5) as i64, -4096, 4096) as! i32;
+    turned_x = clamp(x / deep - width / 2.0, -4096, 4096); turned_y = clamp(y / deep - height / 2.0, -4096, 4096);
 }
 var shift_x: i32 = 0; var shift_y: i32 = 0;
 var turned_x: f64 = 0; var turned_y: f64 = 0;            // the same, exactly

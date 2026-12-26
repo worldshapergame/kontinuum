@@ -10,7 +10,7 @@ struct Push {                   // the same words as `Push` in shaders/common.gl
 struct Camera { eye: u32[4], right: f32[4], up: f32[4], ahead: f32[4], move: f32[4][3], back: f32[4][3] }
 
 let NODES: i32 = 0; let SEEN: i32 = 1; let CONTROL: i32 = 2; let WISHES: i32 = 3; let FAR: i32 = 4; let LOOK: i32 = 5; let BLOCKS: i32 = 6;
-let LARGE: i32 = 8; let LIST: i32 = 9; let TOLD: i32 = 10; let CAMERAS: i32 = 13;
+let LIGHT: i32 = 7; let LARGE: i32 = 8; let LIST: i32 = 9; let TOLD: i32 = 10; let CAMERAS: i32 = 13;
 
 // time, words, life
 extern fn now() -> f64 = "k_now";                               // seconds

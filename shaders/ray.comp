@@ -10,8 +10,15 @@
 #define SEEN_W
 #define LIST_W
 #define TOLD_W
+#ifdef KOSMOS
+#include "kosmos/walk.glsl"
+#include "kosmos/rule.glsl"
+#define NEAREST nearest_of(near)
+#else
 #include "walk.glsl"
 #include "relief.glsl"
+#define NEAREST exp2(float(near >> 16) / 1024.0)
+#endif
 layout(local_size_x = 64) in;
 shared uint many, first, missing, mine[64];
 
@@ -35,17 +42,28 @@ void main() {
                 uint w = blocks[place(p)];
                 if (w != NOBODY) { n++; near = min(near, w); }
             }
-            if (n >= 5) start = exp2(float(near >> 16) / 1024.0) * len * (0.999 - 4.0 * size);
+            if (n >= 5) start = NEAREST * len * (0.999 - 4.0 * size);
             else start = uintBitsToFloat(list[AT_START + uint((pixel.y >> 3) * (pc.width >> 3) + (pixel.x >> 3))]);
         }
+#ifdef KOSMOS
+        for (int k = 0; k < EYE.edits; k++) start = min(start, max(to_change(vec3(0.0), k) - 0.1 * EYE.edit[k][0].w, 0.0));        // new stone may stand before what was here
+        Found f = Found(SKY, 0u, false, 0, 0, 0, 0);
+        if (start < 1e29) f = walk_from_eye(d, start, size * pc.fine);
+#else
         uvec3 eye = uvec3(c.eye.xyz);
         Found f = Found(SKY, 0u, false, 0, 0, 0);
         if (start < 1e29) f = walk(eye, d, start, 0.0, size * pc.fine, common_with(eye, eye + uvec3(ivec3(floor(d * start)))));
+#endif
         int i = pc.at_now + place(pixel);
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);
         if (f.t < 1e29) {
+#ifdef KOSMOS
+            float z = whole_way(f) / len;
+            f.look = fine_look(EYE.at[f.f].xyz + uvec3(ivec3(floor(d * f.t))), f.f, f.look, f.shift, 2.0 * size * f.t);
+#else
             float z = f.t / len;
             f.look = fine_look(eye + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * size * f.t);
+#endif
             bool hole = (e >> 23 & 1u) != 0u, asks = (e >> 22 & 1u) != 0u;
             bool same = !hole && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - z) < 0.02 * z;
             s = uvec2(pack_where(z, vec2(0.5)), f.look | was.y & (LIT | LENT));
@@ -53,6 +71,10 @@ void main() {
             // Light is never copied along from old pixels: in 0.1.2 a new pixel took it from the one beside it, and shadows were pulled over the screen. Now each group of
             // 2 x 2 new pixels asks the sun, and so does every pixel whose stone has just become fine: what it knew was the light on the coarse stone.
             bool fine_now = !hole && (was.y & POOR) != 0u && !f.missing && (e >> 24 & 1u) == 0u;
+#ifdef KOSMOS
+            if ((f.look >> 22 & 7u) == SUN) { s.y = s.y & ~LENT | LIT; asks = fine_now = false; same = !hole; }
+            else
+#endif
             if (dot(direction(f.look), vec3(pc.a, pc.b, pc.c)) <= 0.0) s.y &= ~(LIT | LENT);
             else if (asks || fine_now) mine[atomicAdd(many, 1u)] = e;
             else if (hole || !same) s.y |= UNLIT;

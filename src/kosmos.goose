@@ -1,0 +1,384 @@
+// Stage 1: the endless stone. One bare planet with a sun. You zoom from a grain of its ground out to galaxy distance, and carve and add stone at every size. docs/13-KOSMOS-MODE.md
+// Here: where the eye is and how the fingers move it, the hand with the brush, and one picture. The stone itself: native/place.cpp and shaders/kosmos/.
+import std;
+import math;
+import phone;
+import rays;
+import hold;
+import far;
+namespace kosmos;
+
+// Spots: places with thousands of digits (far.goose).
+let EYE: i32 = 0; let DRAWN: i32 = 1; let BEFORE: i32 = 2; let ANCHOR: i32 = 3; let PLANET: i32 = 4; let BASE: i32 = 5; let SPARE: i32 = 6; let SUN: i32 = 7;
+
+let METRE = 11.0;                           // 2^11 units
+let RADIUS = 1945600000.0;                  // units: 950 km
+let RADIUS_LOG = 30.857560;                 // its logarithm. All sizes here are logarithms to base 2 of half millimetres, because no usual number can hold them
+let SUN_FAR = 1.496e11;                     // metres
+let SMALLEST: i32 = -3990; let LARGEST: i32 = 300;       // of `low`: the numbers would reach a little farther. docs/01
+let STANDING = 1.7;                         // metres
+
+struct You {
+    right: rays::Vec, up: rays::Vec, ahead: rays::Vec,                          // which way the eye looks
+    low: i32,                               // the picture counts in units of 2^low
+    near: f64,                              // so far to the next stone, in these units
+    out: rays::Vec,                         // the way away from it
+    size: f64                               // how far the eye wants to be from the stone: the size of everything it does. A logarithm
+}
+var you: You;
+var anchor_low: i32 = 100000;
+var anchored: bool = false; var sent: bool = false;         // is the anchor right for the strokes and the eye? Does the graphics chip know it?
+
+fn log2_(x: f64) -> f64 { return log(x) / log(2.0); }
+fn two(e: f64) -> f64 { return exp(clamp(e, -1000, 1000) * log(2.0)); }
+fn length(v: rays::Vec) -> f64 { return sqrt(rays::dot(v, v)); }
+fn turned(v: rays::Vec, axis: rays::Vec, angle: f64) -> rays::Vec { return v * cos(angle) + rays::cross(axis, v) * sin(angle) + axis * (rays::dot(axis, v) * (1 - cos(angle))); }
+
+// The way from the middle of the planet to the eye, and how far that is, as a logarithm.
+fn from_planet(spot: i32) -> rays::Vec, f64 {
+    let e = max(you.low, 0);
+    let v = far::way(spot, PLANET, e);
+    let l = length(v);
+    return v / max(l, 1e-300), log2_(max(l, 1e-300)) + e;
+}
+
+// ── Where the stone is ──────────────────────────────────────────────────────────────────
+
+// Works out how far the next stone is, and in which units to count: so that it is about 4,000 to 16,000 of them away.
+fn measure() {
+    for go in 40 {
+        var gone = 0.0;
+        if anchor_low == you.low { gone = length(far::way(EYE, ANCHOR, you.low)); }
+        if !anchored || anchor_low != you.low || gone > 0.3 * abs(you.near) {
+            far::copy_spot(ANCHOR, EYE);
+            far::anchor(ANCHOR, you.low);
+            anchor_low = you.low; anchored = true; sent = false;
+        }
+        var n: f64[3] = [0; 3];
+        you.near = far::field(EYE, n);
+        let l = length(far::vec(n));
+        you.out = if l > 0 { far::vec(n) / l } else { you.up };
+        let off = log2_(max(abs(you.near), 1));
+        if off > 11.5 && off < 14.5 { return; }
+        let want = clamp(2 * floor((clamp(off, 1, 900) + you.low - 13) / 2 + 0.5) as i64, SMALLEST, LARGEST) as! i32;
+        if want == you.low { return; }
+        you.low = want;
+    }
+}
+fn reach() -> f64 { return log2_(max(you.near, 1)) + you.low; }                 // how far the next stone is, as a logarithm
+
+// The eye must not be inside the stone, and not much nearer to it than it wants to be.
+fn keep_out() {
+    for go in 60 {
+        measure();
+        let least = two(clamp(you.size - 1 - you.low, 2, 900));                 // half of that, in units
+        if you.near >= least * 0.98 { return; }
+        far::move(EYE, you.out * min(max(1.05 * least - you.near, 0.02 * least), 1e15), you.low);
+    }
+}
+
+// ── The way the eye moves ───────────────────────────────────────────────────────────────
+
+// Down is where the planet is. When the eye has moved over the ball, it turns with it.
+fn follow_the_ball(old: rays::Vec, share: f64) {
+    let up, far_off = from_planet(EYE);
+    let axis = rays::cross(old, up);
+    let s = length(axis);
+    if s > 1e-15 {
+        let angle = atan2(s, rays::dot(old, up)) * share;
+        let a = axis / s;
+        you.right = turned(you.right, a, angle); you.up = turned(you.up, a, angle); you.ahead = turned(you.ahead, a, angle);
+    }
+    square();
+}
+fn square() {                               // the three directions stay at right angles
+    you.ahead = rays::unit(you.ahead);
+    you.right = rays::unit(you.right - you.ahead * rays::dot(you.right, you.ahead));
+    you.up = rays::cross(you.right, you.ahead);
+}
+// How much the eye stands on the ground (1) or looks at a ball in space (0).
+fn on_ground() -> f64 { let h = you.size - RADIUS_LOG; return 1 - smoothstep(-4.0, -1.0, h); }
+
+// The head is held straight: no leaning to the side near the ground.
+fn straighten(share: f64) {
+    let up, far_off = from_planet(EYE);
+    let right = rays::cross(you.ahead, up);
+    let l = length(right);
+    if l < 0.05 { return; }
+    let want = right / l;
+    let angle = atan2(rays::dot(rays::cross(you.right, want), you.ahead), rays::dot(you.right, want));
+    you.right = turned(you.right, you.ahead, angle * share);
+    square();
+}
+
+// Turns the head: radians to the right and up.
+fn turn_head(x: f64, y: f64) {
+    let up, far_off = from_planet(EYE);
+    let now = asin(clamp(rays::dot(you.ahead, up), -1, 1));
+    let high = clamp(now + y, -1.553, 1.553) - now;
+    you.up = turned(you.up, you.right, high); you.ahead = turned(you.ahead, you.right, high);
+    you.right = turned(you.right, up, -x); you.up = turned(you.up, up, -x); you.ahead = turned(you.ahead, up, -x);
+    square();
+}
+// Goes round the planet: radians seen from its middle, to the right and up on the screen.
+fn go_round(x: f64, y: f64) {
+    let e = max(you.low, 0);
+    let v = far::way(EYE, PLANET, e);
+    let angle = sqrt(x * x + y * y);
+    if angle < 1e-12 { return; }
+    let axis = (you.up * x - you.right * y) / angle;
+    far::copy_spot(EYE, PLANET);
+    far::move(EYE, turned(v, axis, angle), e);
+    you.right = turned(you.right, axis, angle); you.up = turned(you.up, axis, angle); you.ahead = turned(you.ahead, axis, angle);
+    square();
+}
+
+// Over the ground: `far_off` units (a logarithm) along `way`.
+fn glide(way: rays::Vec, far_off: f64) {
+    let up, high = from_planet(EYE);
+    let flat = way - up * rays::dot(way, up);
+    let l = length(flat);
+    if l < 1e-9 { return; }
+    let go = flat / l;
+    let angle = two(far_off - high);
+    if angle < 1e-7 { far::move(EYE, go * two(far_off - you.low), you.low); }
+    else {
+        let e = max(you.low, 0);
+        let v = far::way(EYE, PLANET, e);
+        far::copy_spot(EYE, PLANET);
+        far::move(EYE, turned(v, rays::cross(up, go), angle % (2 * PI)), e);
+    }
+    follow_the_ball(up, 1);
+    keep_out();
+}
+
+// The direction of a place on the screen, 0 to 1 to the right and down.
+fn look_through(x: f64, y: f64) -> rays::Vec {
+    let high = 2 * tan(25.0 * PI / 180); let wide = high * rays::world.most_width / rays::world.most_height;
+    return rays::unit(you.ahead + you.right * ((x - 0.5) * wide) - you.up * ((y - 0.5) * high));
+}
+fn pixel() -> f64 { return 2 * tan(25.0 * PI / 180) / rays::world.most_height; }
+
+// Goes closer to what is at this place of the screen (`by` below 0) or away from it. by: a logarithm, -1 is half the way.
+fn zoom(x: f64, y: f64, by: f64) {
+    if by == 0 { return; }
+    measure();
+    let old_up, high = from_planet(EYE);
+    let was = you.near;
+    var d = look_through(x, y);
+    let list = far::list(d);
+    var t = far::trace(EYE, list, pixel(), 1e30, 2147483647);
+    if t < 0 || far::hit() == 1 {           // nothing there, or only the sun: the planet, or the stone below
+        t = was; d = you.out * -1;
+    }
+    let share = two(by) - 1;                 // of the way to it
+    far::move(EYE, d * (-t * share), you.low);
+    you.size += by;
+    let wanted = two(clamp(by, -60, 60)) * was; let units = you.low;
+    measure();
+    if by > 0 {                             // away: the ground has to get farther, too, wherever one looks
+        for go in 6 {
+            let here = you.near * two(you.low - units);
+            if here >= 0.8 * wanted { break; }
+            far::move(EYE, old_up * (wanted - here), units);
+            measure();
+        }
+    }
+    you.size = if by > 0 { max(reach(), you.size) } else { min(max(reach(), you.size - 1), you.size + 1) };
+    you.size = reach();
+    let ground = on_ground();
+    follow_the_ball(old_up, ground);
+    straighten(min(ground, abs(by)));
+    if by > 0 && ground < 1 {               // in space it looks back at the planet
+        let up, off = from_planet(EYE);
+        let want = up * -1;
+        let axis = rays::cross(you.ahead, want);
+        let s = length(axis);
+        if s > 1e-6 {
+            let angle = atan2(s, rays::dot(you.ahead, want)) * min(1.5 * by * (1 - ground), 1);
+            let a = axis / s;
+            you.right = turned(you.right, a, angle); you.up = turned(you.up, a, angle); you.ahead = turned(you.ahead, a, angle);
+            square();
+        }
+    }
+}
+
+// ── The picture ─────────────────────────────────────────────────────────────────────────
+
+struct Pipes { move: i32, settle: i32, thick: i32, ray: i32, sun: i32, scout: i32, plan: i32, make: i32, redo: i32, sweep: i32, drop: i32, beyond: i32, light: i32, bounce: i32, shade: i32, compare: i32, peek: i32 }
+var pipes: Pipes;
+struct Eye { right: rays::Vec, up: rays::Vec, ahead: rays::Vec, size: f64, width: i32, height: i32, low: i32 }
+var eyes: Eye[64];
+let RING = 16;                              // rays::eyes are used from here on
+var sunward: rays::Vec;                     // the way from the planet to the sun
+var forget_all: bool = true;                // the tree is empty: make a new one
+var waking: i32 = 0;                        // so many pictures more in which the stone around the eye is made at once, from the largest cells down
+var light_share: f64 = 1;                   // how many of the wished light rays that bounce are sent
+let LIGHT_AT = 48 + 49 * 16 + 80 + 16;       // where their groups are counted in `State`
+var changes: i32 = 0;                       // places that change with the next picture
+let ROUNDS: i32 = 9; let MOST_ROUNDS: i32 = 48;          // sizes of stone that the brush may change in one picture
+
+fn open(software: bool) -> bool {
+    sunward = rays::unit(rays::unit(rays::Vec { 0.3, 0.8, 0.52 }) * 0.32 + rays::unit(rays::Vec { 0.8, -0.2, -0.3 }) * 0.8);
+    far::set_sun(sunward.x * SUN_FAR, sunward.y * SUN_FAR, sunward.z * SUN_FAR);
+    far::planet(PLANET); far::sun(SUN);
+    far::forget_strokes();
+    anchored = false; forget_all = true; changes = 0;
+    let w = &rays::world;
+    w.sun = sunward;
+    w.most_width = if software { 128 } else { 512 };
+    w.most_height = if software { 280 } else { 1112 };
+    w.room = w.most_width * w.most_height;
+    w.places = [0, w.room];
+    rays::set_size(w.most_width);
+    w.turn = 1; w.eye = RING; w.slot = 0; w.check_at = 0; w.scout_at = 0;
+    let n = w.room as i64;
+    w.most = if software { 1048576 } else { 8388608 };                          // nodes: 128 MB
+    let lists = 272384 + (w.most * 1.36) as i64;                          // see `State` in shaders/kosmos/places.glsl
+    let fine = phone::buffer(phone::NODES, w.most * 16, false) && phone::buffer(phone::SEEN, n * 24, false) && phone::buffer(phone::CONTROL, 256, true)
+        && phone::buffer(phone::WISHES, 1048576 * 16, false) && phone::buffer(phone::FAR, far::eye_bytes(), true) && phone::buffer(phone::LOOK, far::rule_bytes(), true)
+        && phone::buffer(phone::LIGHT, 65536 * 16 + 9216 * 20, false)
+        && phone::buffer(phone::BLOCKS, n * 4, false) && phone::buffer(phone::LARGE, lists + 65536, false) && phone::buffer(phone::LIST, n * 8 + n / 8, false)
+        && phone::buffer(phone::TOLD, 16777216, true) && phone::buffer(phone::CAMERAS, 64 * 160, true)
+        && phone::pictures(w.most_width, w.most_height, if software { 240 } else { 960 }, if software { 520 } else { 2080 });
+    guard fine else { return false; }
+    pipes = Pipes { move: phone::pipe("k_move"), settle: phone::pipe("k_settle"), thick: phone::pipe("k_thick"), ray: phone::pipe("k_ray"), sun: phone::pipe("k_sun"), scout: phone::pipe("k_scout"),
+        plan: phone::pipe("k_plan"), make: phone::pipe("k_make"), redo: phone::pipe("k_redo"), sweep: phone::pipe("k_sweep"), drop: phone::pipe("k_drop"), beyond: phone::pipe("k_beyond"), light: phone::pipe("k_light"), bounce: phone::pipe("k_bounce"), shade: phone::pipe("k_shade"),
+        compare: phone::pipe("k_compare"), peek: phone::pipe("k_peek") };
+    let p = pipes;
+    guard min(min(min(p.move, p.settle), min(p.thick, p.ray)), min(min(min(p.sun, p.scout), min(p.plan, p.make)), min(min(min(p.redo, p.beyond), min(p.sweep, min(p.light, p.bounce))), min(min(p.drop, p.shade), min(p.compare, p.peek))))) >= 0 else { return false; }
+    guard phone::begin() else { return false; }
+    phone::open_picture();
+    return phone::end();
+}
+
+// Puts the eye above the ground of a new kosmos.
+fn stand(at: rays::Vec, metres: f64) {
+    let up = rays::unit(at);
+    let side = rays::unit(rays::cross(rays::Vec { 0, 0, 1 }, up));
+    you = You { side, up, rays::cross(up, side), 0, 1e6, up, 20 };
+    far::copy_spot(EYE, PLANET);
+    far::move(EYE, up * (RADIUS * 1.01), 0);
+    anchored = false;
+    measure();
+    for go in 200 {                         // down to the ground
+        let want = metres * 2048 * two(-you.low);
+        if abs(you.near - want) < 0.01 * want { break; }
+        far::move(EYE, up * ((want - you.near) * 0.8), you.low);
+        measure();
+    }
+    you.size = reach();
+}
+
+// A sun or planet, for the case that it is too small for the tree: where it is in the picture. half: half its width, a logarithm.
+fn show_dot(which: i32, spot: i32, half: f64, bright: f64) {
+    let w = &rays::world;
+    let e = max(you.low, 0);
+    let v = far::way(spot, DRAWN, e);
+    let deep = rays::dot(v, you.ahead);
+    let l = length(v);
+    if deep <= 0.05 * l { return; }
+    far::dot(which, rays::dot(v, you.right) / deep / w.size + w.width / 2.0, w.height / 2.0 - rays::dot(v, you.up) / deep / w.size, two(half - e - log2_(l)) / w.size, bright);
+}
+// The camera of the next picture.
+fn aim() {
+    let w = &rays::world;
+    let before = w.eye;
+    w.eye = if before == 63 { RING } else { before + 1 };
+    far::copy_spot(BEFORE, DRAWN);
+    let none: f64[3] = [0; 3];
+    far::round_to(DRAWN, EYE, none, 0, you.low);
+    eyes[w.eye] = Eye { you.right, you.up, you.ahead, w.size, w.width, w.height, you.low };
+    rays::eyes[w.eye].width = w.width; rays::eyes[w.eye].height = w.height;
+    let a = eyes[before]; let b = eyes[w.eye];
+    let up, far_off = from_planet(EYE);
+    var c = phone::Camera { [far::bits_of(up.x), far::bits_of(up.y), far::bits_of(up.z), 0], rays::small(b.right, 0), rays::small(b.up, 0), rays::small(b.ahead, b.size), .. };
+    let gone = far::way(BEFORE, DRAWN, b.low);
+    let k = two(a.low - b.low);              // the last picture counted in other units
+    let x = b.right / b.size + b.ahead * (b.width / 2.0); let y = b.ahead * (b.height / 2.0) - b.up / b.size;
+    let from_x = a.right * a.size; let from_y = a.up * -a.size;
+    let from = a.ahead - from_x * (a.width / 2.0) - from_y * (a.height / 2.0);
+    c.move[0] = rays::small(rays::Vec { rays::dot(x, from_x), rays::dot(x, from_y), rays::dot(x, from) } * k, rays::dot(x, gone));
+    c.move[1] = rays::small(rays::Vec { rays::dot(y, from_x), rays::dot(y, from_y), rays::dot(y, from) } * k, rays::dot(y, gone));
+    c.move[2] = rays::small(rays::Vec { rays::dot(b.ahead, from_x), rays::dot(b.ahead, from_y), rays::dot(b.ahead, from) } * k, rays::dot(b.ahead, gone));
+    if a.size > 0 {
+        let old_x = a.right / a.size + a.ahead * (a.width / 2.0); let old_y = a.ahead * (a.height / 2.0) - a.up / a.size;
+        let to_x = b.right * b.size; let to_y = b.up * -b.size;
+        let to = b.ahead - to_x * (b.width / 2.0) - to_y * (b.height / 2.0);
+        c.back[0] = rays::small(rays::Vec { rays::dot(old_x, to_x), rays::dot(old_x, to_y), rays::dot(old_x, to) }, 0);
+        c.back[1] = rays::small(rays::Vec { rays::dot(old_y, to_x), rays::dot(old_y, to_y), rays::dot(old_y, to) }, 0);
+        c.back[2] = rays::small(rays::Vec { rays::dot(a.ahead, to_x), rays::dot(a.ahead, to_y), rays::dot(a.ahead, to) }, 0);
+        rays::turned_by(rays::dot(old_x, b.ahead), rays::dot(old_y, b.ahead), max(rays::dot(a.ahead, b.ahead), 0.1), a.width, a.height);
+        rays::drift_x = rays::follow(rays::drift_x, rays::turned_x); rays::drift_y = rays::follow(rays::drift_y, rays::turned_y);
+    }
+    phone::camera(w.eye as! i32, c);
+    far::dot(0, 0, 0, 0, 0); far::dot(1, 0, 0, 0, 0);
+    show_dot(0, SUN, 40.3444, 1);
+    let sunny = 0.5 - 0.5 * rays::dot(up * -1, sunward);                        // which part of the planet is lit, seen from here
+    show_dot(1, PLANET, RADIUS_LOG, 0.25 + 0.75 * sunny);
+}
+
+// One picture from here, from the one before. `fresh`: there is none before. Between phone::begin and phone::end, or phone::frame and phone::show.
+fn picture(share: rays::Share, fresh: bool) {
+    let w = &rays::world;
+    if !sent { far::send_rule(); sent = true; }
+    if forget_all { waking = 2; }
+    else if phone::word(phone::CONTROL, 20) > 26 { waking = 1; }                 // some pictures ago the nodes around the eye were still far larger than what is near
+    var rounds = ROUNDS;
+    if waking > 0 && changes == 0 {         // as if a brush had touched everything around: rays alone would need a picture for every size of cell, and there are 27 of them
+        let here = far::list(rays::Vec { 0, 0, 0 });
+        far::edit(0, here, here, you.near * 0.1, false);
+        changes = 1; rounds = MOST_ROUNDS;
+    }
+    waking = max(waking - 1, 0);
+    far::send_eye((w.eye & 7) as! i32, DRAWN, you.low, changes, (w.turn >> 5) & 63, w.size);
+    let before = if w.eye == RING { 63 } else { w.eye - 1 };
+    var p = rays::sunlight(rays::push(w.eye, before));
+    let q = &pipes;
+    p.holes = share.holes; p.poor = share.poor; p.check = share.check; p.check_at = w.check_at; p.wishes = share.wishes; p.fine = share.fine as f32;
+    p.room = if share.room > 0 { share.room } else { 2 * w.room };
+    p.shift_x = rays::shift_x; p.shift_y = rays::shift_y;
+    p.flags = (if fresh { 8 + 16 } else { 8 }) + (if forget_all { 1 } else { 0 });
+    if forget_all { phone::fill(phone::NODES, 0, 0); phone::fill(phone::LIGHT, 0, 0); phone::then(); }
+    phone::stamp();
+    phone::fill(phone::BLOCKS, 0x7fffffff, w.pixels); phone::then();
+    phone::run(q.plan, p, 1, 1); phone::then();
+    if !fresh { phone::run(q.move, p, (p.was_width + 7) / 8, (p.was_height + 7) / 8); }
+    phone::run_counted(q.sweep, p, phone::LARGE, 16);
+    phone::then(); phone::stamp();
+    rays::all(q.settle, p);
+    phone::run_counted(q.drop, p, phone::LARGE, 32);
+    phone::then();
+    if changes > 0 {                        // the brush: the stone that it touches is worked out again, from the largest cells to the smallest
+        var r = p;
+        r.lead_y = rounds;
+        for i: i32 in 0..rounds { r.lead_x = i; phone::run_counted(q.redo, r, phone::LARGE, 48 + 16 * i as i64); phone::then(); }
+        r.flags = 128;
+        phone::run(q.plan, r, 1, 1); phone::then();
+    }
+    phone::stamp();
+    let ahead = rays::lead(share.scouts);
+    if ahead.groups_x + ahead.groups_y > 0 {
+        var s = p;
+        s.lead_x = ahead.x; s.lead_y = ahead.y; s.scouts_x = ahead.groups_x; s.scout_at = w.scout_at;
+        phone::run(q.scout, s, ahead.groups_x + ahead.groups_y, 1);
+        w.scout_at = (w.scout_at + ahead.groups_x + ahead.groups_y) & 1048575;
+    }
+    phone::run(q.beyond, p, 1, 1);
+    phone::run_counted(q.thick, p, phone::CONTROL, 160); phone::then();
+    phone::run_counted(q.ray, p, phone::CONTROL, 32); phone::then(); phone::stamp();
+    phone::run_counted(q.sun, p, phone::CONTROL, 48); phone::then();
+    var l = p;
+    l.reach = light_share as f32;
+    phone::run(q.light, l, (w.width / 8 + 7) / 8, (w.height / 8 + 7) / 8); phone::then();
+    phone::run_counted(q.bounce, l, phone::LARGE, LIGHT_AT); phone::then(); phone::stamp();
+    var m = p;
+    m.flags = 4;
+    phone::run(q.plan, m, 1, 1); phone::then();
+    phone::run_counted(q.make, m, phone::CONTROL, 16); phone::then(); phone::stamp();
+    rays::all(q.shade, p); phone::then();
+    phone::stamp();
+    w.check_at = (w.check_at + share.check) & 65535;
+    rays::next();
+    forget_all = false; changes = 0;
+}

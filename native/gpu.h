@@ -4,6 +4,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef struct { uint8_t *data; int64_t len; } Bytes;                 // a slice of Goose
 typedef struct { uint8_t *base; int64_t len; } OutHead;                // a growable list of Goose: the layout belongs to the pinned Goose v2026.6
@@ -27,3 +30,7 @@ bool k_stopped(void);
 void hurry_told(double start, double cpu, double gpu);              // native/hurry.c: after each picture that was shown, seconds
 void hurry_end(void);
 void step(const char *what, const char *name);                      // written down, so that a crash can say where it was
+void k_write(int32_t at, int64_t offset, Bytes from);               // into a shared memory of the graphics chip
+#ifdef __cplusplus
+}
+#endif

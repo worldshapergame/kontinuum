@@ -1,0 +1,18 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1, for tests: hands what some pixels see to the processor, which asks the exact rule for the same places. Every pc.lead_x-th pixel in both directions.
+#define TOLD_W
+#include "../common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+void main() {
+    if (pc.flags == 1) {                                                         // or the beginning of the tree, for the report when it is wrong: node 0 and 64 nodes from pc.lead_y on
+        uint i = gl_LocalInvocationIndex;
+        if (gl_WorkGroupID.x == 0u) for (uint k = 0u; k < 4u; k++) { told[36u + i * 4u + k] = nodes[uint(pc.lead_y) + i][k]; if (i == 0u) told[32u + k] = nodes[0][k]; }
+        return;
+    }
+    ivec2 k = ivec2(gl_GlobalInvocationID.xy), pixel = k * pc.lead_x + pc.lead_x / 2;
+    if (pixel.x >= pc.width || pixel.y >= pc.height) return;
+    uvec2 s = seen[pc.at_now + place(pixel)];
+    int at = 1024 + 2 * (k.y * ((pc.width + pc.lead_x - 1) / pc.lead_x) + k.x);
+    told[at] = floatBitsToUint(deep_of(s.x)); told[at + 1] = s.y;
+}

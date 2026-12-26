@@ -1,0 +1,83 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: light that bounces. From a patch of the ground one ray goes out, to anywhere. Where it lands, it asks: does the sun shine there? And how much light does the patch there remember?
+// So light bounces on and on, over several pictures, without more rays.
+#define NODES_W
+#define WISH_W
+#define CONTROL_W
+#define LIGHT_W
+#define TOLD_W
+#define ASKS
+#include "walk.glsl"
+#include "light.glsl"
+layout(local_size_x = 64) in;
+void main() {
+    uint job = gl_GlobalInvocationID.x;
+    if (job >= min(state.light_jobs, uint(TILES))) return;
+    ivec2 pixel = ivec2(jobs[job] & 1023u, jobs[job] >> 10 & 2047u);
+    uvec2 s = seen[pc.at_now + place(pixel)];
+    if ((s.y & (EMPTY | GUESS)) != 0u || (s.y >> 22 & 7u) == SUN) return;
+    Camera c = cameras[pc.now];
+    float deep = deep_of(s.x);
+    vec3 at = along(c, vec2(pixel) + inside_of(s.x)) * deep, n = direction(s.y), sun = vec3(pc.a, pc.b, pc.c);
+    float far_off = length(at), size = EYE.pixel * far_off;
+    if (far_off > 1e30) return;
+    // a direction, all of them equally likely, away from the ground
+    uint h = mixed(uvec3(pixel, pc.turn * 3 + 1)), g = mixed(uvec3(h, pixel.yx));
+    float z = float(h & 0xffffu) / 32767.5 - 1.0, turn = float(g & 0xffffu) / 65536.0 * 6.2831853, flat_part = sqrt(max(1.0 - z * z, 0.0));
+    vec3 d = vec3(flat_part * cos(turn), flat_part * sin(turn), z);
+    if (dot(d, n) < 0.0) d = -d;
+    d = normalize(d + 0.02 * n);
+
+    // Large cells are fine enough for it: a tenth of the way.
+    vec3 from = at + n * (8.0 * size + 3.0);
+    int f = 0;
+    vec3 start = from;
+    float size_there = size;
+    while (max(max(abs(start.x), abs(start.y)), max(abs(start.z), size_there)) > END) { start *= 1.0 / 65536.0; size_there *= 1.0 / 65536.0; f++; }
+    Found r = walk(EYE.at[f].xyz + uvec3(ivec3(floor(start))), f, d, 0.0, 4.0 * size_there, 0.1, MAX_LEVEL, 1000);
+    float comes = STARS;                                                         // from the sky
+    if (r.t < 1e29) {
+        comes = 0.0;
+        if ((r.look >> 22 & 7u) != SUN) {
+            float t = whole_way(r), there = 0.0, many;
+            vec3 hit = from + d * t, m = direction(r.look);
+            float width = max(0.1 * t, 4.0 * size);
+            if (dot(m, d) > 0.0) m = normalize(m - 1.5 * dot(m, d) * d);         // the slope of a large cell may look the wrong way
+            if (length(hit) > 1e30) return;
+            if (dot(m, sun) > 0.0) {
+                Found q = walk_to_sun(hit, m, sun, width * 0.12, 0.05);
+                if (q.missing) return;                                           // stone is still being made there: another time
+                if (q.t > 1e29) there = 2.2 * dot(m, sun);
+            }
+            vec4 l = light_at(hit, patch_level(max(length(hit), far_off)), many);
+            if (l.x > 0.0) there += reaches(l, m);
+            comes = 0.47 / 3.1416 * there;
+        }
+    }
+    vec4 fresh = vec4(1.0, d) * (6.2831853 * comes);
+
+    int level = patch_level(far_off);
+    vec3 q;
+    uvec3 corner = patch_corner(at, level, q) + uvec3(greaterThan(q, vec3(0.5)));
+    uvec2 key = patch_key(corner, level);
+    uint best = key.x, age = 0u;
+    bool known = false;
+    for (uint i = 0u; i < 4u; i++) {
+        uvec4 e = patches[key.x + i];
+        if (e.x == key.y) { best = key.x + i; known = true; break; }
+        uint a = e.x == 0u ? 1000u : (USED - (e.y >> 23) & 127u) + 1u;
+        if (a > age) { age = a; best = key.x + i; }
+    }
+    vec4 l;
+    float many = 0.0;
+    if (known) { uvec4 e = patches[best]; many = float(e.y >> 17 & 63u); float v = much_of(e.y); l = vec4(v, side_of(e.z) * v); }
+    else {                                                                       // a new patch begins with what larger patches know
+        l = light_at(at, level + 2, many);
+        many = l.x < 0.0 ? 0.0 : min(many, 6.0);
+    }
+    many = min(many + 1.0, 40.0);
+    l = many <= 1.0 ? fresh : mix(l, fresh, 1.0 / many);
+    patches[best] = uvec4(key.y, pack_much(l.x) | uint(many) << 17 | USED << 23, pack_side(l), 0u);
+    atomicAdd(told[15], 1u);
+}

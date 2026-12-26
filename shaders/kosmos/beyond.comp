@@ -1,0 +1,19 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: is the way to the sun free, far away from the eye? One ray for all light rays of the picture (walk.glsl).
+#define NODES_W
+#define WISH_W
+#define CONTROL_W
+#define STATE_W
+#define ASKS
+#define GOES_ON
+#define AHEAD 200
+#define AS_FAR 1e20
+#include "walk.glsl"
+layout(local_size_x = 1) in;
+void main() {
+    float wide = max(4.0 * EYE.pixel, 0.0093);
+    Found f = walk(EYE.at[0].xyz, 0, vec3(pc.a, pc.b, pc.c), END, 0.0, wide, SUN_LEVEL, 1000);
+    if (EYE.levels == 0) state.sun_beyond = 0u;
+    else if (!f.missing) state.sun_beyond = f.t > 1e29 ? 1u : 2u;               // as long as stone is missing there, the old answer is the best one
+}

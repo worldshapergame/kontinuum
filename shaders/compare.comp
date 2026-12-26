@@ -30,12 +30,14 @@ void main() {
     barrier();
     if (me == 0u && (pc.flags & 32) == 0 && abs(float(bright) - float(right)) > 64.0 * 8.0) atomicAdd(told[30], 1u);
     uvec2 r = seen[pc.at_before + i], s = seen[pc.at_now + i];
+#ifndef KOSMOS
     if ((pc.flags & 32) != 0) {
         float t = far[pc.at_now + i], z = deep_of(s.x) * length(along(cameras[pc.now], vec2(pixel) + 0.5));
         bool sky = (s.y & EMPTY) != 0u;
         if (sky != (t > 1e29) || !sky && abs(t - z) > 0.01 * t) atomicAdd(told[24], 1u);
         return;
     }
+#endif
     bool shape = fits(s, pixel), light = (s.y & EMPTY) != 0u || same_light(s, pixel);
     if (!shape) atomicAdd(told[16], 1u);
     if (!light) atomicAdd(told[17], 1u);

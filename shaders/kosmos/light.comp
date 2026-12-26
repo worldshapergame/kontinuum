@@ -1,0 +1,55 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: the bounced light for the picture, one value for each tile of 8 x 8 pixels, and which patches of the world get a new ray: those that know the least.
+#define STATE_W
+#define LIGHT_W
+#include "../common.glsl"
+#include "light.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+shared uint bright, places;
+void main() {
+    ivec2 tile = ivec2(gl_GlobalInvocationID.xy), size = ivec2(pc.width, pc.height) >> 3;
+    if (gl_LocalInvocationIndex == 0u) bright = places = 0u;
+    barrier();
+    int t = tile.y * size.x + tile.x;
+    if (tile.x < size.x && tile.y < size.y && t < TILES) {
+        Camera c = cameras[pc.now];
+        uvec2 s = uvec2(0u, EMPTY);
+        ivec2 pixel = ivec2(0);
+        uint h = mixed(uvec3(tile, pc.turn));
+        for (int k = 0; k < 4 && (s.y & EMPTY) != 0u; k++) {                      // a place in this tile that sees stone
+            pixel = tile * 8 + ivec2(3 + (k & 1) * 2 - (k >> 1), 3 + (k >> 1) * 3 - (k & 1) * 2);
+            s = seen[pc.at_now + place(pixel)];
+            if ((s.y >> 22 & 7u) == SUN) s.y |= EMPTY;
+        }
+        uvec4 out_tile = uvec4(0u);
+        if ((s.y & EMPTY) == 0u) {
+            float deep = deep_of(s.x), many;
+            vec3 at = along(c, vec2(pixel) + inside_of(s.x)) * deep, n = direction(s.y);
+            float far_off = length(at);
+            int level = patch_level(far_off);
+            vec4 l = light_at(at, level, many);
+            if (l.x < 0.0 || many < 4.0) {
+                float other;
+                vec4 wide = light_at(at, level + 2, other);
+                if (wide.x < 0.0) wide = vec4(4.0 * 3.1416 * STARS, vec3(0.0)) + vec4(1.0, 0.0, 0.0, 0.0) * 0.5 * max(dot(n, vec3(pc.a, pc.b, pc.c)), 0.0);
+                l = l.x < 0.0 ? wide : mix(wide, l, many * 0.25);
+            }
+            out_tile = uvec4(floatBitsToUint(l.x), pack_side(l), s.x, 1u);
+            float lit = (s.y & LIT) != 0u ? 2.2 * max(dot(n, vec3(pc.a, pc.b, pc.c)), 0.0) : 0.0;
+            atomicAdd(bright, uint(min(lit + reaches(l, n), 4.0) * 1024.0));
+            atomicAdd(places, 1u);
+            // A new ray for a pixel of this tile: always while its patch knows little, later now and then.
+            pixel = tile * 8 + ivec2(h & 7u, h >> 3 & 7u);
+            float need = many < 6.0 ? 0.5 : many < 24.0 ? 0.2 : 0.05;
+            if (float(h >> 8 & 0xffffu) < need * 65536.0 * pc.reach) {
+                uint k = atomicAdd(state.light_jobs, 1u);
+                if (k < uint(TILES)) jobs[k] = uint(pixel.x) | uint(pixel.y) << 10;
+                if ((k & 63u) == 0u) atomicAdd(state.light.x, 1u);
+            }
+        }
+        tiles[t] = out_tile;
+    }
+    barrier();
+    if (gl_LocalInvocationIndex == 0u && places > 0u) { atomicAdd(state.bright, bright >> 4); atomicAdd(state.dark, places); }
+}

@@ -31,8 +31,14 @@ SHADERS = {                                    # name in the app: file and switc
     'ray': ('ray.comp', 'ASKS'), 'ray_tell': ('ray.comp', 'ASKS', 'TELL'), 'thick': ('thick.comp',), 'thick_tell': ('thick.comp', 'TELL'), 'sun': ('sun.comp', 'ASKS'), 'sun_tell': ('sun.comp', 'ASKS', 'TELL'), 'scout': ('scout.comp', 'ASKS'), 'scout_tell': ('scout.comp', 'ASKS', 'TELL'),
     **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'shade', 'compare', 'ground', 'peek')},
     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
+    **{f'k_{n}': (f'{n}.comp', 'KOSMOS', *how) for n, how in (('move', ()), ('settle', ()), ('thick', ()), ('ray', ('ASKS',)), ('sun', ('ASKS',)), ('scout', ('ASKS',)), ('shade', ()), ('compare', ()))},
+    **{f'k_{n}': (f'kosmos/{n}.comp', 'KOSMOS') for n in ('plan', 'make', 'sweep', 'drop', 'beyond', 'light', 'bounce', 'peek')}, 'k_redo': ('kosmos/make.comp', 'KOSMOS', 'REDO'),
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
 }
+
+
+# native/place.cpp: long numbers. No library of C++ is needed. The same sums everywhere: a compiler must not melt two steps into one.
+PLACE = ['-std=c++17', '-O2', '-Wall', '-Wno-missing-field-initializers', '-ffp-contract=off', '-fno-exceptions', '-fno-rtti', '-fno-threadsafe-statics']
 
 
 class Failed(Exception):
@@ -97,7 +103,8 @@ def pc():
     out = BUILD / 'pc'
     out.mkdir(parents=True, exist_ok=True)
     include = ['-I', BUILD / 'gen', '-I', part('vulkan-headers') / 'include', '-I', ROOT / 'native']
-    run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', code, '-ldl', '-lm', '-lpthread'], 'the ray tests')
+    place = compiled(out / 'place.o', ['c++', '-c', *PLACE, ROOT / 'native/place.cpp'], [ROOT / 'native' / f for f in ('place.cpp', 'place.h', 'gpu.h')])
+    run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', code, place, '-ldl', '-lm', '-lpthread'], 'the ray tests')
     return out / 'check'
 
 

@@ -54,17 +54,24 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
     uint scouts, scouts_missing;                                                // rays that looked ahead (scout.comp), and how many of them met missing detail
 } control;
 layout(std430, binding = 3) WISH_W buffer Wishes { uvec4 wish[]; };                  // xyz: a place inside the cell, w: pack_node
+#ifdef KOSMOS
+#define WISH_PART min(uint(wish.length()) / 4u, uint(pc.wishes))                      // two entries each: a place and its node, then frame, size and what the node was
+#else
 #define WISH_PART min(uint(wish.length()) / 2u, uint(pc.wishes))                      // so many fit into each part
+#endif
+#ifndef KOSMOS
 layout(std430, binding = 4) FAR_W buffer Far { float far[]; };                      // the old ways: how far each pixel sees; SKY for nothing
 layout(std430, binding = 5) LOOK_W buffer Look { uint look[]; };                     // the old ways: direction and shade of what it sees
-layout(std430, binding = 6) BLOCKS_W buffer Blocks { uint blocks[]; };                 // for each pixel: which old one lands here. Old ways: where a ray may start
 layout(std430, binding = 8) readonly buffer Large { uvec4 large[]; };                // 32 MB of nothing, for speed.comp
+#endif
+layout(std430, binding = 6) BLOCKS_W buffer Blocks { uint blocks[]; };                 // for each pixel: which old one lands here. Old ways: where a ray may start
 layout(std430, binding = 9) LIST_W buffer List { uint list[]; };                      // four lists: AT_* below
 #define AT_SUN uint(pc.most)                    // first: pixels that need a ray. Here: pixels that need a light ray
 #define AT_THICK uint(pc.most * 2)              // tiles that need a thick ray
 #define AT_START uint(pc.most * 2 + pc.most / 64)   // for each tile: how far the thick ray found nothing
 layout(std430, binding = 10) TOLD_W buffer Told { uint told[]; };                    // numbers for the processor
 
+// Stage 1 keeps the binding numbers and reads other things there: kosmos/places.glsl.
 // eye: units. right, up, ahead: the last word of `ahead` is the size of a pixel. move: takes a point of the picture before (x z, y z, z, 1) to this one.
 // back: takes a pixel of this picture to the picture before, for things that are endlessly far away.
 struct Camera { ivec4 eye; vec4 right, up, ahead, move[3], back[3]; };
@@ -90,6 +97,9 @@ layout(push_constant) uniform Push {
 } pc;
 
 #define SKY 1e30
+#ifdef KOSMOS
+#include "kosmos/places.glsl"
+#endif
 
 // A node and the size of its cells (2^shift) in one word. The size lies in the low 4 bits, so the top bit is never set.
 // 0.1.0 had it in the top 4 bits. On the Adreno 810 the tree then ended at its second node and the picture stayed gray. 0.1.1 tried it again on the phone:
@@ -132,11 +142,24 @@ vec3 direction(uint l) {
 
 // Where the point of a pixel is: how deep (17 bits, in steps of 0.017 %) and where inside the pixel (7 bits each). So a point does not drift when it is
 // carried from picture to picture, and does not stick to the screen when the eye moves slowly.
+#ifdef KOSMOS
+// From a grain to a planet behind it: 24 doublings in steps as fine as above, then 96 more in steps of 0.2 %. What is still farther away does not move when the eye does.
+#define FARTHEST 6.0e35         // 2^119 units
+uint pack_where(float deep, vec2 inside) {
+    uvec2 q = uvec2(clamp(inside, 0.0, 0.999) * 128.0);
+    float l = log2(clamp(deep, 1.0, FARTHEST));
+    return uint(min(l < 24.0 ? l * 4096.0 : 98304.0 + (l - 24.0) * 341.0, 131070.0)) << 14 | q.y << 7 | q.x;
+}
+float doublings(float s) { return s < 98304.0 ? s / 4096.0 : 24.0 + (s - 98304.0) / 341.0; }
+float deep_of(uint w) { return exp2(doublings(float(w >> 14) + 0.5)); }
+float nearest_of(uint b) { return exp2(doublings(float(b >> 16) * 4.0)); }     // a word of `blocks`
+#else
 uint pack_where(float deep, vec2 inside) {
     uvec2 q = uvec2(clamp(inside, 0.0, 0.999) * 128.0);
     return uint(clamp(log2(max(deep, 1.0)) * 4096.0, 0.0, 131071.0)) << 14 | q.y << 7 | q.x;
 }
 float deep_of(uint w) { return exp2((float(w >> 14) + 0.5) / 4096.0); }
+#endif
 vec2 inside_of(uint w) { return (vec2(w & 127u, w >> 7 & 127u) + 0.5) / 128.0; }
 
 // The words in `blocks` for the new way: the nearest wins. 15 bits: how deep. 8 + 8 bits: which old pixel, counted from the one that would be here anyway.
