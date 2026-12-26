@@ -13,7 +13,8 @@
 #include "walk.glsl"
 #include "relief.glsl"
 layout(local_size_x = 64) in;
-shared uint many, first, missing, mine[64];
+shared uint many, first, missing;
+shared uvec2 mine[64];
 
 void main() {
     uint job = gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
@@ -35,17 +36,16 @@ void main() {
                 uint w = blocks[place(p)];
                 if (w != NOBODY) { n++; near = min(near, w); }
             }
-            if (n >= 5) start = exp2(float(near >> 16) / 1024.0) * len * (0.999 - 4.0 * size);
+            if (n >= 5) start = deep_from(float((near >> 16) * 4u)) * len * (0.999 - 4.0 * size);
             else start = uintBitsToFloat(list[AT_START + uint((pixel.y >> 3) * (pc.width >> 3) + (pixel.x >> 3))]);
         }
-        uvec3 eye = uvec3(c.eye.xyz);
-        Found f = Found(SKY, 0u, false, 0, 0, 0);
-        if (start < 1e29) f = walk(eye, d, start, 0.0, size * pc.fine, common_with(eye, eye + uvec3(ivec3(floor(d * start)))));
+        Found f = Found(SKY, 0u, false, 0, 0, 0, 0);
+        if (start < 1e29) f = walk_from_eye(d, start, 0.0, size * pc.fine, false);
         int i = pc.at_now + place(pixel);
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);
         if (f.t < 1e29) {
-            float z = f.t / len;
-            f.look = fine_look(eye + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * size * f.t);
+            float z = to_picture(f.t, f.band) / len;
+            f.look = fine_look(f.band, EYE_IN(f.band).xyz + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * size * f.t);
             bool hole = (e >> 23 & 1u) != 0u, asks = (e >> 22 & 1u) != 0u;
             bool same = !hole && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - z) < 0.02 * z;
             s = uvec2(pack_where(z, vec2(0.5)), f.look | was.y & (LIT | LENT));
@@ -54,7 +54,7 @@ void main() {
             // 2 x 2 new pixels asks the sun, and so does every pixel whose stone has just become fine: what it knew was the light on the coarse stone.
             bool fine_now = !hole && (was.y & POOR) != 0u && !f.missing && (e >> 24 & 1u) == 0u;
             if (dot(direction(f.look), vec3(pc.a, pc.b, pc.c)) <= 0.0) s.y &= ~(LIT | LENT);
-            else if (asks || fine_now) mine[atomicAdd(many, 1u)] = e;
+            else if (asks || fine_now) mine[atomicAdd(many, 1u)] = uvec2(e & 0x1ffffffu | uint(f.band) << 25, floatBitsToUint(f.t));
             else if (hole || !same) s.y |= UNLIT;
         }
         seen[i] = s;
@@ -70,5 +70,5 @@ void main() {
         if (to > from) atomicAdd(control.sun_x, to - from);
     }
     barrier();
-    if (me < many) list[AT_SUN + first + me] = mine[me];
+    if (me < many) { list[AT_SUN + 2u * (first + me)] = mine[me].x; list[AT_SUN + 2u * (first + me) + 1u] = mine[me].y; }
 }

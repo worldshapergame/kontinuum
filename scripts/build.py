@@ -29,7 +29,7 @@ SHADERS = {                                    # name in the app: file and switc
     'trace_zero': ('trace.comp', 'WAY=1'), 'trace_zero_ask': ('trace.comp', 'WAY=1', 'ASKS'), 'trace_zero_tell': ('trace.comp', 'WAY=1', 'TELL'),
     'trace_last': ('trace.comp', 'WAY=2'), 'trace_last_tell': ('trace.comp', 'WAY=2', 'TELL'),
     'ray': ('ray.comp', 'ASKS'), 'ray_tell': ('ray.comp', 'ASKS', 'TELL'), 'thick': ('thick.comp',), 'thick_tell': ('thick.comp', 'TELL'), 'sun': ('sun.comp', 'ASKS'), 'sun_tell': ('sun.comp', 'ASKS', 'TELL'), 'scout': ('scout.comp', 'ASKS'), 'scout_tell': ('scout.comp', 'ASKS', 'TELL'),
-    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'shade', 'compare', 'ground', 'peek')},
+    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'shade', 'compare', 'peek', 'tops')},
     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
 }
@@ -97,7 +97,9 @@ def pc():
     out = BUILD / 'pc'
     out.mkdir(parents=True, exist_ok=True)
     include = ['-I', BUILD / 'gen', '-I', part('vulkan-headers') / 'include', '-I', ROOT / 'native']
-    run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', code, '-ldl', '-lm', '-lpthread'], 'the ray tests')
+    plain = ['c++', '-std=c++20', '-O2', '-w', '-fno-exceptions', '-fno-rtti', *include, '-c', ROOT / 'native/deep.cpp', '-o', out / 'deep.o']
+    run(plain, 'the long numbers')
+    run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', code, out / 'deep.o', '-ldl', '-lm', '-lpthread'], 'the ray tests')
     return out / 'check'
 
 

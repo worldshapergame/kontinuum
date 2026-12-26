@@ -1,0 +1,78 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// The nodes around the eye, in every band, at the beginning of a picture. So each ray finds at once where to begin.
+// The window of a band is 4 x 4 x 4 cubes of 2^30 units. They are nodes that lie deep below the window of the next larger band: 64 threads go down to them, one each, band after
+// band. Then each thread takes one band and goes down to the eye itself. What is missing on the way is asked for: in a new place the tree grows down to the eye here.
+// flags 1: the tree begins anew.
+#define NODES_W
+#define CONTROL_W
+#define WISH_W
+#define TOPS_W
+#define TOPS_ONLY
+#define ASKS
+#include "walk.glsl"
+#include "relief.glsl"
+layout(local_size_x = 64) in;
+shared uint around[64], around_low, around_high, middle[BANDS];
+
+void main() {
+    uint me = gl_LocalInvocationIndex;
+    int first = cameras[pc.now].info.x, last = cameras[pc.now].info.y;
+    if ((pc.flags & 1) != 0) for (uint i = me; i < STILL_NODES; i += 64u) nodes[i] = deep[256u + i];
+    barrier(); memoryBarrierBuffer();
+    uvec3 cube = uvec3(me & 3u, me >> 2 & 3u, me >> 4);
+    for (int b = last; b >= first; b--) {
+        uint found = 0u;
+        bool stone = false;                                                     // or nobody knows yet
+        if (b >= STILL_BAND) {
+            uint at = uint(256 + LONGEST_BIT + 1 + (b - STILL_BAND) * 24);
+            found = deep[DEEP_SLOT + at + (me >> 2)][me & 3u];
+            stone = found != 0u;
+        } else {
+            uvec3 p = (cube << 14) + LIFT_IN(b).xyz, c = p >> 30;               // its corner in the window of the next band
+            uint i = c.x | c.y << 2 | (c.z & 1u) << 4, node = around[c.x | c.y << 2 | c.z << 4];
+            stone = ((c.z > 1u ? around_high : around_low) >> i & 1u) != 0u;
+            if (stone && node != 0u) for (int shift = 28; shift >= 14; shift -= 2) {
+                uvec4 n = nodes[node];
+                if (n.z < LAST) { ask(node, NEW, ASKED, b + 1, p, shift + 2, true); break; }
+                c = p >> shift & 3u;
+                bool high = c.z > 1u;
+                uint bit = c.x | c.y << 2 | (c.z & 1u) << 4;
+                if (((high ? n.y : n.x) >> bit & 1u) == 0u) { stone = false; break; }
+                if (n.z < FIRST_CHILD) { if (n.z == LAST) ask(node, LAST, SPLIT, b + 1, p, shift + 2, true); break; }
+                node = child(n, high, bit);
+                if (shift == 14) found = node;
+            }
+        }
+        barrier();
+        around[me] = found;
+        if (me == 0u) around_low = around_high = 0u;
+        barrier();
+        if (stone) { if (me < 32u) atomicOr(around_low, 1u << me); else atomicOr(around_high, 1u << (me - 32u)); }
+        barrier();
+        tops[b * 96 + int(me)] = found;
+        if (me == 0u) {
+            tops[b * 96 + 80] = around_low; tops[b * 96 + 81] = around_high;
+            tops[b * 96 + 83] = pack_ground(normalize(cameras[pc.now].ball.xyz));
+            middle[b] = around[42];
+        }
+        barrier();
+    }
+    int b = int(me);
+    if (b < first || b > last) return;
+    uvec3 p = EYE_IN(b).xyz;
+    uint node = middle[b];
+    int low = 30;
+    while (low > 0 && node != 0u) {
+        uvec4 n = nodes[node];
+        if (n.z < LAST) break;
+        low -= 2;
+        tops[b * 96 + 64 + (low >> 1)] = node;
+        uvec3 c = p >> low & 3u;
+        bool high = c.z > 1u;
+        uint bit = c.x | c.y << 2 | (c.z & 1u) << 4;
+        if (n.z < FIRST_CHILD || ((high ? n.y : n.x) >> bit & 1u) == 0u) break;
+        node = child(n, high, bit);
+    }
+    tops[b * 96 + 82] = uint(low);
+}

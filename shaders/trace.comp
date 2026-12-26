@@ -31,8 +31,9 @@ void main() {
     }
 #endif
     int i = place(pixel);
-    Found f = Found(SKY, 0u, false, 0, 0, 0);
-    if (!sky) f = walk(uvec3(c.eye.xyz), d, start, 0.0, size * pc.fine, 30);
+    Found f = Found(SKY, 0u, false, 0, 0, 0, 0);
+    if (!sky) f = walk_from_eye(d, start, 0.0, size * pc.fine, true);
+    if (f.t < 1e29) f.t = to_picture(f.t, f.band);
     far[pc.at_now + i] = f.t;
     look[pc.at_now + i] = f.look;
 #ifdef TELL

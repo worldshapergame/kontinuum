@@ -1,14 +1,18 @@
-// Stage 0, shared by every shader: the buffers, the camera, and where a pixel lies in memory.
+// Shared by every shader: the buffers, the camera, and where a pixel lies in memory.
 // One set of bindings for everything, so the C layer binds once and never again.
 // A shader that writes into a buffer says so before it includes this file: #define FAR_W and so on. All others are only read.
 
-// The world is a cube of 2^32 units, one unit is 2^-11 m (about half a millimetre). A node splits it into 4 x 4 x 4 cells, 16 times over.
+// The world is one tree of cubes: a node splits its cube into 4 x 4 x 4 cells, over and over, from the whole cosmos down to 2^-895 m. Such numbers do not fit into a graphics
+// chip. So it works in bands: band b counts in steps of 2^(16 b) of the smallest size, in a window of 32 bits around the eye. What is near is looked at in a low band, what is far
+// away in a high one, and a ray changes to the next band on its way out. native/deep.cpp says for every picture where the eye is in each window (docs/01-WORLD.md).
 // x, y: which of the 64 cells hold something. z: state, or where its children begin. w: its direction and shade.
 #define NEW 0u          // nobody has worked it out yet
 #define ASKED 1u        // on the list of things to make
 #define LAST 2u         // worked out, and its cells were as small as a pixel: it has no children
 #define SPLIT 3u        // was LAST, but the eye came nearer: on the list to get children
 #define FIRST_CHILD 16u // z from here on: number of its first child
+#define STILL_NODES 1024u   // nodes that never move: from the cube of the cosmos down to the cube of the moon
+#define RING_FROM 4096u     // from here on nodes come and go, round and round
 
 #ifndef NODES_W
 #define NODES_W readonly
@@ -37,6 +41,9 @@
 #ifndef TOLD_W
 #define TOLD_W readonly
 #endif
+#ifndef TOPS_W
+#define TOPS_W readonly
+#endif
 
 layout(std430, binding = 0) NODES_W buffer Nodes { uvec4 nodes[]; };
 layout(std430, binding = 1) SEEN_W buffer Seen { uvec2 seen[]; };                    // two pictures: x: pack_where, y: look and marks (below)
@@ -47,8 +54,8 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
     uint ray_x, ray_y, ray_z, rays;                                             // groups for ray.comp, and entries in the first half of `list`
     uint sun_x, sun_y, sun_z, suns;                                             // the same for sun.comp, second half
     uint made, holes, poor, cracks;                                             // made: nodes so far. The others: pixels of this picture
-    uint path_low, checks, missing, load;                                       // missing: rays that met missing detail. load: work given to ray.comp
-    uint path[16];                                                              // the nodes around the eye: path[k] has cells of 2^2k units. Down to 2^path_low
+    uint spare, checks, missing, load;                                          // missing: rays that met missing detail. load: work given to ray.comp
+    uint spares[16];
     uint thick_x, thick_y, thick_z, thicks;                                     // for thick.comp: tiles of 8 x 8 pixels with many holes
     uint lent, late, make_first, make_most;                                     // lent: pixels with the light of a neighbour. late: wishes that can wait, in the second part
     uint scouts, scouts_missing;                                                // rays that looked ahead (scout.comp), and how many of them met missing detail
@@ -61,13 +68,34 @@ layout(std430, binding = 6) BLOCKS_W buffer Blocks { uint blocks[]; };          
 layout(std430, binding = 8) readonly buffer Large { uvec4 large[]; };                // 32 MB of nothing, for speed.comp
 layout(std430, binding = 9) LIST_W buffer List { uint list[]; };                      // four lists: AT_* below
 #define AT_SUN uint(pc.most)                    // first: pixels that need a ray. Here: pixels that need a light ray
-#define AT_THICK uint(pc.most * 2)              // tiles that need a thick ray
-#define AT_START uint(pc.most * 2 + pc.most / 64)   // for each tile: how far the thick ray found nothing
+#define AT_THICK uint(pc.most * 3)              // tiles that need a thick ray. A light ray has two words before it: the pixel with the band, and where in that band it begins
+#define AT_START uint(pc.most * 3 + pc.most / 64)   // for each tile: how far the thick ray found nothing
 layout(std430, binding = 10) TOLD_W buffer Told { uint told[]; };                    // numbers for the processor
 
-// eye: units. right, up, ahead: the last word of `ahead` is the size of a pixel. move: takes a point of the picture before (x z, y z, z, 1) to this one.
-// back: takes a pixel of this picture to the picture before, for things that are endlessly far away.
-struct Camera { ivec4 eye; vec4 right, up, ahead, move[3], back[3]; };
+// What native/deep.cpp writes, see native/deep.h. In rows of 16 bytes.
+layout(std430, binding = 7) readonly buffer Deep { uvec4 deep[]; };
+#define UNIT_BIT 884                                                            // the unit of Stage 0, 2^-11 m
+#define LONGEST_BIT 911                                                         // the longest wave: 64 km
+#define BANDS 64
+#define STILL_BAND 56                                                           // from here up the nodes around the eye never change
+#define DEEP_SLOT (20480 / 16 + pc.now * (22016 / 16))
+#define EYE_IN(b) deep[DEEP_SLOT + (b) * 4]                                     // xyz: the eye in the window of band b, w: radius of the moon
+#define LIFT_IN(b) deep[DEEP_SLOT + (b) * 4 + 1]                                // xyz: (place >> 16) + this = the place in the next band, w: how high the eye is above the untouched land
+#define OVER_LOW(b) deep[DEEP_SLOT + (b) * 4 + 2]                               // xyz: place + this = the true place, low half; w: 1 / distance to the middle of the moon
+#define OVER_HIGH(b) deep[DEEP_SLOT + (b) * 4 + 3]                              // high half; w: how many strokes of the hand matter here
+#define WAVES_IN(bit) uintBitsToFloat(deep[DEEP_SLOT + 256 + (bit)])            // of all waves that are longer than this one: xyz their slope at the eye. w: height of this one and all shorter ones there / 2^bit
+float size_of_wave(int bit) { return uintBitsToFloat(deep[bit >> 2][bit & 3]); }        // height / length
+
+// The nodes around the eye, in each band (tops.comp): 96 words. 0 to 63: the 64 cubes of 2^30 units that fill the window: their nodes, 0 where nobody knows yet.
+// 64 to 79: the nodes that hold the eye, [64 + k] has cells of 2^2k units; 80, 81: which of the 64 cubes hold something; 82: down to 2^this the eye has nodes; 83: a look for the whole; 84: the sun is free from here
+layout(std430, binding = 15) TOPS_W buffer Tops { uint tops[]; };
+
+// right, up, ahead: the last word of `ahead` is the size of a pixel, that of `right` the unit of this picture (below) in units of its first band.
+// move: takes a point of the picture before (x z, y z, z, 1) to this one. back: takes a pixel of this picture to the picture before, for things that are endlessly far away.
+// info: the first band, the last one, strokes, the first stroke. ball: from the middle of the moon to the eye, in radii; w: no stone is farther from the middle than this.
+// star: from the eye to the sun; w: how large it looks (its radius / its distance).
+// The unit of a picture is chosen so that the nearest stone is 2^12 to 2^13 units away, however small everything is.
+struct Camera { vec4 right, up, ahead, move[3], back[3]; ivec4 info; vec4 ball, star, more; };
 layout(std140, binding = 13) uniform Cameras { Camera cameras[64]; };
 
 layout(push_constant) uniform Push {
@@ -90,6 +118,8 @@ layout(push_constant) uniform Push {
 } pc;
 
 #define SKY 1e30
+#define FARTHEST 7e28           // and stone that is farther away than this counts as so far
+#define BAND_END 268435456.0    // 2^28: here a ray goes on in the next band
 
 // A node and the size of its cells (2^shift) in one word. The size lies in the low 4 bits, so the top bit is never set.
 // 0.1.0 had it in the top 4 bits. On the Adreno 810 the tree then ended at its second node and the picture stayed gray. 0.1.1 tried it again on the phone:
@@ -130,16 +160,21 @@ vec3 direction(uint l) {
     return normalize(n);
 }
 
-// Where the point of a pixel is: how deep (17 bits, in steps of 0.017 %) and where inside the pixel (7 bits each). So a point does not drift when it is
-// carried from picture to picture, and does not stick to the screen when the eye moves slowly.
-uint pack_where(float deep, vec2 inside) {
-    uvec2 q = uvec2(clamp(inside, 0.0, 0.999) * 128.0);
-    return uint(clamp(log2(max(deep, 1.0)) * 4096.0, 0.0, 131071.0)) << 14 | q.y << 7 | q.x;
+// Where the point of a pixel is: how deep (17 bits, in steps of 0.034 %, and of 2 % from 2^48 units on) and where inside the pixel (7 bits each). So a point does not drift when
+// it is carried from picture to picture, and does not stick to the screen when the eye moves slowly.
+uint deep_code(float z) {
+    float l = log2(max(z, 1.0));
+    return uint(l < 48.0 ? l * 2048.0 : min(98304.0 + (l - 48.0) * 32.0, 131067.0));
 }
-float deep_of(uint w) { return exp2((float(w >> 14) + 0.5) / 4096.0); }
+uint pack_where(float z, vec2 inside) {
+    uvec2 q = uvec2(clamp(inside, 0.0, 0.999) * 128.0);
+    return deep_code(z) << 14 | q.y << 7 | q.x;
+}
+float deep_from(float code) { return exp2(code < 98304.0 ? code / 2048.0 : min((code - 98304.0) / 32.0, 48.0) + 48.0); }
+float deep_of(uint w) { return deep_from(float(w >> 14) + 0.5); }
 vec2 inside_of(uint w) { return (vec2(w & 127u, w >> 7 & 127u) + 0.5) / 128.0; }
 
-// The words in `blocks` for the new way: the nearest wins. 15 bits: how deep. 8 + 8 bits: which old pixel, counted from the one that would be here anyway.
+// The words in `blocks` for the new way: the nearest wins. 15 bits: how deep, a fourth of deep_code. 8 + 8 bits: which old pixel, counted from the one that would be here anyway.
 #define NOBODY 0x7fffffffu
 ivec2 usual(ivec2 pixel) { return pixel * ivec2(pc.was_width, pc.was_height) / ivec2(pc.width, pc.height) + ivec2(pc.shift_x, pc.shift_y); }
 vec3 carry(Camera c, ivec2 old, uint where) {                                   // xy / z: the pixel now, z: how deep now

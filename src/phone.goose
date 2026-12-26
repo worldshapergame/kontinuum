@@ -7,9 +7,10 @@ struct Push {                   // the same words as `Push` in shaders/common.gl
     was_width: i32 = 0, was_height: i32 = 0, shift_x: i32 = 0, shift_y: i32 = 0,
     holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, check_at: i32 = 0, room: i32 = 0, wishes: i32 = 0, most: i32 = 0, fine: f32 = 1, lead_x: i32 = 0, lead_y: i32 = 0, scouts_x: i32 = 0, scout_at: i32 = 0
 }
-struct Camera { eye: u32[4], right: f32[4], up: f32[4], ahead: f32[4], move: f32[4][3], back: f32[4][3] }
+struct Camera { right: f32[4], up: f32[4], ahead: f32[4], move: f32[4][3], back: f32[4][3], info: i32[4], ball: f32[4], star: f32[4], more: f32[4] }
 
 let NODES: i32 = 0; let SEEN: i32 = 1; let CONTROL: i32 = 2; let WISHES: i32 = 3; let FAR: i32 = 4; let LOOK: i32 = 5; let BLOCKS: i32 = 6;
+let DEEP: i32 = 7; let SHAPES: i32 = 14; let TOPS: i32 = 15;
 let LARGE: i32 = 8; let LIST: i32 = 9; let TOLD: i32 = 10; let CAMERAS: i32 = 13;
 
 // time, words, life
@@ -58,6 +59,17 @@ extern fn end() -> bool = "k_end";
 extern fn ms(index: i32) -> f64 = "k_ms";
 extern fn copy_picture(last: bool, to: i32) = "k_copy_picture";
 extern fn save(from: i32, bytes: i64, path: const u8[:]) = "k_save";
+
+// the places without an end, and the land there (native/deep.cpp). Metres, except where it says units: 2^-11 m
+extern fn deep_open() -> bool = "k_deep_open";
+extern fn eye_units(x: f64, y: f64, z: f64) = "k_eye_units";        // puts the eye somewhere, from the middle of the moon
+extern fn eye_move(x: f64, y: f64, z: f64) = "k_eye_move";
+extern fn eye_from_middle(axis: i32) -> f64 = "k_eye_from_middle";
+extern fn eye_to_sun(axis: i32) -> f64 = "k_eye_to_sun";
+extern fn eye_put(slot: i32) = "k_eye_put";                         // tells the chip about it, as this camera
+extern fn eye_info(slot: i32, what: i32) -> f64 = "k_eye_info";     // 0: first band, 1: last band, 2: scale, 3: metres to the stone, 4 to 6: from the middle of the moon, in radii, 7 to 9: from that of the sun, 10: strokes, 11: first of them, 12: height above the land, 13: the unit of the picture in units of the first band
+extern fn eye_gone(now: i32, before: i32, axis: i32) -> f64 = "k_eye_gone";       // from one camera back to another, in units of its picture. axis 3: the units of the other one in units of this one
+extern fn ground(x: f64, y: f64, z: f64, ux: f64, uy: f64, uz: f64, guess: f64, about: f64) -> f64 = "k_ground";     // units: how far the ground is on this line
 
 // the screen
 extern fn screen_open() -> bool = "k_screen_open";
