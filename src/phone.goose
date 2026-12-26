@@ -63,6 +63,7 @@ extern fn screen_says() -> f64 = "k_screen_says";
 extern fn frame() -> bool = "k_frame";
 extern fn show(pattern: bool, push: const Push&) -> bool = "k_show";
 extern fn next_shown() -> i64 = "k_next_shown";
+extern fn forget_shown() = "k_forget_shown";     // from here on, next_shown tells only about pictures that are still to come
 extern fn idle() = "k_idle";
 
 // code that the app makes itself (native/make.c)

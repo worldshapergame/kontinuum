@@ -12,15 +12,20 @@ export fn pc_check(software: bool, only: i32) -> i32 {
     print(text);
     print("the ground is ", rays::world.ground / rays::UNIT, " m above the smooth ball");
     var wrong: i32 = 0;
+    let why = rays::why();
+    print("nodes after six rounds: ", why);
+    if min(why.now, min(why.both, min(why.top, why.names))) < 7 { print("  WRONG: the tree does not grow"); wrong += 1; }
+    if only < 0 { text.clear(); rays::beginning(text); print(text); }
     let all = rays::views();
     for v, i in all {
         if only >= 0 && only != i { continue; }
-        let made = rays::build(v, if software { 3 } else { 1 });
+        let made = rays::build(v, 3, 10000);
         print(v.name, ": ", made);
         if made.full { print("  WRONG: the memory for nodes is too small"); wrong += 1; }
         for way in 1..rays::WAYS + 1 {
             let t = rays::tell(way);
             print("  way ", way, ": ", t);
+            if way == 1 && !rays::is_right(t, rays::right(i, software)) { print("  WRONG: this is not the stone. Right is: ", rays::right(i, software)); wrong += 1; }
             if way > 1 && t.wrong > 0.5 { print("  WRONG: not the same picture as from zero"); wrong += 1; }
         }
         if phone::begin() {
