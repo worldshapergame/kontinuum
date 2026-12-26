@@ -6,6 +6,10 @@ not how fast they are. The last moving picture of each view is saved as build/te
   run.py large [N]    the views as large as on the phone; slower. N: only this one, 0 to 3
   run.py checked      small, while Vulkan's own checker looks for mistakes in how it is used
   run.py newer        small, with the newer lavapipe that the virtual phone brings along
+  run.py large 8 9 10 the memory: the three moving parts of the check for 12 seconds each. Does the new stone fit?
+  run.py replay [N] [clock]   the moving parts in the size of the phone, with the times that the phone reported in run 3 (docs/11): is it clean, and is there time for it?
+                      N: 100 looking around, 200 turning fast, 300 walking fast, plus tenths of a second: 210 is the fast turn after 1 second. clock: 1.0 is the best speed of
+                      the chip, 0.45 as slow as in run 3. Without it: it starts at its best and slows down when it has time to spare. Saves the picture, and beside it the right one, as .png
   run.py swift        small, with SwiftShader, which has a compiler of its own. In 0.1.2 one loop was right here and wrong on lavapipe: so all three have to agree
 """
 import concurrent.futures
@@ -33,9 +37,12 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     args = sys.argv[1:]
     large = 'large' in args
+    replay = 'replay' in args
     only = [int(a) for a in args if a.isdigit()]
+    clock = next((a for a in args if '.' in a), '0')                                       # with a point: 0.45 or 1.0
+    large = large or replay
     cores = os.cpu_count() or 2
-    jobs, together = only or list(range(4 if large else 8)), 2 if large else cores
+    jobs, together = only or ([120, 210, 315] if replay else list(range(4 if large else 8))), cores if replay else 2 if large else cores
     driver = build.part('lavapipe') / 'usr'
     env = dict(os.environ, LD_LIBRARY_PATH=f'{driver}/lib/x86_64-linux-gnu', VK_DRIVER_FILES=f'{driver}/share/vulkan/icd.d/lvp_icd.json', VK_LAYER_PATH=f'{driver}/share/vulkan/explicit_layer.d',
                XDG_RUNTIME_DIR=str(out), MESA_SHADER_CACHE_DIR=str(out / 'cache'), LP_NUM_THREADS=str(max(cores // together, 1)))
@@ -47,11 +54,11 @@ def main():
     if 'checked' in args:
         env['VK_LOADER_LAYERS_ENABLE'] = env['VK_INSTANCE_LAYERS'] = 'VK_LAYER_KHRONOS_validation'
     program = build.pc()
-    out = out / ('-'.join(a for a in args if not a.isdigit()) or 'small')                 # so that several can run side by side
+    out = out / ('-'.join(a for a in args if a.isalpha()) or 'small')                 # so that several can run side by side
     out.mkdir(exist_ok=True)
 
     def one(job):
-        done = subprocess.run([program, 'large' if large else 'small', str(job)], cwd=out, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+        done = subprocess.run([program, 'large' if large else 'small', str(job), *([clock] if replay else [])], cwd=out, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
         return done.returncode, done.stdout
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(together) as pool:
@@ -60,6 +67,13 @@ def main():
             bad += code != 0 or 'Validation' in said or 'VUID' in said
     for raw in sorted(out.glob('*.rgba')):
         data = raw.read_bytes()
+        if raw.name.startswith('replay'):                                                   # only a part of the memory is drawn on; the name says how wide it is
+            if raw.stem.endswith('_new'):
+                width, right = int(raw.stem.split('_')[1]), raw.with_name(raw.name.replace('_new', '_right')).read_bytes()
+                height = -(-width * 1112 // 512 // 8) * 8
+                both = b''.join(part[y * 2048:y * 2048 + width * 4] for y in range(height) for part in (data, right))
+                png(raw.with_name(raw.stem.split('_')[0] + '.png'), 2 * width, height, both)
+            continue
         width = {128 * 280 * 4: 128, 512 * 1112 * 4: 512}[len(data)]
         png(raw.with_suffix('.png'), width, len(data) // 4 // width, data)
     print(f'{len(jobs) - bad} of {len(jobs)} right')

@@ -5,7 +5,7 @@ struct Push {                   // the same words as `Push` in shaders/common.gl
     now: i32 = 0, before: i32 = 0, width: i32 = 0, height: i32 = 0, at_now: i32 = 0, at_before: i32 = 0, turn: i32 = 0, flags: i32 = 0,
     reach: f32 = 0, a: f32 = 0, b: f32 = 0, c: f32 = 0,
     was_width: i32 = 0, was_height: i32 = 0, shift_x: i32 = 0, shift_y: i32 = 0,
-    holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, check_at: i32 = 0, room: i32 = 0, wishes: i32 = 0, most: i32 = 0, fine: f32 = 1
+    holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, check_at: i32 = 0, room: i32 = 0, wishes: i32 = 0, most: i32 = 0, fine: f32 = 1, lead_x: i32 = 0, lead_y: i32 = 0, scouts_x: i32 = 0, scout_at: i32 = 0
 }
 struct Camera { eye: u32[4], right: f32[4], up: f32[4], ahead: f32[4], move: f32[4][3], back: f32[4][3] }
 
@@ -29,6 +29,10 @@ let ASK_SAVING: i32 = 4;        // 1: battery saver is on
 let ASK_BEATS: i32 = 5;         // how often a second the system wakes the app
 let ASK_BEST: i32 = 6;          // the highest speed the screen offers
 extern fn wish(kind: i32) -> bool = "k_wish";                   // 0: none, 1: 120 for the window, 2: also choose the screen's fastest way
+
+// a fast chip, please (native/hurry.c)
+extern fn hurry(on: bool) = "k_hurry";                          // on from the start: after each picture Android hears how long it took, and that this was too long
+extern fn hurried(out: u8[>..]&) = "k_hurried";                 // what came of it, in words
 
 // the graphics chip
 extern fn gpu_open() -> bool = "k_gpu_open";
