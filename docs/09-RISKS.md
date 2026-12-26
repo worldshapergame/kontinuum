@@ -16,7 +16,7 @@ Ordered by how much damage it could do.
 
 ## What my measurements are, and are not
 
-They are small tests on a PC processor, with one artificial planet, a still scene and a small picture of 200 x 433 pixels. They show how much **work** there is. They do not show how fast your phone does it. The programs are in `evidence/`. They are not game code.
+The first tests are small programs on a PC processor, with one artificial planet, a still scene and a small picture of 200 x 433 pixels. They show how much **work** there is. They do not show how fast your phone does it. The programs are in `evidence/`. They are not game code.
 
 - **Rays** (`rays.cpp`), average steps for each ray:
 
@@ -31,6 +31,17 @@ They are small tests on a PC processor, with one artificial planet, a still scen
 | Whole planet in view | 19 | 4.4 |
 
 Rays that met only sky in the last picture are counted as free here. The test goes out to 20,000 km. Galaxy distances were not measured, and Stage 1 does that.
+
+- **The real code of Stage 0** (`tests/run.py`) needs more steps than that small test. Pictures of 128 x 280 pixels, planet of 950 km radius, sky counted, average steps for each ray:
+
+| View | From zero | Last picture, 4 x 4 | Last picture, 2 x 2 |
+| --- | --- | --- | --- |
+| An arm's length away | 12 | 4.5 | 4.1 |
+| Standing, turning fast | 91 | 30 | 23 |
+| Standing, walking fast | 89 | 29 | 21 |
+| On a hill, 30 m a second | 76 | 27 | 19 |
+
+So starting from the last picture saves two thirds to three quarters of the steps, not the nine tenths that the small test promised. Whether your phone is fast enough for that is what Stage 0 finds out. The pictures are right: at most 0.006 % of the pixels differed from tracing from zero, with boxes 0.15 %.
 
 - **Strokes** (`strokes.py`): 1,500 artificial strokes, packed: 28 bytes each when exact to 1/16 of the brush, 19 at 1/8, 11 at 1/4.
 

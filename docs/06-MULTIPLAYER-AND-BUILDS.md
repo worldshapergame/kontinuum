@@ -33,6 +33,23 @@ It is your own code, and it already does this job:
 
 The newest Agon work is not on its main branch. It is on a side branch at version 0.0.32, and I start from there. The matter system is **not** taken.
 
+**Stage 0 is different:** it needs only a tiny part of this. So it has its own small layer for Android and Vulkan (`native/`), and takes from Agon only the build scripts and the way to build code inside the app.
+
+## Building it yourself
+
+On Linux, with Python 3 and nothing else installed:
+
+```
+python3 scripts/build.py          the app for the phone
+python3 tests/run.py              the ray tests, on a graphics chip made of software
+python3 tests/phone.py on         a virtual phone with Android 16
+python3 tests/phone.py check      the whole check on it
+```
+
+- The scripts fetch every tool in one fixed version (`tools/pins.json`).
+- The app carries its own docs, its whole source and all licences inside (`assets/`). The build stops if they are not the same as in the repository.
+- Test builds are signed with a key that anyone can make from the source. A release will have a secret key of your own. Then you uninstall the test app once.
+
 ## How I test without your devices
 
 - The real shaders run here on a slow software graphics chip. That shows whether the result is **right**, not how fast it is.

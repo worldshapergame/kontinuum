@@ -4,14 +4,14 @@ Each stage ends with a build that **you** test. The next one starts only when yo
 
 ## How to install on your phone
 
-1. Open the link that I send you, in a browser where you are signed in to GitHub.
-2. Download `kontinuum.apk` and tap it.
+1. Open the link that I send you. It needs no account.
+2. Download the file that ends with `.apk` and tap it.
 3. Android asks whether the browser may install apps. Allow it. Xiaomi may show one more warning with a short wait.
 4. Open Kontinuum.
 
 A new version installs over the old one, and your kosmoses stay.
 
-**To report:** the game has a button "Copy report". Tap it and paste the text here, with a few words about how it felt. The report holds speed and phone details, and nothing leaves the phone by itself.
+**To report:** the app has a button "Copy report". Tap it and paste the text here, with a few words about how it felt. The report holds speed and phone details, and nothing leaves the phone by itself.
 
 **On the PC, when it is back:** download the zip, unpack it, start `kontinuum.exe`.
 
@@ -19,11 +19,27 @@ A new version installs over the old one, and your kosmoses stay.
 
 ## Stage 0: The check
 
+**State: built, version 0.1.0. It waits for your phone.**
+
 A tiny app, about two minutes of your time. It answers what could break the whole plan.
 
 - **In it:** a moving pattern that shows the true speed of the screen, tests of three ways to trace rays, and a piece of code that the app compiles and loads by itself.
 - **You test:** start it, wait, paste the report.
 - **Good when:** the screen truly shows 120, and one way of tracing is fast enough.
+
+What it does, in this order:
+
+1. **The screen.** Two moving bars. The upper one moves in every picture, the lower one 60 times a second. The app counts when each picture truly reached the screen: without a wish, with the wish for 120, and with the fastest mode. If it stays below 100, it asks you to slide a finger over the screen, because some phones only speed up then.
+2. **The graphics chip.** How much it can calculate, read and copy in a second.
+3. **Rays.** The same stone seen in four ways: an arm's length away, turning fast, on a hill, walking fast. Each is traced from zero, from the last picture (with blocks of 4 x 4 and of 2 x 2 pixels), and with boxes that the chip draws. It also compares the pictures, so that a fast way that shows something wrong is found out.
+4. **Own code.** The app writes a small program in Goose, builds it on your phone and runs it. Mods need this.
+5. **A whole picture**, for 40 seconds: rays, new detail, sunlight, colour, enlarging. It shows whether the phone gets slower as it gets warm.
+
+The report shows four answers first and all numbers below them. If the app is interrupted or stops by itself, open it again: it shows how far it came, and that is also worth sending.
+
+**Tested before it came to you:** the whole check ran to its end on a virtual phone with Android 16, also after leaving it in the middle. The checker for Vulkan (the way to the graphics chip) found no mistake. **Not tested:** any real phone. The virtual one has no real graphics chip and a 60 Hz screen, so every speed has to come from yours.
+
+It is not a game yet: grey stone, one sun, nothing to touch. The app asks for no permissions and never goes online.
 
 ## Stage 1: The endless stone
 
