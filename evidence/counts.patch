@@ -1,0 +1,193 @@
+--- a/native/pc.c
++++ b/native/pc.c
+@@ -10,5 +10,5 @@
+ double k_float(uint32_t w) { float f; memcpy(&f, &w, 4); return f; }
+ int main(int n, char **args) {
+     goose_init(n, args);
+-    return pc_check(n < 2 || strcmp(args[1], "large"), n < 3 ? -1 : atoi(args[2]));
++    return pc_check(atoi(args[1]), atoi(args[2]));
+ }
+--- a/scripts/build.py
++++ b/scripts/build.py
+@@ -33,7 +33,7 @@
+     'ask_old': ('trace.comp', 'WAY=1', 'ASKS', 'SIZE_ON_TOP', 'TWO_NAMES'), 'ask_top': ('trace.comp', 'WAY=1', 'ASKS', 'SIZE_ON_TOP'), 'ask_names': ('trace.comp', 'WAY=1', 'ASKS', 'TWO_NAMES'),
+     'make_top': ('make.comp', 'SIZE_ON_TOP'),
+     'shadow': ('shadow.comp',), 'shadow_ask': ('shadow.comp', 'ASKS'), 'shadow_tell': ('shadow.comp', 'TELL'),
+-    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'boxes', 'shade', 'ground', 'peek')},
++    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'boxes', 'shade', 'ground', 'peek', 'reuse')},
+     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
+     **{n: (n,) for n in ('boxes.vert', 'boxes.frag', 'full.vert', 'final.frag', 'pattern.frag')},
+ }
+--- a/shaders/reuse.comp
++++ b/shaders/reuse.comp
+@@ -0,0 +1,22 @@
++#version 450
++#extension GL_GOOGLE_include_directive : require
++// Which pixels of this picture were already in the last one, 1/120 s before? Compared with the 3 x 3 pixels around the place where it was, to 3 %.
++#define TOLD_W
++#include "common.glsl"
++layout(local_size_x = 8, local_size_y = 8) in;
++void main() {
++    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
++    Camera was = cameras[pc.before], is = cameras[pc.now];
++    float t = far[pc.at_now + place(pixel)];
++    bool sky = t > 1e29;
++    vec3 d = look_along(is, vec2(pixel) + 0.5), p = sky ? d : d * t + vec3(is.eye.xyz - was.eye.xyz);
++    float z = dot(p, was.ahead.xyz), far_now = length(p);
++    atomicAdd(told[20], 1u);
++    if (z <= 0.0) return;
++    ivec2 q = ivec2(floor(vec2(dot(p, was.right.xyz), -dot(p, was.up.xyz)) / (z * was.ahead.w) + vec2(pc.width, pc.height) * 0.5));
++    if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, ivec2(pc.width, pc.height)))) { atomicAdd(told[22], 1u); return; }
++    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
++        float o = far[pc.at_before + place(clamp(q + ivec2(x, y), ivec2(0), ivec2(pc.width, pc.height) - 1))];
++        if (sky ? o > 1e29 : abs(o - far_now) <= 0.03 * far_now) { atomicAdd(told[21], 1u); return; }
++    }
++}
+--- a/shaders/trace.comp
++++ b/shaders/trace.comp
+@@ -40,10 +40,10 @@
+     Found f;
+     if (seen.x != 0u) f = Found(uintBitsToFloat(seen.x), seen.y, 0u, 0, 0, 0);
+     else if (sky) f = Found(SKY, 0u, 0u, 0, 0, 0);
+-    else f = walk(uvec3(c.eye.xyz), d, start, 0.0, size, 0u, 30, 32);
++    else f = walk(uvec3(c.eye.xyz), d, start, 0.0, size * max(pc.c, 1.0), 0u, 30, 32);
+ #else
+     Found f = Found(SKY, 0u, 0u, 0, 0, 0);
+-    if (!sky) f = walk(uvec3(c.eye.xyz), d, start, 0.0, size, 0u, 30, 32);
++    if (!sky) f = walk(uvec3(c.eye.xyz), d, start, 0.0, size * max(pc.c, 1.0), 0u, 30, 32);
+ #endif
+     far[pc.at_now + i] = f.t;
+     look[pc.at_now + i] = f.look;
+@@ -55,6 +55,7 @@
+     atomicAdd(told[2], f.t < 1e29 ? 1u : 0u);
+     atomicAdd(told[3], wrong ? 1u : 0u);
+     atomicMax(told[4], uint(f.steps));
++    if (f.reads > 0) atomicAdd(told[6], uint(way_down));
+     atomicAdd(told[5], start == 0.0 && !sky && f.steps > 0 ? 1u : 0u);
+ #endif
+ }
+--- a/shaders/walk.glsl
++++ b/shaders/walk.glsl
+@@ -2,6 +2,7 @@
+ // Places are whole numbers, so nothing shakes; only distances from the eye are fractions.
+ #include "common.glsl"
+ 
++int way_down = 1;                // how many reads until the first step: the way from the root to where the ray begins
+ struct Found { float t; uint look, node; int shift, steps, reads; };
+ 
+ #ifdef ASKS
+@@ -55,6 +56,7 @@
+             }
+             above[shift >> 1] = node;
+             node = next; n = m; shift -= 2;
++            if (steps == 0) way_down = reads;
+             continue;
+         }
+         // Empty. The larger the empty cell around us, the longer the step.
+--- a/src/pc.goose
++++ b/src/pc.goose
+@@ -1,50 +1,35 @@
+-// Stage 0 without a phone: the same tests on a computer, without a window. For tests/run.py; its speed says nothing about a phone.
++// Counts only: how many reads does a picture need, and how many would not be needed?
+ import std;
+ import phone;
+ import rays;
+-import numbers;
+-
+-// Gives back how many things were wrong. `only`: one view, or -1 for all.
+-export fn pc_check(software: bool, only: i32) -> i32 {
++export fn pc_check(width: i32, only: i32) -> i32 {
+     var text: u8[>..] = [];
+-    if !phone::gpu_open() || !rays::open(software) || !rays::find_ground() { phone::trouble(text); print(text); return 1; }
+-    phone::gpu_about(text);
+-    print(text);
+-    print("the ground is ", rays::world.ground / rays::UNIT, " m above the smooth ball");
+-    var wrong: i32 = 0;
+-    let why = rays::why();
+-    print("nodes after six rounds: ", why);
+-    if min(why.now, min(why.both, min(why.top, why.names))) < 7 { print("  WRONG: the tree does not grow"); wrong += 1; }
+-    if only < 0 { text.clear(); rays::beginning(text); print(text); }
++    rays::small_width = width; rays::small_height = if width == 512 { 1112 } else { 624 };
++    if !phone::gpu_open() || !rays::open(false) || !rays::find_ground() { phone::trouble(text); print(text); return 1; }
+     let all = rays::views();
+-    for v, i in all {
+-        if only >= 0 && only != i { continue; }
+-        let made = rays::build(v, 3, 10000);
+-        print(v.name, ": ", made);
+-        if made.full { print("  WRONG: the memory for nodes is too small"); wrong += 1; }
+-        for way in 1..rays::WAYS + 1 {
++    let v = all[only];
++    rays::voxel = 0;
++    let made = rays::build(v, 3, 10000);
++    print(v.name, " ", rays::world.width, " x ", rays::world.height, " nodes ", made.nodes, " missing ", made.missing);
++    for size in [1, 4] {
++        rays::voxel = size;
++        for way in 1..4 {
++            for i in 12 { phone::set_word(phone::TOLD, i, 0); }
+             let t = rays::tell(way);
+-            print("  way ", way, ": ", t);
+-            if way == 1 && !rays::is_right(t, rays::right(i, software)) { print("  WRONG: this is not the stone. Right is: ", rays::right(i, software)); wrong += 1; }
+-            if way > 1 && t.wrong > 0.5 { print("  WRONG: not the same picture as from zero"); wrong += 1; }
++            let n = rays::world.pixels as f64;
++            print("  voxel ", size, " way ", way, ": steps ", t.steps, " reads ", t.reads, " way down ", phone::word(phone::TOLD, 6) / n, " sky ", t.sky, " millions of reads ", t.reads * n / 1000000);
+         }
+-        if phone::begin() {
+-            rays::picture(rays::ZERO, 0, 0, false);
+-            rays::picture(rays::HOLES, 1, 0, false);
+-            rays::world.slot = 1 - rays::world.slot;
+-            let p = rays::sunlight(rays::push(1, 0));
+-            phone::run(rays::world.pipes.shadow, p, rays::world.width / 16, (rays::world.height + 31) / 32); phone::then();
+-            rays::all(rays::world.pipes.shade, p); phone::then();
+-            phone::draw_last(p);
+-            phone::copy_picture(false, phone::TOLD);
+-            phone::end();
+-            phone::save(phone::TOLD, rays::world.pixels as i64 * 4, str("view", i, ".rgba"));
+-        }
+-        if software { print("  ms here, nothing like a phone: ", rays::try(1, 0), " ", rays::try(2, 0), " ", rays::try(3, 0), " ", rays::try(4, 0), " ", rays::rest(0)); }
+     }
+-    text.clear();
+-    phone::trouble(text);
+-    if text.len > 0 { print("WRONG: ", text); wrong += 1; }
++    rays::voxel = 1;
++    for i in 20..23 { phone::set_word(phone::TOLD, i, 0); }
++    if phone::begin() { rays::picture(rays::ZERO, 4, 4, false); phone::end(); }
++    if phone::begin() { rays::picture(rays::ZERO, 5, 4, false); phone::end(); }
++    rays::world.slot = 1 - rays::world.slot;
++    let p = rays::push(5, 4);
++    if phone::begin() { rays::all(phone::pipe("reuse"), p); phone::end(); }
++    let n = phone::word(phone::TOLD, 20) as f64;
++    print("  already in the last picture ", 100 * phone::word(phone::TOLD, 21) / n, " %, outside of it ", 100 * phone::word(phone::TOLD, 22) / n, " %");
++    text.clear(); phone::trouble(text); print(text);
+     phone::gpu_close();
+-    return wrong;
++    return 0;
+ }
+--- a/src/rays.goose
++++ b/src/rays.goose
+@@ -44,6 +44,7 @@
+ struct Way { ms: f64, slow: f64, count: i64 }                                     // middle and the slowest of 20
+ struct Told { steps: f64, reads: f64, most: f64, sky: f64, wrong: f64, zero: f64 }
+ 
++var small_width: i32 = 0; var small_height: i32 = 0;
+ fn open(software: bool) -> bool {
+     let up = unit(Vec { 0.3, 0.8, 0.52 });
+     let side = unit(cross(Vec { 0, 0, 1 }, up));                                    // to the right
+@@ -52,6 +53,7 @@
+     world.sun = unit(up * 0.22 + side * 0.85 + ahead * 0.3);
+     world.width = if software { 128 } else { 512 };
+     world.height = if software { 280 } else { 1112 };
++    if small_width > 0 { world.width = small_width; world.height = small_height; }
+     world.pixels = world.width * world.height;
+     world.size = 2 * tan(25.0 * PI / 180) / world.height;
+     world.turn = 1;
+@@ -108,8 +110,9 @@
+ 
+ fn push(now: i64, before: i64) -> phone::Push {
+     let at = world.slot * world.pixels;
+-    return phone::Push { now: (now % 128) as i32, before: (before % 128) as i32, width: world.width, height: world.height, at_now: at, at_before: world.pixels - at, turn: world.turn, .. };
++    return phone::Push { now: (now % 128) as i32, before: (before % 128) as i32, width: world.width, height: world.height, at_now: at, at_before: world.pixels - at, turn: world.turn, c: voxel as f32, .. };
+ }
++var voxel: f64 = 0;
+ fn next() { world.slot = 1 - world.slot; world.turn += 1; }
+ 
+ fn all(pipe: i32, p: const phone::Push&) { phone::run(pipe, p, world.width / 8, world.height / 8); }

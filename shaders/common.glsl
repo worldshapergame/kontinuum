@@ -79,8 +79,8 @@ layout(push_constant) uniform Push {
 #endif
 
 // A node and the size of its cells (2^shift) in one word. The size lies in the low 4 bits, so the top bit is never set.
-// 0.1.0 had it in the top 4 bits, and gave the tree two names (`raw`). On the Adreno 810 the tree then ended at its second node and the picture stayed gray.
-// The switches bring both back, so that the app can show on the phone itself which of them it was (rays::why).
+// 0.1.0 had it in the top 4 bits. On the Adreno 810 the tree then ended at its second node and the picture stayed gray. 0.1.1 tried it again on the phone
+// (rays::why): the size in the top bits alone gives 2 nodes, the second name for the tree (`raw`) alone gives 7, as it should. So never use the top bit here.
 #ifndef SIZE_ON_TOP
 uint pack_node(uint node, int shift) { return node << 4 | uint(shift) >> 1; }
 uint node_of(uint w) { return w >> 4; }
