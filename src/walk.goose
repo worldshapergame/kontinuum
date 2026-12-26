@@ -11,9 +11,10 @@ extern fn finger(what: i32) -> f64 = "k_pad";          // 0, 1: the stick, right
 extern fn tell_speed(speed: f64) = "k_tell_speed";  // metres a second, for the words over the stick
 
 let SLOWEST = 0.3;                          // m/s, with the stick just off its middle
-let FASTEST = 300.0;                        // m/s, with the stick at its ring. Each step outward multiplies the speed: gently at first, much more close to the ring and beyond it
+let AT_RING = 30.0;                         // m/s, with the stick at its ring. Each step outward multiplies the speed: gently at first, a little more close to the ring
+let FARTHEST = 1000.0;                      // m/s: beyond the ring the speed begins higher and higher, but never above this, however far the finger is. So one second later it is 2 km/s at most
 let GENTLE = 4.2; let LATE = 10.0;          // the logarithm of the speed grows by GENTLE from the middle to the ring, and the rest comes with this power of the distance
-let RING = 0.97;                            // from here on the speed also doubles again and again
+let RING = 0.97;                            // from here on the speed also doubles every second
 let CLIMB = 3.0;                            // m/s, up and down at first
 let CLIMB_TWICE = 0.7;                      // seconds until that is doubled
 let MOST = 690.0;                           // e to this, in m/s: the largest speed a number can hold here
@@ -46,8 +47,8 @@ fn over_the_ball(metres: f64, to_right: f64, to_ahead: f64) {
 
 // How much faster than SLOWEST, as a logarithm, with the finger `out` rings from the middle.
 fn growth(out: f64) -> f64 {
-    let all = log(FASTEST / SLOWEST);
-    return if out < 1 { GENTLE * out + (all - GENTLE) * pow(out, LATE) } else { out * all };
+    let all = log(AT_RING / SLOWEST);
+    return if out < 1 { GENTLE * out + (all - GENTLE) * pow(out, LATE) } else { all + log(FARTHEST / AT_RING) * (1 - 1 / out) };
 }
 
 fn move(dt: f64) {
@@ -55,14 +56,13 @@ fn move(dt: f64) {
     pitch = clamp(pitch + finger(5), -1.55, 1.55);
     let x = finger(0); let y = finger(1);
     let out = sqrt(x * x + y * y);
-    let short = max(out, 1);                // the stick itself stops at its ring
     let soft = min(1.0, 16 * dt);
     right += ((if out > 0 { x / max(out, 0.0001) } else { 0.0 }) - right) * soft;
     ahead += ((if out > 0 { y / max(out, 0.0001) } else { 0.0 }) - ahead) * soft;
     let up = finger(2) - finger(3);
     rise += (up - rise) * min(1.0, 12 * dt);
-    // At the ring the speed doubles every second. A finger twice as far out doubles it twice as often.
-    more = if out >= RING { min(more + dt * log(2.0) * short, MOST) } else { 0.0 };
+    // At the ring and anywhere beyond it, the speed doubles every second. The owner: one second after a drag to any place, never more than 10 km/s.
+    more = if out >= RING { min(more + dt * log(2.0), MOST) } else { 0.0 };
     climbing = if up != 0 { climbing + dt } else { 0.0 };
     let wish = min(log(SLOWEST) + growth(out) + more, MOST);
     quick += (wish - quick) * soft;
