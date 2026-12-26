@@ -1,0 +1,66 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// The memory forgets what nobody looks at. Here the oldest nodes of the ring are looked through, 4 for each thread. Children lie side by side in one block, and owner[] knows whose they are.
+// PASS 1: is this block still in use, and did a ray come by lately? Then it gets a new place at the head of the ring. If not, its parent has no children any more: when somebody looks
+//         there again, they are made again, exactly as they were.
+// PASS 2: the blocks move, and everybody who points to them learns where they are now. What was left behind becomes zero.
+#define NODES_W
+#define CONTROL_W
+#define OWNER_W
+#include "common.glsl"
+#include "room.glsl"
+layout(local_size_x = 64) in;
+// For each group of 4 nodes in this part, two words: its new group with FIRST and the length of the block, and the picture in which that was written.
+#define MOVED_TO uint(owner.length() - 65536)
+#define FIRST (1u << 30)
+#define GROUP(w) ((w) & 0x3fffffu)
+bool in_part(uint g) { return g >= control.sweep_from && g < control.sweep_from + control.sweep_many; }
+uint moved(uint g) {                                                            // 0: it does not move
+    if (g < control.sweep_from || g >= control.sweep_from + control.sweep_many + 16u) return 0u;
+    uint at = MOVED_TO + (g - control.sweep_from) * 2u;
+    return owner[at + 1u] == uint(pc.turn) ? owner[at] : 0u;
+}
+uint groups_of(uvec4 n) { return uint(bitCount(n.x) + bitCount(n.y) + 3) >> 2; }
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= control.sweep_many) return;
+    uint g = control.sweep_from + i, w = owner[g], parent = OWNED_BY(w);
+#if PASS == 1
+    if (w == 0u) return;
+    uvec4 n = nodes[parent];
+    if (n.z < FIRST_CHILD || n.z >> 2 != g) return;                             // not the first group of a block, or nobody knows it any more
+    uint many = groups_of(n), to = LAST;
+    bool young = false;
+    for (uint k = 0u; k < many; k++) young = young || AGE(owner[g + k]) <= control.life;
+    if (young) to = room_for(many * 4u, RING_SIZE);
+    if (to == LAST) { nodes[parent].z = LAST; return; }
+    for (uint k = 0u; k < many; k++) {
+        owner[MOVED_TO + (i + k) * 2u] = (to >> 2) + k | (k == 0u ? FIRST | many << 24 : 0u);
+        owner[MOVED_TO + (i + k) * 2u + 1u] = uint(pc.turn);
+    }
+    atomicAdd(control.moved, many);
+#else
+    uint to = moved(g);
+    if (to == 0u) {                                                             // nobody needs it
+        for (uint k = 0u; k < 4u; k++) nodes[g * 4u + k] = uvec4(0u);
+        owner[g] = 0u;
+        return;
+    }
+    if ((to & FIRST) == 0u) return;                                             // the first group of a block moves all of it
+    uint many = to >> 24 & 31u, above = moved(parent >> 2), first = GROUP(to) * 4u;
+    if (above != 0u) parent = GROUP(above) * 4u | parent & 3u;                  // the parent moves, too
+    else if (!in_part(parent >> 2)) nodes[parent].z = first;                    // it stays, and learns the new place. If it is in this part and does not move, it is gone
+    for (uint k = 0u; k < many * 4u; k++) {
+        uvec4 n = nodes[g * 4u + k];
+        if (n.z >= FIRST_CHILD) {
+            uint c = moved(n.z >> 2);
+            if (c != 0u) n.z = GROUP(c) * 4u;
+            else for (uint j = 0u; j < groups_of(n); j++) owner[(n.z >> 2) + j] = owner[(n.z >> 2) + j] & 0x7f800000u | first + k;      // its children get a parent with a new number
+        }
+        nodes[first + k] = n;
+        nodes[g * 4u + k] = uvec4(0u);
+    }
+    for (uint k = 0u; k < many; k++) { owner[(first >> 2) + k] = owner[g + k] & 0x7f800000u | parent; owner[g + k] = 0u; }
+#endif
+}

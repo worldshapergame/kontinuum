@@ -13,6 +13,11 @@ void ask(uint node, uint is, uint then, int band, uvec3 p, int size, bool urgent
 }
 #endif
 
+#ifdef MARKS
+bool marks = false;                                                             // this ray tells the memory what is still looked at: one of eight does
+void mark(uint node) { uint w = owner[node >> 2]; if (w >> 23 != STAMP) owner[node >> 2] = OWNED_BY(w) | STAMP << 23; }
+#endif
+
 // Which child of a node belongs to cell (word, bit)?
 uint child(uvec4 n, bool high, uint bit) {
     uint below = (1u << bit) - 1u;
@@ -51,10 +56,11 @@ bool meets_ball(vec3 e, vec3 d, out float from, out float to) {
 }
 
 // o, d: the ray, o in the window of `band`. t: where it starts. A cell is small enough when it is <= size0 + size1 * t. exit: where it leaves the ball, in radii.
+// stop: where the ray would go on in this band it ends instead, and gives it back with shift -1.
 // shift: the ray begins in the node around the eye whose cells are 2^shift large. 30: the whole window.
 // GOES_ON: where detail is missing, the ray asks for it and then goes on, a few cells further. Behind a coarse hill stands the next coarse one, and else they
 // would be asked for one after the other. For rays that only look ahead.
-Found walk(int band, uvec3 o, vec3 d, float t, float size0, float size1, int shift, float exit) {
+Found walk(int band, uvec3 o, vec3 d, float t, float size0, float size1, int shift, float exit, int stop) {
 #ifdef GOES_ON
     Found first = Found(SKY, 0u, false, 0, 0, 0, 0);
     int more = 6;
@@ -109,6 +115,9 @@ Found walk(int band, uvec3 o, vec3 d, float t, float size0, float size1, int shi
             if (!passed) {
             above[shift >> 1] = node;
             node = next; n = m; shift -= 2;
+#ifdef MARKS
+            if (marks) mark(node);
+#endif
             continue;
             }
             }
@@ -123,6 +132,7 @@ Found walk(int band, uvec3 o, vec3 d, float t, float size0, float size1, int shi
             if (t > leave || band == last) { away = true; break; }
             o = (o >> 16) + LIFT_IN(band).xyz;                                  // on in the next band
             band++;
+            if (band == stop) { shift = -1; away = true; break; }
             t *= 1.0 / 65536.0; size0 *= 1.0 / 65536.0;
             leave = exit * uintBitsToFloat(EYE_IN(band).w); end = min(leave, BAND_END);
             p = o + uvec3(ivec3(floor(d * t)));
@@ -152,7 +162,7 @@ Found walk(int band, uvec3 o, vec3 d, float t, float size0, float size1, int shi
 #endif
     // A ray that skims over ridge after ridge and still has not left after so many steps sees stone. Up to 0.1.3 it saw the sky: thin black slits below the horizon.
     if (!away) return Found(t, n.w, false, steps, reads, shift, band);
-    return Found(SKY, 0u, false, steps, reads, 0, band);
+    return Found(SKY, 0u, false, steps, reads, min(shift, 0), band);
 }
 // A ray from the eye. `from`: units of the picture, where it begins.
 Found walk_from_eye(vec3 d, float from, float size0, float size1, bool whole) {
@@ -162,12 +172,19 @@ Found walk_from_eye(vec3 d, float from, float size0, float size1, bool whole) {
     float t = max(from * c.right.w, enter * uintBitsToFloat(EYE_IN(c.info.x).w));
     int band = band_for(t);
     uvec3 eye = EYE_IN(band).xyz;
-    return walk(band, eye, d, t, size0, size1, whole ? 30 : common_with(band, eye, eye + uvec3(ivec3(floor(d * t)))), leave);
+    return walk(band, eye, d, t, size0, size1, whole ? 30 : common_with(band, eye, eye + uvec3(ivec3(floor(d * t)))), leave, BANDS);
 }
+#define FREE 1u
+#define BLOCKED 2u
 // A ray to the sun, from the place `start` in the window of a band. `up_there`: the same place, from the middle of the moon in radii.
 Found walk_to_sun(int band, uvec3 start, vec3 sun, vec3 up_there, float size0, float size1) {
     float enter, leave;
     if (!meets_ball(up_there, sun, enter, leave)) return Found(SKY, 0u, false, 0, 0, 0, 0);
-    return walk(band, start, sun, 0.0, size0, size1, common_with(band, EYE_IN(band).xyz, start), leave);
+    Found f = walk(band, start, sun, 0.0, size0, size1, common_with(band, EYE_IN(band).xyz, start), leave, band + 2);
+    if (f.shift == -1) {                                                        // so far out, the way to the sun is the same from every place in the picture: far.comp went there once for all
+        uint known = tops[f.band * 96 + 84];
+        if (known != FREE) { f.t = 0.0; f.missing = known != BLOCKED; }
+    }
+    return f;
 }
 #endif

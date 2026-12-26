@@ -8,10 +8,23 @@
 layout(local_size_x = 1) in;
 void main() {
     if ((pc.flags & 1) != 0) {
+        control.head = control.tail = 0u; control.sweep_many = 0u; control.moved = 0u;
         control.nodes_used = RING_FROM; control.nodes_full = 0u; control.asked_lost = 0u; control.made = 0u;
         control.asked = 0u; control.late = 0u;
     }
     if ((pc.flags & 8) != 0) {
+        // The ring: what sweep.comp has looked through is free now. When more than half is full, the next part at its tail is looked through: the fuller, the more.
+        uint size = uint(nodes.length()) - RING_FROM;
+        control.tail += control.sweep_many * 4u;
+        if (control.tail >= size) { control.tail -= size; control.head -= size; }
+        control.nodes_used = control.head - control.tail + RING_FROM;
+        float full = float(control.head - control.tail) / float(size);
+        uint many = full > 0.5 ? uint((full - 0.5) * 0.05 * float(size)) >> 8 << 6 : 0u;         // groups of 4 nodes
+        many = min(many, 16384u);
+        control.sweep_from = (RING_FROM + control.tail) >> 2;
+        control.sweep_many = min(many, (size - control.tail) >> 2);
+        control.sweep_x = (control.sweep_many + 63u) >> 6; control.sweep_y = control.sweep_z = 1u;
+        control.life = uint(clamp(mix(200.0, 4.0, (full - 0.5) / 0.35), 4.0, 200.0));               // 13 seconds, down to a quarter of one
         control.ray_x = control.sun_x = control.thick_x = 0u;
         control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = 1u;
         control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = 0u;

@@ -6,6 +6,8 @@
 // (4), and each time it is seen, its stone gets one step finer. The groups take turns: pc.scout_at counts them.
 #ifdef ASKS
 #define NODES_W
+#define OWNER_W
+#define MARKS
 #define WISH_W
 #endif
 #define CONTROL_W
@@ -53,6 +55,9 @@ void main() {
     Camera c = cameras[pc.now];
     vec3 d = normalize(along(c, at)), sun = vec3(pc.a, pc.b, pc.c);
     float pixel = c.ahead.w;
+#ifdef MARKS
+    marks = (me & 7u) == uint(pc.turn & 7);
+#endif
     Found f = walk_from_eye(d, 0.0, 0.0, pixel * pc.fine, false);
     uvec3 eye = EYE_IN(f.band).xyz;
 #ifdef TELL

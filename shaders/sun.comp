@@ -3,6 +3,8 @@
 // Stage 0, the new way, 4 of 4: light rays, from the points on the second list to the sun. A new point also lights the new points beside it.
 #ifdef ASKS
 #define NODES_W
+#define OWNER_W
+#define MARKS
 #define WISH_W
 #define CONTROL_W
 #endif
@@ -28,6 +30,9 @@ void main() {
     float wide = 4.0 * c.ahead.w;
 #else
     float wide = max(4.0 * c.ahead.w, 0.0093);                                   // the sun is a disc half a degree wide: far away, larger cells are fine enough
+#endif
+#ifdef MARKS
+    marks = (job + uint(pc.turn) & 3u) == 0u;
 #endif
     Found f = walk_to_sun(band, from, sun, c.ball.xyz + at / uintBitsToFloat(EYE_IN(band).w), 4.0 * size, wide);
     uint lit = f.missing ? s.y & LIT : f.t > 1e29 ? LIT : 0u;                   // detail was missing: as before, and ask again

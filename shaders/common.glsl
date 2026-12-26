@@ -41,6 +41,9 @@
 #ifndef TOLD_W
 #define TOLD_W readonly
 #endif
+#ifndef OWNER_W
+#define OWNER_W readonly
+#endif
 #ifndef TOPS_W
 #define TOPS_W readonly
 #endif
@@ -55,7 +58,9 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
     uint sun_x, sun_y, sun_z, suns;                                             // the same for sun.comp, second half
     uint made, holes, poor, cracks;                                             // made: nodes so far. The others: pixels of this picture
     uint spare, checks, missing, load;                                          // missing: rays that met missing detail. load: work given to ray.comp
-    uint spares[16];
+    uint head, tail;                                                            // the ring of nodes: new ones go to the head, the oldest are at the tail. Both only grow; plan.comp takes away whole rounds
+    uint sweep_x, sweep_y, sweep_z, sweep_from, sweep_many, life;               // for sweep.comp: groups of threads, the first group of 4 nodes, how many of them, and how old something may be
+    uint moved, spares[7];
     uint thick_x, thick_y, thick_z, thicks;                                     // for thick.comp: tiles of 8 x 8 pixels with many holes
     uint lent, late, make_first, make_most;                                     // lent: pixels with the light of a neighbour. late: wishes that can wait, in the second part
     uint scouts, scouts_missing;                                                // rays that looked ahead (scout.comp), and how many of them met missing detail
@@ -89,6 +94,13 @@ float size_of_wave(int bit) { return uintBitsToFloat(deep[bit >> 2][bit & 3]); }
 // The nodes around the eye, in each band (tops.comp): 96 words. 0 to 63: the 64 cubes of 2^30 units that fill the window: their nodes, 0 where nobody knows yet.
 // 64 to 79: the nodes that hold the eye, [64 + k] has cells of 2^2k units; 80, 81: which of the 64 cubes hold something; 82: down to 2^this the eye has nodes; 83: a look for the whole; 84: the sun is free from here
 layout(std430, binding = 15) TOPS_W buffer Tops { uint tops[]; };
+
+// For each 4 nodes that lie side by side: whose children they are (23 bits), and when a ray was here last (8 bits, in steps of 8 pictures). Behind that: where sweep.comp moves them.
+layout(std430, binding = 16) OWNER_W buffer Owner { uint owner[]; };
+#define OWNED_BY(w) ((w) & 0x7fffffu)
+#define STAMP uint(pc.turn >> 3 & 255)
+#define RING_SIZE (uint(nodes.length()) - RING_FROM)
+#define AGE(w) (STAMP - ((w) >> 23) & 255u)
 
 // right, up, ahead: the last word of `ahead` is the size of a pixel, that of `right` the unit of this picture (below) in units of its first band.
 // move: takes a point of the picture before (x z, y z, z, 1) to this one. back: takes a pixel of this picture to the picture before, for things that are endlessly far away.

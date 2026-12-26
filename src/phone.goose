@@ -10,7 +10,7 @@ struct Push {                   // the same words as `Push` in shaders/common.gl
 struct Camera { right: f32[4], up: f32[4], ahead: f32[4], move: f32[4][3], back: f32[4][3], info: i32[4], ball: f32[4], star: f32[4], more: f32[4] }
 
 let NODES: i32 = 0; let SEEN: i32 = 1; let CONTROL: i32 = 2; let WISHES: i32 = 3; let FAR: i32 = 4; let LOOK: i32 = 5; let BLOCKS: i32 = 6;
-let DEEP: i32 = 7; let SHAPES: i32 = 14; let TOPS: i32 = 15;
+let DEEP: i32 = 7; let SHAPES: i32 = 14; let TOPS: i32 = 15; let OWNER: i32 = 16;
 let LARGE: i32 = 8; let LIST: i32 = 9; let TOLD: i32 = 10; let CAMERAS: i32 = 13;
 
 // time, words, life
@@ -70,6 +70,8 @@ extern fn eye_put(slot: i32) = "k_eye_put";                         // tells the
 extern fn eye_info(slot: i32, what: i32) -> f64 = "k_eye_info";     // 0: first band, 1: last band, 2: scale, 3: metres to the stone, 4 to 6: from the middle of the moon, in radii, 7 to 9: from that of the sun, 10: strokes, 11: first of them, 12: height above the land, 13: the unit of the picture in units of the first band
 extern fn eye_gone(now: i32, before: i32, axis: i32) -> f64 = "k_eye_gone";       // from one camera back to another, in units of its picture. axis 3: the units of the other one in units of this one
 extern fn ground(x: f64, y: f64, z: f64, ux: f64, uy: f64, uz: f64, guess: f64, about: f64) -> f64 = "k_ground";     // units: how far the ground is on this line
+extern fn pick(x: f64, y: f64, z: f64, pixel: f64) -> f64 = "k_pick";            // metres to the stone in this direction, below 0: there is none
+extern fn land_here() -> f64 = "k_land_here";                                    // how high the eye is above the stone, now
 
 // the screen
 extern fn screen_open() -> bool = "k_screen_open";

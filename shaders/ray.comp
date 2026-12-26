@@ -4,6 +4,8 @@
 // ASKS   puts missing detail on the list for make.comp       TELL   also counts
 #ifdef ASKS
 #define NODES_W
+#define OWNER_W
+#define MARKS
 #define WISH_W
 #endif
 #define CONTROL_W
@@ -40,6 +42,9 @@ void main() {
             else start = uintBitsToFloat(list[AT_START + uint((pixel.y >> 3) * (pc.width >> 3) + (pixel.x >> 3))]);
         }
         Found f = Found(SKY, 0u, false, 0, 0, 0, 0);
+#ifdef MARKS
+        marks = (mixed(uvec3(pixel, pc.turn)) & 7u) == 0u;
+#endif
         if (start < 1e29) f = walk_from_eye(d, start, 0.0, size * pc.fine, false);
         int i = pc.at_now + place(pixel);
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);

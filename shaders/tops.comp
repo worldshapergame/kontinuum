@@ -8,6 +8,8 @@
 #define CONTROL_W
 #define WISH_W
 #define TOPS_W
+#define OWNER_W
+#define MARKS
 #define TOPS_ONLY
 #define ASKS
 #include "walk.glsl"
@@ -41,6 +43,7 @@ void main() {
                 if (((high ? n.y : n.x) >> bit & 1u) == 0u) { stone = false; break; }
                 if (n.z < FIRST_CHILD) { if (n.z == LAST) ask(node, LAST, SPLIT, b + 1, p, shift + 2, true); break; }
                 node = child(n, high, bit);
+                mark(node);
                 if (shift == 14) found = node;
             }
         }
@@ -73,6 +76,7 @@ void main() {
         uint bit = c.x | c.y << 2 | (c.z & 1u) << 4;
         if (n.z < FIRST_CHILD || ((high ? n.y : n.x) >> bit & 1u) == 0u) break;
         node = child(n, high, bit);
+        mark(node);
     }
     tops[b * 96 + 82] = uint(low);
 }

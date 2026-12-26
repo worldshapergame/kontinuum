@@ -98,8 +98,9 @@ struct Seen {                                                       // what was 
 };
 static struct {
     Big eye[3], middle[3], sun[3];
-    Seen seen[SLOTS];
+    Seen here, seen[SLOTS];                                         // here: where the eye is now
     int newest;
+    bool moved;
     float size[LONGEST + 1];                                        // height of wave k / 2^k
     double sum[LONGEST + 1], lean[LONGEST + 1][3];                  // at the newest eye: all waves up to k, in steps. The slope of all waves longer than k
     uint32_t cell[LONGEST + 1][3];
@@ -385,12 +386,14 @@ static double look(const Big *p, int unit) {
 static int floor_log2(double v) { int e; frexp(v, &e); return e - 1; }
 static float bounded(double v) { return v > 1e30 ? 1e30f : v < -1e30 ? -1e30f : (float)v; }
 
-extern "C" void k_eye_put(int32_t slot) {                           // tells the chip about the eye, as camera number `slot`
-    slot &= SLOTS - 1;
-    Seen &s = d.seen[slot];
+// Works out everything about the place where the eye is now, if it has moved.
+static void refresh(void) {
+    if (!d.moved) return;
+    d.moved = false;
+    Seen &s = d.here;
     // How near is the stone? That decides how many digits are needed, and which size of numbers comes first.
     double f = 0, far = 0;
-    int unit = d.seen[d.newest].scale - 20;
+    int unit = s.scale - 20;
     for (int go = 0; go < 80; go++) {
         if (unit < 0) unit = 0;
         f = look(d.eye, unit);
@@ -405,11 +408,18 @@ extern "C" void k_eye_put(int32_t slot) {                           // tells the
     s.scale = floor_log2(far) - 12;
     s.far = far;
     for (int i = 0; i < 3; i++) { s.at[i] = d.eye[i]; cut_below(s.at[i], s.band * BAND); }
-    s.f = f = look(s.at, s.band * BAND - 24 < 0 ? 0 : s.band * BAND - 24);
-    d.newest = slot;
+    s.f = look(s.at, s.band * BAND - 24 < 0 ? 0 : s.band * BAND - 24);
+    for (int i = 0; i < 3; i++) { s.ball[0][i] = between(s.at[i], d.middle[i]) / ldexp(RADIUS, UNIT); s.ball[1][i] = between(s.at[i], d.sun[i]) / ldexp(SUN_RADIUS, UNIT); }
+}
 
+extern "C" void k_eye_put(int32_t slot) {                           // tells the chip about the eye, as camera number `slot`
+    slot &= SLOTS - 1;
+    refresh();
+    d.newest = slot;
+    Seen &s = d.seen[slot];
+    s = d.here;
     double to[3];
-    for (int i = 0; i < 3; i++) { to[i] = between(s.at[i], d.middle[i]); s.ball[0][i] = to[i] / ldexp(RADIUS, UNIT); s.ball[1][i] = between(s.at[i], d.sun[i]) / ldexp(SUN_RADIUS, UNIT); }
+    for (int i = 0; i < 3; i++) to[i] = between(s.at[i], d.middle[i]);
     double reach = length(s.ball[0]) < TOO_FAR ? length(to) * 1.001 + 2 * ldexp(RADIUS, UNIT) : 0;                // 0: it is smaller than a pixel
     s.last = STATIC_BAND > s.band ? STATIC_BAND : s.band;
     while (s.last < BANDS - 1 && ldexp(1, s.last * BAND + 27) < reach) s.last++;
@@ -490,8 +500,9 @@ extern "C" void k_eye_put(int32_t slot) {                           // tells the
 }
 
 // What the picture needs to know about a camera. See `Eye` in src/rays.goose.
-extern "C" double k_eye_info(int32_t slot, int32_t what) {
-    const Seen &s = d.seen[slot & (SLOTS - 1)];
+extern "C" double k_eye_info(int32_t slot, int32_t what) {       // slot -1: where the eye is now
+    if (slot < 0) refresh();
+    const Seen &s = slot < 0 ? d.here : d.seen[slot & (SLOTS - 1)];
     switch (what) {
         case 0: return s.band;
         case 1: return s.last;
@@ -521,9 +532,11 @@ static double steps(double metres) { return ldexp(metres, UNIT + 11); }
 extern "C" void k_eye_units(double x, double y, double z) {         // units of 2^-11 m from the middle of the moon, as in Stage 0
     double v[3] = { x, y, z };
     for (int i = 0; i < 3; i++) { d.eye[i] = d.middle[i]; add(d.eye[i], whole(ldexp(v[i], UNIT))); }
+    d.moved = true;
 }
 extern "C" void k_eye_move(double x, double y, double z) {          // metres. The eye never leaves the cosmos
     double v[3] = { x, y, z };
+    d.moved = true;
     for (int i = 0; i < 3; i++) {
         double here = between(d.eye[i], d.middle[i]), there = here + steps(v[i]), edge = ldexp(1, 1022);
         if (there > edge || there < -edge) continue;
@@ -531,6 +544,7 @@ extern "C" void k_eye_move(double x, double y, double z) {          // metres. T
     }
 }
 extern "C" double k_eye_from_middle(int32_t axis) { return ldexp(between(d.eye[axis], d.middle[axis]), -(UNIT + 11)); }       // metres
+extern "C" double k_land_here(void) { refresh(); return ldexp(d.here.f, -(UNIT + 11)); }                 // metres above the land, now
 extern "C" double k_eye_to_sun(int32_t axis) { return ldexp(between(d.sun[axis], d.eye[axis]), -(UNIT + 11)); }
 
 // The ground on a line: through a place near the ball (units of 2^-11 m from its middle), in direction u. Gives back how many units from there it is, by halving the way. guess: somewhere near it.
@@ -563,9 +577,9 @@ static inline double grown(const double *u, double bend, const double *x) {     
     double y[3] = { x[0] / m, x[1] / m, x[2] / m }, b = bend * m, a = 2 * dot(u, y) + b * dot(y, y), in = 1 + b * a;
     return m * a / (1 + sqrt(in > 0 ? in : 0));
 }
-// The land at x steps from the newest camera, with all waves from 2^fine steps on. The same rule as in shaders/make.comp.
+// The land at x steps from the eye, with all waves from 2^fine steps on. The same rule as in shaders/make.comp.
 static double land(const double *x, int fine) {
-    const Seen &s = d.seen[d.newest];
+    const Seen &s = d.here;
     double r = length(x);
     int longest = (r > 0 ? floor_log2(r) : 0) + 30;
     if (fine < d.least) fine = d.least;
@@ -602,13 +616,15 @@ static double land(const double *x, int fine) {
     }
     return f;
 }
-extern "C" double k_land(double x, double y, double z, double fine) {                    // metres from the newest camera; metres above the land. fine: the shortest wave that counts
+extern "C" double k_land(double x, double y, double z, double fine) {                    // metres from the eye; metres above the land. fine: the shortest wave that counts
+    refresh();
     double v[3] = { steps(x), steps(y), steps(z) };
     return ldexp(land(v, floor_log2(steps(fine))), -(UNIT + 11));
 }
-// How far is the stone in this direction (a unit vector)? Metres, from the newest camera. Below 0: there is none. pixel: how large one is at 1 m.
+// How far is the stone in this direction (a unit vector)? Metres, from the eye. Below 0: there is none. pixel: how large one is at 1 m.
 extern "C" double k_pick(double x, double y, double z, double pixel) {
-    const Seen &s = d.seen[d.newest];
+    refresh();
+    const Seen &s = d.here;
     double u[3] = { x, y, z }, near = s.far, t = near * 0.05, was = 0, limit = (length(s.ball[0]) + 1.1) * ldexp(RADIUS, UNIT);
     // From space: begin where the way meets the moon
     double b = dot(s.ball[0], u), c = dot(s.ball[0], s.ball[0]) - 1.02 * 1.02;
@@ -645,14 +661,15 @@ extern "C" double k_pick(double x, double y, double z, double pixel) {
 
 extern "C" int32_t k_strokes(void) { return d.count; }
 extern "C" bool k_strokes_full(void) { return d.near_full || d.count == MOST_STROKES; }
-extern "C" void k_strokes_clear(void) { d.count = 0; }
+extern "C" void k_strokes_clear(void) { d.count = 0; d.moved = true; }
 // A mark is a place that is kept: the start of the last stroke. Strokes are counted from it in eighths of their own radius, so what is saved is exactly what was made.
 static Big mark[3];
 extern "C" void k_mark_middle(void) { for (int i = 0; i < 3; i++) mark[i] = d.middle[i]; }
 extern "C" double k_mark_from_eye(int32_t axis) { return ldexp(between(mark[axis], d.eye[axis]), -(UNIT + 11)); }
-// The place x metres from the newest camera, in whole numbers of 2^bit steps from the mark: up to 1024 bits, as bytes (lowest first, two's complement, as few as possible).
+// The place x metres from the eye, in whole numbers of 2^bit steps from the mark: up to 1024 bits, as bytes (lowest first, two's complement, as few as possible).
 extern "C" int32_t k_mark_way(int32_t axis, double x, int32_t bit, uint8_t *out, int32_t room) {
-    Big a = d.seen[d.newest].at[axis];
+    refresh();
+    Big a = d.here.at[axis];
     add(a, whole(steps(x)));
     sub(a, mark[axis]);
     if (bit > 0) add(a, power(bit - 1));                             // the nearest one
@@ -691,13 +708,15 @@ extern "C" bool k_stroke(int32_t sign, int32_t bit, int32_t size, const int32_t 
     s.sign = sign < 0 ? -1 : 1;
     s.top = floor_log2(s.r) - 2;
     d.count++;
+    d.moved = true;
     return true;
 }
 extern "C" double k_steps_in_metre(void) { return UNIT + 11; }      // as a power of 2
 
-// What has changed since stroke `from`, for the chip: a ball around all of it, from the newest camera. what: 0 to 2: metres, 3: its radius with all edges.
+// What has changed since stroke `from`, for the chip: a ball around all of it, from the eye. what: 0 to 2: metres, 3: its radius with all edges.
 extern "C" double k_changed(int32_t from, int32_t what) {
-    const Seen &s = d.seen[d.newest];
+    refresh();
+    const Seen &s = d.here;
     double low[3], high[3];
     for (int i = from; i < d.count; i++) {
         const Stroke &t = d.strokes[i];
@@ -733,7 +752,8 @@ extern "C" int32_t k_changed_put(int32_t from) {
 // ── A place in a file ───────────────────────────────────────────────────────────────────
 
 extern "C" int32_t k_eye_save(uint8_t *out, int32_t room) {          // from the middle of the moon, only as many digits as the view needs: 2^-12 of the way to the stone
-    int cut = d.seen[d.newest].scale, n = 0;
+    refresh();
+    int cut = d.here.scale, n = 0;
     if (room < 3) return 0;
     out[n++] = (uint8_t)cut; out[n++] = (uint8_t)(cut >> 8);
     for (int i = 0; i < 3; i++) {
@@ -767,6 +787,7 @@ extern "C" bool k_eye_load(const uint8_t *from, int32_t n) {
         add(eye[i], d.middle[i]);
     }
     memcpy(d.eye, eye, sizeof eye);
+    d.moved = true;
     return true;
 }
 
@@ -822,7 +843,8 @@ extern "C" bool k_deep_open(void) {                                  // once, af
     if (d.still_used > 1024) return false;
     put(0, d.size, sizeof d.size);
     put(DEEP_STILL, d.still_nodes, sizeof d.still_nodes);
-    for (int i = 0; i < SLOTS; i++) d.seen[i].scale = 600;
+    d.here.scale = 600;
+    d.moved = true;
     k_mark_middle();
     return true;
 }

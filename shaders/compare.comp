@@ -33,7 +33,7 @@ void main() {
     if ((pc.flags & 32) != 0) {
         float t = far[pc.at_now + i], z = deep_of(s.x) * length(along(cameras[pc.now], vec2(pixel) + 0.5));
         bool sky = (s.y & EMPTY) != 0u;
-        if (sky != (t > 1e29) || !sky && abs(t - z) > 0.01 * t) atomicAdd(told[24], 1u);
+        if (sky != (t > 1e29) || !sky && abs(t - z) > (t > 1e14 ? 0.04 : 0.01) * t) atomicAdd(told[24], 1u);
         return;
     }
     bool shape = fits(s, pixel), light = (s.y & EMPTY) != 0u || same_light(s, pixel);

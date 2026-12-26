@@ -1,0 +1,34 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Is the sun behind something that is far away? Somebody deep down in a small place has fifty bands of sizes above, and every light ray would have to go through all of them.
+// But two bands above a pixel, all of them go the same way. So here each thread takes one band and looks from the eye to the sun, only there. Then every band knows if the way is free from it on.
+#define NODES_W
+#define OWNER_W
+#define MARKS
+#define CONTROL_W
+#define WISH_W
+#define TOPS_W
+#define ASKS
+#include "walk.glsl"
+layout(local_size_x = 64) in;
+shared uint found[BANDS];
+void main() {
+    int b = int(gl_LocalInvocationIndex), first = cameras[pc.now].info.x, last = cameras[pc.now].info.y;
+    if (b == 0) for (int i = 0; i < BANDS; i++) found[i] = FREE;
+    barrier();
+    float enter, leave;
+    vec3 sun = vec3(pc.a, pc.b, pc.c);
+    if (b >= first + 2 && b <= last && meets_ball(cameras[pc.now].ball.xyz, sun, enter, leave)) {
+        uvec3 eye = EYE_IN(b).xyz;
+        marks = true;
+        Found f = walk(b, eye, sun, 4096.0, 0.0, max(4.0 * cameras[pc.now].ahead.w, 0.0093), common_with(b, eye, eye + uvec3(ivec3(floor(sun * 4096.0)))), leave, b + 1);
+        found[b] = f.missing ? 0u : f.t < 1e29 ? BLOCKED : FREE;
+    }
+    barrier();
+    if (b != 0) return;
+    uint all = FREE;
+    for (int i = last; i >= first; i--) {
+        if (all != BLOCKED) all = found[i] == BLOCKED ? BLOCKED : found[i] == FREE ? all : 0u;
+        tops[i * 96 + 84] = all;
+    }
+}

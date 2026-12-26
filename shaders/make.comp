@@ -7,6 +7,7 @@
 // cell, and the corners of the longer two of them are the same for all cells.
 #define NODES_W
 #define CONTROL_W
+#define OWNER_W
 #include "common.glsl"
 #include "relief.glsl"
 layout(local_size_x = 64) in;
@@ -83,11 +84,12 @@ float with_strokes(int band, int cell, int last, vec3 r, vec3 off, float f, vec3
     return f;
 }
 
+#include "room.glsl"
 uint give_room(uint node, uint many) {                                           // for its children. The first of them, or LAST when the memory is full
-    uint first = atomicAdd(control.nodes_used, many);
-    if (first + many <= uint(nodes.length())) return first;
-    control.nodes_full = 1u;
-    return LAST;
+    uint first = room_for(many, RING_SIZE / 16u * 14u);
+    if (first == LAST) { control.nodes_full = 1u; return LAST; }
+    for (uint g = 0u; g < (many + 3u) >> 2; g++) owner[(first >> 2) + g] = node | STAMP << 23;
+    return first;
 }
 
 void main() {

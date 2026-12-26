@@ -5,17 +5,21 @@ import rays;
 import numbers;
 import math;
 import hold;
+import fly;
 
 // Gives back how many things were wrong. `only`: 0 to 3 one view, 4 to 7 a pretend phone, 8 to 10 the memory, from 100 on a replay (all below), -1 all views.
 // `fine`: the largest voxel, in pixels.
 export fn pc_check(software: bool, only: i32, fine: f64) -> i32 {
     var text: u8[>..] = [];
+    rays::roomy = only == 42 || only == 43;     // the same as 40 and 41, but nothing has to be forgotten
     if !phone::gpu_open() || !rays::open(software) || !rays::find_ground() { phone::trouble(text); print(text); return 1; }
     phone::gpu_about(text);
     print(text);
     print("the ground is ", rays::world.ground / rays::UNIT, " m above the smooth ball");
     var wrong: i32 = 0;
     let all = rays::views();
+    if only >= 20 && only < 40 { return depth(only - 20); }
+    if only >= 40 && only < 50 { return forgets(only - 40); }
     if only >= 100 { return replay(only / 100 - 1, (only % 100) / 10.0, fine); }
     if only >= 8 { return fits(only - 8); }
     if only >= 4 { return pretend(only - 4); }
@@ -74,6 +78,98 @@ export fn pc_check(software: bool, only: i32, fine: f64) -> i32 {
     phone::trouble(text);
     if text.len > 0 { print("WRONG: ", text); wrong += 1; }
     phone::gpu_close();
+    return wrong;
+}
+
+// The zoom without an end: the eye goes down to a size (or out to it), the stone is made there, then somebody zooms on while the pictures are drawn as in the app.
+// Is the last moving picture the same as one from zero?
+fn depth(which: i64) -> i32 {
+    let sizes: f64[10] = [1.7, 0.001, 1.0e-12, 1.0e-30, 1.0e-90, 1.0e-250, 30000.0, 3.0e6, 1.0e9, 1.0e21];
+    let size = sizes[which];
+    fly::start(1.7);
+    while size < fly::way * 0.99 { if !fly::zoom(0.5, 0.5, min(fly::way / size, 1.7)) { break; } }
+    while size > fly::way * 1.01 { if !fly::zoom(0.5, 0.5, max(fly::way / size, 0.6)) { break; } }
+    fly::look();
+    var rounds = 0; var missing = 0;
+    let begin = phone::now();
+    for r in 3000 {
+        if !phone::begin() { return 1; }
+        if r == 0 { rays::start_tree(); }
+        rays::picture(rays::Share { all: true, .. }, true, false);
+        if !phone::end() { return 1; }
+        rounds += 1;
+        missing = rays::count_of(rays::world.turn - 1).missing;
+        if missing <= rays::few() { break; }
+        if r % 40 == 39 { print("  round ", r + 1, ": missing ", missing, ", asked for ", rays::count_of(rays::world.turn - 1).wishes, ", nodes ", phone::word(phone::CONTROL, 0) as i64, " full ", phone::word(phone::CONTROL, 2) as i64); }
+        if phone::now() - begin > 40 { print("  WRONG: still not finished"); return 1; }
+    }
+    let eye = rays::world.eye as! i32;
+    print("the view is ", size, " m from the stone (", phone::eye_info(eye, 3), "), bands ", phone::eye_info(eye, 0), " to ", phone::eye_info(eye, 1), ": ", rounds, " rounds, ", (phone::now() - begin) as f32, " s, ", phone::word(phone::CONTROL, 16) as i64, " nodes made, ", missing, " missing");
+    let first = rays::compared(1, false, 0);
+    print("  standing still, wrong %: shape ", first.far_shape, " light ", first.far_light, " yardstick itself ", first.other, " sky ", first.sky);
+    var wrong: i32 = 0;
+    if first.far_shape > 0.5 || first.other > 0.5 { print("  WRONG"); wrong += 1; }
+    for go in 2 {
+        rays::forget();
+        var c = rays::Count { .. };
+        let many = 40;
+        for k in many {
+            fly::zoom(0.5, 0.5, if go == 0 { 1.05 } else { 1 / 1.05 });
+            fly::look();
+            if !phone::begin() { return 1; }
+            rays::picture(rays::Share { check: 1024, .. }, false, true);
+            if !phone::end() { return 1; }
+            c.add(rays::count_of(rays::world.turn - 1));
+        }
+        let n = rays::world.pixels * many / 100.0;
+        let r = max(phone::word(phone::TOLD, 2) as f64, 1); let q = max(phone::word(phone::TOLD, 6) as f64, 1);
+        print(if go == 0 { "  zooming in " } else { "  zooming out " }, "to ", fly::way, " m: rays ", (c.rays / n) as f32, " % light ", (c.suns / n) as f32, " % holes ", (c.holes / n) as f32, " %, nodes a picture ", c.wishes / many, "; steps a ray ", (phone::word(phone::TOLD, 0) / r) as f32, ", a light ray ", (phone::word(phone::TOLD, 4) / q) as f32);
+        if phone::begin() { phone::copy_picture(false, phone::TOLD); phone::end(); phone::save(phone::TOLD, rays::world.room as i64 * 4, str("depth", which, if go == 0 { "in" } else { "out" }, ".rgba")); }
+        let m = rays::compared(1, false, 0);
+        print("    wrong %: shape ", m.far_shape, " light ", m.far_light, " not seen ", m.guess, " sky ", m.sky, " coarse ", m.later, " yardstick itself ", m.other);
+        if m.guess > 1 || m.other > 0.5 || m.far_shape > 6 || m.far_light > 4 { print("  WRONG: this moving picture is not right"); wrong += 1; }
+    }
+    var text: u8[>..] = [];
+    phone::trouble(text);
+    if text.len > 0 { print("WRONG: ", text); wrong += 1; }
+    phone::gpu_close();
+    return wrong;
+}
+
+// The memory that forgets: a long way over the ground, or a long zoom, needs far more stone than fits. Nothing may be built anew, and the picture must stay right.
+fn forgets(which: i64) -> i32 {
+    let way = which % 2;
+    fly::start(1.7);
+    fly::look();
+    if !phone::begin() { return 1; }
+    rays::start_tree();
+    rays::picture(rays::Share { all: true, .. }, true, false);
+    if !phone::end() { return 1; }
+    let begin = phone::now();
+    var wrong: i32 = 0; var most = 0.0; var asked = 0; var k = 0; var shape = 0.0; var light = 0.0; var coarse = 0.0; var checks = 0.0; var worst = 0.0;
+    while k < 640 {
+        for i in 40 {
+            if way == 0 { let v = fly::ahead - fly::up_here() * rays::dot(fly::ahead, fly::up_here()); fly::go(rays::unit(v) * 0.4); fly::keep_clear(1.5); }          // 48 m/s
+            else { fly::zoom(0.5, 0.5, if k / 400 % 2 == 0 { 1.04 } else { 1 / 1.04 }); }
+            fly::look();
+            if !phone::begin() { return 1; }
+            rays::picture(rays::Share { check: 1024, wishes: 2000, .. }, false, false);
+            if !phone::end() { return 1; }
+            asked += rays::count_of(rays::world.turn - 1).wishes;
+            most = max(most, phone::word(phone::CONTROL, 0) as f64 / rays::world.most);
+            k += 1;
+        }
+        let m = rays::compared(1, false, 0);
+        shape += m.far_shape; light += m.far_light; coarse += m.later; checks += 1; worst = max(worst, m.other);
+        if k % 160 == 0 { print("  picture ", k, ": shape ", m.far_shape as f32, " light ", m.far_light as f32, " coarse ", m.later as f32, " yardstick itself ", m.other as f32, ", full ", floor(100 * phone::word(phone::CONTROL, 0) as f64 / rays::world.most) as i64, " %"); }
+    }
+    print("the memory that forgets, ", if way == 0 { "over the ground" } else { "zooming in and out" }, ": ", k, " pictures, at ", fly::way, " m, ", phone::word(phone::CONTROL, 16) as i64, " nodes made, room for ", rays::world.most, ", at most ", floor(100 * most) as i64, " % full, now ", floor(100 * phone::word(phone::CONTROL, 0) as f64 / rays::world.most) as i64, " %, blocks moved up to now ", phone::word(phone::CONTROL, 32) as i64, ", full: ", phone::word(phone::CONTROL, 2) as i64);
+    print("  on average wrong %: shape ", (shape / checks) as f32, " light ", (light / checks) as f32, " coarse ", (coarse / checks) as f32, " yardstick itself at most ", worst as f32, "; asked for ", asked / k, " nodes a picture");
+    if worst > 0.5 { print("  WRONG"); wrong = 1; }
+    var text: u8[>..] = [];
+    phone::trouble(text);
+    if text.len > 0 { print("WRONG: ", text); wrong += 1; }
+    if phone::begin() { phone::copy_picture(false, phone::TOLD); phone::end(); phone::save(phone::TOLD, rays::world.room as i64 * 4, str("forgets", way, ".rgba")); }
     return wrong;
 }
 
