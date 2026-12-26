@@ -79,16 +79,33 @@ In the report, the line **"Does the stone hold 120?"** is the answer.
 
 ## Stage 0, third part: The clean picture
 
-**State: a proposal. It starts when you say so.** It becomes version 0.1.3 of the same small app.
+**State: built as version 0.1.4. It waits for your phone.** [All numbers, and what did not work](11-PHONE-MEASUREMENTS.md#version-014-waiting-for-your-phone).
 
-1. **Light is never copied along.** Every small group of new pixels asks the sun itself. In the replay, wrong light while looking around fell from 7.75 to 0.39 %, for about 0.13 ms more.
-2. **Stone is made before it comes into view.** The app knows where you turn and walk. A few rays look a little past the edge of the screen, so that the stone there is fine when you see it. The most this can bring: from 30.9 % visibly wrong down to about 3.6 %, as on the second look. This is the largest piece of work, and not tried yet.
-3. **The chip runs at full speed.** The app tells Android how long a picture may take and how long it took. Android has a function for that. Whether your phone listens to it, only your phone can show. If it does not, the app tries larger pictures in bigger steps, so that the chip wakes up.
-4. **A larger picture.** With the chip at full speed, 384 x 840 pixels should fit: about 6.2 ms in the fast turn, calculated from your phone's numbers, not measured. The full 512 x 1112 would need about 10.5 ms there, so it only fits in calmer moments.
-5. **An honest check.** It says which part is wrong and why, for the still views and for the moving parts, each on its own. And it checks the first second of the fast turn, not only the end.
+| Step | State |
+| --- | --- |
+| 1. Light is never copied along | Built. Every small group of new pixels asks the sun itself |
+| 2. Stone is made before it comes into view | Built. In the replay the blotches in the first second of a fast turn fell from 57.2 to 16.0 % |
+| 3. The chip runs at full speed | Built. The app asks Android for it. **Only your phone can show if it obeys** |
+| 4. A larger picture, at least 384 x 840 | Built. It holds 120 only if step 3 works |
+| 5. An honest check | Built. One answer for the stone, one for the moving picture |
 
-- **You test:** the same as before. Look at new land in a fast turn.
-- **Good when:** the app says 120 and "right" for each part, and you see no smear and no blotches.
+Version 0.1.3 was [walk mode](12-WALK-MODE.md). It is in 0.1.4, too, and its picture got the same repairs.
+
+### Your part
+
+1. Start the check, wait two to three minutes, tap "Copy report" and paste it here.
+2. While it runs, look at **"turning fast"**, most of all at its first second. Is new land clean now, or do you still see blotches?
+3. Then tap **"Walk around"** and turn quickly with your finger. That is the best test for your eyes.
+4. Tell me about: smears, blotches, stutter, sharpness, and a phone that gets warm.
+
+These lines in the report are the answers:
+
+- **"Does the stone hold 120?"**
+- **"Is the stone right?"** Only the still views.
+- **"Is it clean while it moves?"** YES, ALMOST or NO.
+- **"Does the chip run faster when asked?"** If this says NO and the pictures come late, the picture has to get smaller again, or we find another way. Then I ask you.
+
+**Good when:** 120 holds, the stone is right, and **you** see no smear and no blotches. If the app says ALMOST and you like what you see, it is good.
 
 ## Stage 1: The endless stone
 
