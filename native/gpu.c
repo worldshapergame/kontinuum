@@ -85,7 +85,7 @@ static struct {
     VkFramebuffer frames[IMAGES];
     VkSemaphore finished[IMAGES];
     int64_t shown[4096];                                           // when pictures really reached the screen, nanoseconds
-    uint32_t shown_count, shown_read;
+    uint32_t shown_count, shown_read, shown_from;                  // shown_from: pictures up to this one do not count
     uint64_t refresh;                                              // what the screen says about itself, nanoseconds for a picture
 } g;
 
@@ -600,11 +600,12 @@ bool k_show(bool pattern, const void *push) {
         uint32_t n = 64;
         VkResult got = vkGetPastPresentationTimingGOOGLE(g.device, g.chain, &n, past);
         if (got == VK_SUCCESS || got == VK_INCOMPLETE)
-            for (uint32_t i = 0; i < n; i++) if (g.shown_count - g.shown_read < 4096) g.shown[g.shown_count++ & 4095] = (int64_t)past[i].actualPresentTime;
+            for (uint32_t i = 0; i < n; i++) if ((int32_t)(past[i].presentID - g.shown_from) > 0 && g.shown_count - g.shown_read < 4096) g.shown[g.shown_count++ & 4095] = (int64_t)past[i].actualPresentTime;
     }
     return ok(r, "showing a picture");
 }
 int64_t k_next_shown(void) { return g.shown_read == g.shown_count ? 0 : g.shown[g.shown_read++ & 4095]; }      // 0: nothing new
+void k_forget_shown(void) { g.shown_read = g.shown_count; g.shown_from = g.shown_id; }          // the phone tells about a picture some pictures later: old ones would arrive now
 void k_idle(void) { for (int i = 0; i < SLOTS; i++) finish(i); }
 
 // ── End ─────────────────────────────────────────────────────────────────────────────────
