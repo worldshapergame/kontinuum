@@ -18,9 +18,9 @@ Our own app measured less, twice the same way (battery at 7 % and at 37 %): 1.0 
 
 ## The plan for one picture
 
-The plan was calculated. The last column is what our own code needs on your phone (version 0.1.1, 26 December 2026):
+The plan was calculated. The last column is what version 0.1.1 needed on your phone (26 December 2026). **Version 0.1.2 is new and has not run on your phone yet.**
 
-| Work on the graphics chip | Plan | Measured |
+| Work on the graphics chip | Plan | Measured, 0.1.1 |
 | --- | --- | --- |
 | Find what each pixel sees | 1.6 ms | **31.62 ms** |
 | New light rays | 1.1 ms | **6.69 ms** |
@@ -30,7 +30,9 @@ The plan was calculated. The last column is what our own code needs on your phon
 | Flow, air, heat | 0.6 ms | not built yet |
 | **Together** | **5.9 of 8.33 ms** | **40.41 ms, so 25.1 pictures a second** |
 
-**Two lines are far too slow: seeing and light.** Together they take 38.3 ms. With the other lines as they are, 5.6 ms are left for them. So they must become about 7 times faster. How: [Stage 0, second part](08-STAGES.md#stage-0-second-part-speed).
+**Two lines were far too slow: seeing and light.** Together they took 38.3 ms, and 5.6 ms are left for them. So they must become about 7 times faster.
+
+Version 0.1.2 does both with far less work. [What it needs now](11-PHONE-MEASUREMENTS.md#version-012-waiting-for-your-phone) is counted, but not in milliseconds of your phone. Only your phone can tell those.
 
 The rest is a reserve, because a warm phone gets slower. Solids run on the processor at the same time.
 
@@ -43,6 +45,13 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 
 **2. Looks ahead.** Before each picture it counts what is waiting and measures what the last one cost. It lowers detail **before** a picture is late.
 
+**This is built now, in 0.1.2** (`src/hold.goose`). It aims at 7.0 ms for a picture and keeps the rest of the 8.33 for surprises. After each picture it learns what a pixel, a ray and a piece of new detail cost on this chip at this moment. Then it chooses how many old pixels are looked at again, how large the voxels are and how large the picture is.
+
+- If your chip gets slower, it does less in the next pictures.
+- If there is time again, voxels go back to one pixel, and the picture back to full size.
+- Some work it never cuts: every picture gets enough rays for the new places. So on a chip that is far too slow, pictures come late, but they are not gray or empty.
+- New detail may take 0.8 ms of a picture. So when much new land comes into view, it starts coarse and gets fine.
+
 **3. Least noticed first.** Fast-moving areas, dark areas, far things and the edge of the screen lose detail first. What you hold or look at loses it last.
 
 **4. Watches the heat.** Android can say how close the phone is to slowing down. We lower detail gently before that happens.
@@ -52,8 +61,8 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 | Part | Best | Lowest |
 | --- | --- | --- |
 | Voxel size on screen | 1 pixel | 4 pixels |
-| Picture size before enlarging | 0.5 of the screen | 0.3 |
-| New light rays | 1 for each 4 pixels | 1 for each 32 |
+| Picture size before enlarging | 0.4 of the screen's width | 0.2 |
+| Old pixels that are looked at again in each picture | 4 of 100 | 4 of 1,000 |
 | Light blocks | 1 pixel | 16 pixels |
 | Fully worked out solids | as many as fit | about 100 nearest you |
 | Water and air cells | small | 8 times larger |

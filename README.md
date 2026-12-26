@@ -2,7 +2,7 @@
 
 A physics and building game with no largest and no smallest thing, for phone and PC. Written in Goose. By Brainiac.
 
-**Now:** Stage 0, a small app that checks the phone, ran on the real phone on 26 December 2026 (version 0.1.1). **The screen shows a true 120, the phone builds its own code, and the stone is drawn right. But a picture takes 40.4 ms instead of 8.33, so it runs at 25 pictures a second.** So the next work is speed, before anything else is built. [All numbers](docs/11-PHONE-MEASUREMENTS.md).
+**Now:** Stage 0, a small app that checks the phone. On 26 December 2026 version 0.1.1 ran on the real phone: the screen shows a true 120, the phone builds its own code, and the stone is drawn right. But a picture took 40.4 ms instead of 8.33. **Version 0.1.2 is made for speed: it traces only what is new in each picture. Whether that is enough for 120, only the phone can tell.** [All numbers](docs/11-PHONE-MEASUREMENTS.md).
 
 ## The plan in one minute
 

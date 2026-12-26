@@ -12,16 +12,25 @@
 A ray walks through the tree and stops at the first full cell that is not larger than a pixel.
 
 - Starting from zero is too slow: about 113 steps for each ray when you stand on the ground.
-- So each ray starts from what the last picture already knew. My first small test needed 12 to 15 steps for that. The real code needs 22 to 27 outdoors.
-- **On your phone that takes 29 to 35 ms outdoors, and 1.6 was the plan.** So this is not enough. Next I try to trace only the pixels that are new: when you turn fast, 97 of 100 were already there in the picture before ([more](08-STAGES.md#stage-0-second-part-speed)).
-- Fewer than 1 pixel in 10,000 came out different.
-- In turn, some pixels are still traced from zero in every picture. So any mistake is gone within a fraction of a second.
+- Starting each ray from what the last picture knew was not enough: 29 to 35 ms outdoors on your phone (version 0.1.1), and 1.6 was the plan.
+- **So since 0.1.2 most pixels get no ray at all.** When you turn fast, 97 of 100 were already there in the picture before.
+
+A picture is made in these steps now:
+
+1. **Move.** Every place that the last picture saw goes to the pixel where it is now. If two want the same pixel, the nearer one wins.
+2. **Settle.** Each pixel looks at what it got. Small cracks are closed with the place that was lost there. Real holes and edges get a ray. So do a few old pixels in turn: every pixel is looked at again about once a second.
+3. **Rays.** Each starts close to its target, at the depth of its neighbours, and deep in the tree instead of at its root. Where a whole area is new, four thick rays for 8 x 8 pixels go first and find the empty space.
+4. **Light.** Only where it is not known yet.
+
+How right the picture is, was compared pixel by pixel with one where every pixel got its own ray from zero: [the numbers](11-PHONE-MEASUREMENTS.md#version-012-waiting-for-your-phone).
 
 **2. Light lives in the world, not in the picture.**
 Every visible patch of the world remembers the light that reaches it. When you turn around, the light is already there.
 
 **3. A few new light rays in each picture.**
-About one ray for every 8 pixels, about 70,000 in each picture. On your phone they take 6.7 ms, and 1.1 was the plan. So there must be fewer in each picture, and the remembered light must do more.
+In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On your phone they took 6.7 ms, and 1.1 was the plan.
+
+**In 0.1.2 only new places ask for light**, 1 to 2 pixels in 100 even when you turn fast. One ray lights four new pixels side by side. Pixels that borrowed their light ask for their own one only where light and shadow meet. This is still only the direct light of one sun. Bounced light comes in Stage 1.
 
 - Some go to the sun or a lamp. That gives real shadows.
 - Some bounce. Where they land, they read the remembered light. So light bounces on and on, over several pictures, without extra rays.
