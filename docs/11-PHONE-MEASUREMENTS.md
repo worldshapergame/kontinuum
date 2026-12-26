@@ -2,6 +2,110 @@
 
 Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). Newest first. Each run says what counts and what does not.
 
+## Version 0.1.4, waiting for your phone
+
+**No number in this part is from your phone.** They are from the test chip here, which is made of software.
+
+- **Counts of work** and **how right a picture is** are the same on every chip.
+- **Times** are calculated: the counted work, times what your phone needed for each piece of it in run 3. They hold only if the chip of your phone runs at full speed.
+
+### In short
+
+| The first second of a fast turn, in new land | 0.1.2 | 0.1.4 |
+| --- | --- | --- |
+| Picture size | 256 x 560 | **384 x 840** |
+| Blotches: patches of 8 x 8 pixels with wrong brightness | 57.2 % | **16.0 %** |
+| Pixels that are visibly wrong | 31.6 % | **7.3 %** |
+| Not seen yet | 1.11 % (your phone, after 12 s) | **0.00 %** |
+| Time for a picture, calculated | 6.90 ms (your phone, after 12 s) | 7.23 ms, slowest 7.34 |
+
+"Wrong brightness" for a patch means: more than 8 of 255 steps away from the right picture. "Visibly wrong" for a pixel means more than 12, also from the pixels around.
+
+| | Looking around, after 2 s | Turning fast, after 1 s | Walking fast, after 1.5 s |
+| --- | --- | --- | --- |
+| Picture size | 384 x 840 | 384 x 840 | 384 x 840 |
+| Time for a picture, calculated | 6.64 ms | 7.23 ms | 6.54 ms |
+| Slowest of 100 | 7.63 ms | 7.34 ms | 6.85 ms |
+| Later than 8.33 ms | 0 % | 0 % | 0 % |
+| Blotches | 4.1 % (0.1.2: 8.8) | 16.0 % (0.1.2: 57.2) | 3.4 % |
+| Visibly wrong | 2.9 % (0.1.2: 3.2) | 7.3 % (0.1.2: 31.6) | 2.7 % |
+| Voxels, up to | 1.6 pixels | 3.9 pixels | 1.3 pixels |
+| Pixels that get a ray | 3.4 % | 5.3 % | 3.6 % |
+| Rays that look ahead, in each picture | 480 | 5,040 | 290 |
+
+**What can go wrong:** at 45 % of its speed, as in run 3, the chip would need about 14 to 15 ms for a picture of this size in the fast turn. Then it would not hold 120. So everything depends on the chip running faster now. The report shows it. At 80 % it would still just hold: 8.09 ms, 0 % late, 17.5 % in blotches.
+
+### What changed
+
+**1. Light is not copied any more.** Every new place asks the sun itself, one ray for 2 x 2 pixels. When its stone gets finer, it asks again. Alone, this brought the wrong light after 7 seconds of looking around from 4.14 to 0.20 %.
+
+**2. Stone is made before you see it.** About a fifth of the rays look past the edge of the screen, to the side where you turn. They stand close together near the edge and wider farther out. A few more look at the skyline, where rays are long. If a ray misses several steps of detail, it asks for all of them at once. And making new stone takes about half as many sums as before. It is the same stone.
+
+The slope of the stone and its small spots are now worked out for each pixel, also on voxels that are still coarse. So a coarse place looks much less like a gray block.
+
+**3. The app asks for a fast chip.** Android has a function for games: the app says that a picture should take 6 ms, and after each picture how long it took. If one takes too long, it also says that more work is coming. Your Android 16 has all of it. Whether your phone obeys, only your phone can show. **The check measures it:** the same work four times, in turns without and with asking.
+
+If your phone does not listen, there is a second way. While the chip runs slower than it can, a picture is filled to 94 % of its time, so that the chip has a reason to speed up. If that does not help within half a second, the chip is probably hot, and the app stops trying for 10 seconds.
+
+**4. The picture is at least 384 x 840.** It grows up to 512 x 1112 where there is time.
+
+**5. The check gives two answers.** "Is the stone right?" is only about the four still views. "Is it clean while it moves?" is about the moving parts, and it also looks at the first second in new land. It says YES up to 10 % in blotches, ALMOST up to 25 % and NO above. These limits are my guess: your eyes decide.
+
+### Two old mistakes, found on the way
+
+**The check could crash the app.** One memory block had room for two pictures, but the check of the last picture wrote a third one behind it. That was so since 0.1.2. On the test chip it stopped the program once in a while. The block is large enough now. Walk mode never did this.
+
+**Black slits.** Thin black slits stood below the skyline, in earlier versions, too. Very flat rays gave up after 1,024 steps and were drawn as sky. Now they get twice as many, and what still has not ended then is stone.
+
+### Seen in the app, on the virtual phone
+
+I ran the whole check there and looked at 20 pictures of its moving parts. Fine stone, no gray, no black holes. The app's own answers: stone right **YES**, clean while it moves **YES**, at worst 4.9 % in blotches, 0.00 % not seen yet.
+
+**That is easier than on your phone,** because the test chip has as much time as it wants. It shows only 3 to 11 pictures a second.
+
+Then I turned in walk mode, the same way with 0.1.3 and with 0.1.4:
+
+- **0.1.3:** where new land came in, huge gray blocks stood in the picture for more than a second. Some reached the top of the screen.
+- **0.1.4:** fine stone at once. The skyline had small spikes for a moment.
+
+Stick, arrows, looking around and "Back" work as before. No file of walk mode was changed.
+
+### What I tried and did not keep
+
+| Idea | Result |
+| --- | --- |
+| Finer voxels near the skyline | No better |
+| Coarser stone for the light | Worse |
+| Voxels never larger than 2.5 pixels | Worse: more places wait |
+| More rays that look ahead: 28 % instead of 18 | No better |
+| Twice as many rays for the skyline | No better |
+| Flat rays that end as stone after 768 steps | A gray band stood over the hills. I saw it in the picture. So it is 2,048 steps |
+
+### What is still not perfect
+
+- **16 % blotches in the first second of a fast turn.** Less than a third of before, but not zero. What is left are mostly voxels of 4 pixels, because making new stone has only 0.7 to 1.4 ms of each picture.
+- **The skyline is about 3 pixels too high** while you turn fast, for the same reason.
+
+### All tests
+
+- The four still views and four pretend phones: 8 of 8 right on each of three compilers. The pretend phones are: as measured, twice as slow, with a clock that goes up and down, and one that gets hot in the middle.
+- The same views with 512 x 1112 pixels: 4 of 4 right.
+- Vulkan's own checker found no mistake.
+- **Memory:** with the costs of your phone, 9 seconds of fast turning fill 71 of 128 MB, and 9 seconds of walking 84. After that the fast turn had 6.8 % in blotches.
+- On a chip that makes stone much faster than yours, the memory got full after 8 to 10 seconds. So there is a new rule: when more than half of the memory is used, new stone gets less time and voxels get larger for a while. Now the worst case ends at 119 of 128 MB after 12 seconds.
+
+### What I will compare in your report
+
+| Line | Run 3 | Hoped for |
+| --- | --- | --- |
+| Clock, of its best | 51 to 69 % | above 90 % |
+| Size | 256 x 560 | 384 x 840 or more |
+| Nodes in a ms, in "tree:" | 2,449 to 2,769 | more, as making them is simpler now |
+| Blotches, turning fast, after 1 s | not measured on your phone | below 16 % |
+| Not seen yet, turning fast | 1.11 % | 0.00 % |
+
+To repeat it: `python3 tests/run.py replay`.
+
 ## Run 3: app 0.1.2, 26 December 2026. From your phone, all numbers count
 
 Battery 31 %, battery saver off. You said: *"it does smear but only for the first time it sees something i think, which also i think causes everything to look like blotches when it moves"*.
