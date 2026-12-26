@@ -11,8 +11,8 @@ extern fn finger(what: i32) -> f64 = "k_pad";          // 0, 1: the stick, right
 extern fn tell_speed(speed: f64) = "k_tell_speed";  // metres a second, for the words over the stick
 
 let SLOWEST = 0.3;                          // m/s, with the stick just off its middle
-let FASTEST = 300.0;                        // m/s, just inside the ring. In between each step outward multiplies the speed
-let RING = 0.97;                            // from here on the speed doubles again and again
+let FASTEST = 300.0;                        // m/s, with the stick at its ring. Each step outward multiplies the speed, before the ring and beyond it
+let RING = 0.97;                            // from here on the speed also doubles again and again
 let CLIMB = 3.0;                            // m/s, up and down at first
 let CLIMB_TWICE = 0.7;                      // seconds until that is doubled
 let MOST = 690.0;                           // e to this, in m/s: the largest speed a number can hold here
@@ -20,7 +20,7 @@ let TOP = 1048000.0; let BOTTOM = 1000.0;   // metres from the middle of the moo
 let STONE = 950000.0;
 
 var height: f64 = 0; var yaw: f64 = 0; var pitch: f64 = 0;             // metres above the place where the walk began, radians
-var right: f64 = 0; var ahead: f64 = 0; var rise: f64 = 0;             // where the stick and the arrows point, smoothed as in Trivox
+var right: f64 = 0; var ahead: f64 = 0; var rise: f64 = 0;             // where the stick and the arrows point, seen from the camera, smoothed as in Trivox
 var quick: f64 = 0; var more: f64 = 0; var climbing: f64 = 0;          // logarithm of the speed; what the ring added to it; seconds that an arrow is held
 var step: f64 = 0;                          // metres that the last picture moved
 
@@ -57,13 +57,15 @@ fn move(dt: f64) {
     // At the ring the speed doubles every second. A finger twice as far out doubles it twice as often.
     more = if out >= RING { min(more + dt * log(2.0) * short, MOST) } else { 0.0 };
     climbing = if up != 0 { climbing + dt } else { 0.0 };
-    let wish = min(log(SLOWEST) + min(out, 1) * log(FASTEST / SLOWEST) + more, MOST);
+    let wish = min(log(SLOWEST) + out * log(FASTEST / SLOWEST) + more, MOST);
     quick += (wish - quick) * soft;
     let speed = exp(quick);
     let lift = max(min(CLIMB * exp(min(climbing / CLIMB_TWICE * log(2.0), MOST - 2)), 1e300), if out > 0 { speed } else { 0.0 }) * rise;
     let push = sqrt(right * right + ahead * ahead);
     let flat = if push > 0.001 { speed * min(push, 1) } else { 0.0 };
-    if flat > 0 { over_the_ball(flat * dt, right, ahead); }
+    // The stick is turned with the camera of this very picture, as in Trivox: forward is where one looks, and turning bends the way at once.
+    let c = cos(yaw); let s = sin(yaw);
+    if flat > 0 { over_the_ball(flat * dt, right * c + ahead * s, ahead * c - right * s); }
     let ground = STONE + rays::world.ground / rays::UNIT;
     if abs(rise) > 0.001 { height = clamp(height + lift * dt, BOTTOM - ground, TOP - ground); }
     step = (flat + abs(lift)) * dt;
