@@ -10,7 +10,7 @@ import hold;
 import trial;
 import walk;
 
-let VERSION = "0.1.5";
+let VERSION = "0.1.6";
 let IN_TIME = 0.0125;                       // seconds: later than this after the one before, a picture missed its 120th of a second
 let BUDGET = 8.333;
 let CLEAN = 10.0;                           // per cent of the picture in blotches (rays::Match): so few are hard to see while it moves
