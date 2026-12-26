@@ -6,7 +6,8 @@ import numbers;
 import math;
 import hold;
 
-// Gives back how many things were wrong. `only`: 0 to 3 one view, 4 to 7 a pretend phone, 8 to 10 the memory (both below), -1 all views. `fine`: the largest voxel, in pixels.
+// Gives back how many things were wrong. `only`: 0 to 3 one view, 4 to 7 a pretend phone, 8 to 10 the memory, from 100 on a replay (all below), -1 all views.
+// `fine`: the largest voxel, in pixels.
 export fn pc_check(software: bool, only: i32, fine: f64) -> i32 {
     var text: u8[>..] = [];
     if !phone::gpu_open() || !rays::open(software) || !rays::find_ground() { phone::trouble(text); print(text); return 1; }
@@ -15,6 +16,7 @@ export fn pc_check(software: bool, only: i32, fine: f64) -> i32 {
     print("the ground is ", rays::world.ground / rays::UNIT, " m above the smooth ball");
     var wrong: i32 = 0;
     let all = rays::views();
+    if only >= 100 { return replay(only / 100 - 1, (only % 100) / 10.0, fine); }
     if only >= 8 { return fits(only - 8); }
     if only >= 4 { return pretend(only - 4); }
     for v, i in all {
@@ -82,10 +84,10 @@ fn fits(way: i64) -> i32 {
     let place = [rays::moving(way, 0)];
     let made = rays::build_at(place[..], 10000, 1);
     print(names[way], ": ", made.nodes, " nodes at the start");
-    let four = (4 * hold::FOR_NODES * hold::goal * 2829) as i64;
     var fine = 1.0; var all = 0.0; var finest = 0.0;
     for i in 12 * 30 {
         rays::go_to(rays::moving(way, i / 30.0));
+        let four = (4 * hold::FOR_NODES * hold::sparing() * hold::goal * 2829) as i64;
         if !phone::begin() { return 1; }
         rays::picture(rays::Share { wishes: four as! i32, fine: fine, .. }, i == 0, false);
         if !phone::end() { return 1; }
@@ -166,4 +168,57 @@ fn pretend(kind: i32) -> i32 {
     if text.len > 0 { print("WRONG: ", text); wrong += 1; }
     phone::gpu_close();
     return wrong;
+}
+
+// The three moving parts of the check in the size of the phone, with what each part of a picture costs there. Counts of work are the same here as on the phone, so this
+// shows what the phone has time for, and if the picture is clean then. only: 100 * (way + 1) + tenths of a second. In 0.1.2 nobody looked at the first second of a fast
+// turn like this, and it smeared.
+// `clock`: of the chip, 1 is its best (numbers of "RAYS", run 3 in docs/11). 0.45: as slow as in the whole pictures of run 3. 0: it is at its best at first and slows down whenever it has time to spare.
+fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
+    let names: const u8[:][3] = ["looking around", "turning fast", "walking fast"];
+    let place = [rays::moving(way, 0)];
+    let made = rays::build_at(place[..], 10000, 1);
+    rays::set_size(hold::least_size());
+    var h = hold::Hold { .. };
+    var cost: f64[>..] = []; var pixels: f64[>..] = []; var counts: rays::Count[>..] = []; var rooms: f64[>..] = [];
+    var sums: f64[>..] = [];
+    var speed = if clock > 0 { clock } else { 1.0 };
+    var share = 0.0; var least = 1.0; var fine = 0.0; var asked = 0.0; var width = 0.0; var late = 0.0; var drawn = 0.0; var scouts = 0.0; var unready = 0.0;
+    let many = (seconds * 120) as i64 + 1;
+    let ns = 0.000001;                        // to ms
+    for i in many {
+        if counts.len >= 4 { let n = counts.len - 3; hold::learned(h, cost[n * 7..n * 7 + 7], counts[n], pixels[n], rooms[n]); }
+        var s = hold::choose(h);
+        rays::go_to(rays::moving(way, i / 120.0));
+        rays::forget();
+        if !phone::begin() { return 1; }
+        rays::picture(s, i == 0, true);
+        if !phone::end() { return 1; }
+        let c = rays::count_of(rays::world.turn - 1);
+        let n = rays::world.pixels as f64;
+        let one: f64[7] = [2.0 * n * ns, 3.6 * n * ns, c.rays * 137.0 * ns, 0.03 + (c.suns + c.scouts) * 137.0 * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.8 * n * ns, 0.68];
+        var sum = 0.0;
+        for x in one { sum += x / speed; cost.push(x / speed); }
+        counts.push(c); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
+        if clock == 0 { let busy = sum / 8.333; if busy < 0.75 { speed = max(speed * 0.98, 0.35); } else if busy > 0.9 { speed = min(speed * 1.08, 1); } }
+        if i > 3 { sums.push(sum); share += s.holes / 65536.0; least = min(least, s.holes / 65536.0); fine += h.fine; asked += c.wishes; width += rays::world.width; drawn += 100.0 * c.rays / n; scouts += c.scouts; unready += c.unready; if sum > 8.333 { late += 1; } }
+    }
+    let k = max(many - 4, 1) as f64;
+    phone::begin(); phone::copy_picture(false, phone::TOLD); phone::end();
+    phone::save(phone::TOLD, rays::world.room as i64 * 4, str("replay", way, "_", rays::world.width, "_new.rgba"));
+    let used = phone::word(phone::CONTROL, 0) * 16.0 / 1048576;
+    let last = counts[counts.len - 1];
+    let n = rays::world.pixels / 100.0;
+    let m = rays::compared(1, true, 10000);
+    var text: u8[>..] = [];
+    let v = [seconds, clock, speed, numbers::middle(sums), numbers::at_share(sums, 0.99), 100 * late / k, width / k, fine / k, asked / k, used, drawn / k, scouts / k, 100 * unready / max(scouts, 1), 100 * least,
+             last.holes / n, last.poor / n, m.far_shape, m.far_light, m.guess, m.later, m.seen, m.seen_light, m.seen_coarse, m.blotch];
+    let t: const u8[:][24] = [" ", " s, clock ", " -> ", ": ms ", " slowest ", " late % ", " | width ", " voxel ", " nodes ", " MB ", " rays % ", " ahead ", " unready % ", " holes done, least % ",
+                               " | last: holes ", " poor ", " | shape ", " light ", " unseen ", " coarse ", " | SEEN ", " light ", " coarse ", " BLOTCHES "];
+    text.append(names[way]);
+    for x, j in v { text.append(t[j]); numbers::put(text, x, if j == 0 { 1 } else { 2 }); }
+    print(text);
+    if phone::begin() { rays::picture(rays::Share { all: false, .. }, true, false); phone::copy_picture(false, phone::TOLD); phone::end(); }
+    phone::save(phone::TOLD, rays::world.room as i64 * 4, str("replay", way, "_", rays::world.width, "_right.rgba"));
+    return 0;
 }
