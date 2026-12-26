@@ -77,3 +77,6 @@ There are no made-up pictures in between. Each of the 120 is a real one.
 ## The Xiaomi trap
 
 Xiaomi's system seems to hold unknown **games** at 60 Hz, whatever the game asks for. Several developers report this. One got 120 back by changing how the app presents itself to the phone. Stage 0 checks this first, because nothing else matters if the screen stays at 60.
+
+- The Stage 0 app does not tell the phone that it is a game.
+- It asks for 120 in two ways, and counts the pictures that truly reached the screen. The system's own number is only shown beside it.

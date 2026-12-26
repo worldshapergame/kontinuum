@@ -2,7 +2,7 @@
 
 A physics and building game with no largest and no smallest thing, for phone and PC. Written in Goose. By Brainiac.
 
-**Now:** the plan is complete and its four questions are answered. Stage 0, a small app that checks the phone, is being built.
+**Now:** the plan is complete and its four questions are answered. Stage 0, a small app that checks the phone, is built (version 0.1.0). Next is its report from the real phone.
 
 ## The plan in one minute
 
@@ -32,6 +32,12 @@ A physics and building game with no largest and no smallest thing, for phone and
 
 **[Your answers to the four questions](docs/QUESTIONS.md)**
 
+## Build it
+
+`python3 scripts/build.py` on Linux makes the app. More in [Playing together, and the builds](docs/06-MULTIPLAYER-AND-BUILDS.md).
+
 ## Open source
 
 Kontinuum is public and fully open source, under the [MIT licence](LICENSE). Anyone may read it, use it, change it and share it, also in their own projects. Only the licence text has to stay with it.
+
+The app also contains [work of others](THIRD_PARTY.md) under their own open licences.
