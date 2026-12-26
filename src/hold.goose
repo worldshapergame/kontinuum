@@ -1,0 +1,102 @@
+// Stage 0: holds 120 pictures a second. After each finished picture it learns what a pixel, a ray and a new node of the tree cost on this chip, now.
+// Then it decides how much the next picture may do: how many rays, how large the voxels, how large the picture. It can always do less; it never waits.
+import std;
+import math;
+import numbers;
+import phone;
+import rays;
+namespace hold;
+
+var goal: f64 = 7.0;                        // ms for a picture. What is left of 8.33 is for surprises
+let AGAIN = 0.008;                          // at least this share of the pixels is looked at again in each picture: each one about once a second
+let MOST_AGAIN = 0.04;
+let FOR_NODES = 0.115;                      // so much of the time may new detail take: 0.8 ms of 7
+
+struct Hold {
+    known: bool = false,
+    pixel: f64 = 0, ray: f64 = 0, node: f64 = 0, last: f64 = 0,       // ms for a pixel (move, settle, colour), for a ray with its light (a ray where nothing is known counts 3), for a node, and to enlarge the picture
+    holes: f64 = 0, poor: f64 = 0, lent: f64 = 0,       // share of the pixels
+    asked: f64 = 0,                         // nodes that the last pictures asked for
+    colour: f64 = 0, best: f64 = 0,         // ms to colour a pixel, now and at best: the work is always the same, so this shows the clock of the chip
+    fine: f64 = 1,                          // the largest voxel, in pixels
+    calm: i64 = 0,                          // pictures in a row for which a larger one would have fitted
+    since: i64 = 0, wait: i64 = 240,        // pictures since the last attempt with a larger picture, and how long to wait for the next one
+    trial: i64 = 0                          // pictures left of such an attempt
+}
+
+fn step_size() -> i32 { rays::world.most_width / 16 }
+fn least_size() -> i32 { rays::world.most_width / 2 }
+fn pixels_of(width: i32) -> f64 { let exact = width as f64 * rays::world.most_height / rays::world.most_width; return width * ceil(exact / 8) * 8; }
+
+fn learn(old: f64&, new: f64, up: f64) { old += (new - old) * (if new > old { up } else { 0.06 }); }       // quick when it gets worse, slow when it gets better
+
+// `ms`: move, settle, rays, light, make, colour, enlarge, of a finished picture with so many pixels and room for so much work.
+fn learned(h: Hold&, ms: const f64[:], c: rays::Count, pixels: f64, room: f64) {
+    let pixel = (ms[0] + ms[1] + ms[5]) / pixels;
+    let ray = (ms[2] + ms[3]) / (min(c.load as f64, room) + 0.001 * pixels);
+    let made = min(c.wishes as f64, limit(h));
+    let colour = ms[5] / pixels;
+    var sum = 0.0;
+    for x in ms { sum += x; }
+    let up = if sum > goal * 1.1 { 0.7 } else { 0.3 };                           // too late already: believe it at once
+    if !h.known { h.pixel = pixel; h.ray = ray; h.last = ms[6]; h.colour = colour; h.best = colour; h.known = true; }
+    learn(h.pixel, pixel, up); learn(h.ray, ray, up); learn(h.last, ms[6], up); learn(h.colour, colour, up);
+    if made * 5600 > rays::world.room { if h.node == 0 { h.node = ms[4] / made; } learn(h.node, ms[4] / made, up); }
+    h.best = min(h.best * 1.0002, h.colour);
+    h.holes = max(c.holes / pixels, h.holes * 0.7); h.poor = max(c.poor / pixels, h.poor * 0.7); h.lent = max(c.lent / pixels, h.lent * 0.7);
+    h.asked = max(c.wishes as f64, h.asked * 0.7);
+}
+// Nodes for one picture: what fits into its time, and into the memory that is left. A node takes 2 to 3 places there, and three pictures are on their way at once.
+fn limit(h: const Hold&) -> f64 {
+    let left = max((0.95 * rays::world.most - phone::word(phone::CONTROL, 0)) / 9, 0);
+    if h.node == 0 { return min(rays::world.room / 280.0, left); }
+    return min(clamp(FOR_NODES * goal / max(h.node, 0.000001), rays::world.room / 2800.0, 100000), left);
+}
+
+// Work for rays that a good picture needs at least, for each pixel. The picture has to be right even on a chip that is too slow for it.
+fn least_work(h: const Hold&) -> f64 { 1.8 * h.holes + 0.25 * min(h.poor, 0.08) + AGAIN }
+// ms for a picture of this width with that.
+fn least_ms(h: const Hold&, width: i32) -> f64 {
+    let n = pixels_of(width);
+    return h.last + h.node * min(h.asked, limit(h)) + n * (h.pixel + h.ray * least_work(h));
+}
+
+// Voxels grow when more new detail is asked for than fits, and shrink again slowly.
+fn finer(fine: f64, asked: f64, nodes: f64) -> f64 { return if asked > nodes { min(fine * 1.05, 4) } else if asked < 0.6 * nodes { max(fine * 0.97, 1) } else { fine }; }
+
+// The next picture: its size is set, and its rays are given back.
+fn choose(h: Hold&) -> rays::Share {
+    var width = rays::world.width;
+    if !h.known { return rays::Share { check: 512, wishes: rays::world.room / 280, .. }; }
+    let step = step_size();
+    let most = rays::world.most_width;
+    h.since += 1;
+    if h.trial > 0 {
+        h.trial -= 1;
+        if h.trial == 0 && least_ms(h, width) <= goal { h.wait = 240; h.since = h.wait - 60; }      // it fits: try the next one soon
+    }
+    if h.trial == 0 && least_ms(h, width) > goal && width > least_size() {
+        while least_ms(h, width) > goal && width > least_size() { width -= step; }
+        h.calm = 0;
+        if h.since < 120 { h.wait = min(h.wait * 2, 7680); }                   // the last attempt was one too many: wait longer next time
+    } else if h.trial == 0 && width < most {
+        h.calm = if least_ms(h, width + step) < 0.95 * goal { h.calm + 1 } else { 0 };
+        if h.calm > 20 { width += step; h.calm = 0; }
+        else if h.colour > 1.12 * h.best && h.since > h.wait && least_ms(h, width + step) < 1.2 * goal {
+            width += step; h.since = 0; h.trial = 30;                           // the chip runs slowly because it has little to do. More work may wake it up
+        }
+    }
+    if width != rays::world.width { rays::set_size(width); }
+
+    let nodes = limit(h);
+    h.fine = finer(h.fine, h.asked, nodes);
+
+    let n = rays::world.pixels as f64;
+    let can = max((goal - h.last - h.node * min(h.asked, nodes) - n * h.pixel) / h.ray, clamp(least_work(h), 0.01, 0.4) * n);            // work for rays
+    let holes = clamp(0.9 * can / max(3 * h.holes * n, 1), 0.25, 1);
+    var left = max(can - 3 * holes * h.holes * n, 0.1 * can);
+    let poor = clamp(0.7 * left / max(h.poor * n, 1), 0.02, 1);
+    left = max(left - poor * h.poor * n, 0);
+    let again = clamp(left / n / (1 + 4 * h.lent), 0.5 * AGAIN, MOST_AGAIN);
+    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (can * 1.2) as! i32, wishes: nodes as! i32, fine: h.fine, .. };
+}

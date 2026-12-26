@@ -13,6 +13,13 @@ fn at_share(list: const f64[:], share: f64) -> f64 {
 }
 fn middle(list: const f64[:]) -> f64 { at_share(list, 0.5) }
 
+// Lists that lie woven into one: every nth value, beginning with `which`.
+fn every(list: const f64[:], n: i64, which: i64) -> f64[>..] {
+    var out: f64[>..] = [];
+    for i in list.len / n { out.push(list[i * n + which]); }
+    return out;
+}
+
 fn put(out: u8[>..]&, v: f64, decimals: i64) { format_flt(out, v, decimals); }
 
 // "1 234 567"

@@ -3,12 +3,14 @@ namespace phone;
 
 struct Push {                   // the same words as `Push` in shaders/common.glsl
     now: i32 = 0, before: i32 = 0, width: i32 = 0, height: i32 = 0, at_now: i32 = 0, at_before: i32 = 0, turn: i32 = 0, flags: i32 = 0,
-    reach: f32 = 0, a: f32 = 0, b: f32 = 0, c: f32 = 0
+    reach: f32 = 0, a: f32 = 0, b: f32 = 0, c: f32 = 0,
+    was_width: i32 = 0, was_height: i32 = 0, shift_x: i32 = 0, shift_y: i32 = 0,
+    holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, check_at: i32 = 0, room: i32 = 0, wishes: i32 = 0, most: i32 = 0, fine: f32 = 1
 }
-struct Camera { eye: u32[4], right: f32[4], up: f32[4], ahead: f32[4] }
+struct Camera { eye: u32[4], right: f32[4], up: f32[4], ahead: f32[4], move: f32[4][3], back: f32[4][3] }
 
-let NODES: i32 = 0; let CONTROL: i32 = 2; let WISHES: i32 = 3; let FAR: i32 = 4; let LOOK: i32 = 5; let BLOCKS: i32 = 6; let LIT: i32 = 7;
-let BOXES: i32 = 8; let MARKS: i32 = 9; let TOLD: i32 = 10; let CAMERAS: i32 = 13;
+let NODES: i32 = 0; let SEEN: i32 = 1; let CONTROL: i32 = 2; let WISHES: i32 = 3; let FAR: i32 = 4; let LOOK: i32 = 5; let BLOCKS: i32 = 6;
+let LARGE: i32 = 8; let LIST: i32 = 9; let TOLD: i32 = 10; let CAMERAS: i32 = 13;
 
 // time, words, life
 extern fn now() -> f64 = "k_now";                               // seconds
@@ -45,9 +47,8 @@ extern fn stamp() = "k_stamp";
 extern fn run(pipe: i32, push: const Push&, x: i32, y: i32) = "k_run";
 extern fn run_counted(pipe: i32, push: const Push&, buffer: i32, offset: i64) = "k_run_counted";
 extern fn then() = "k_then";
-extern fn fill(buffer: i32, value: u32) = "k_fill";
+extern fn fill(buffer: i32, value: u32, words: i64) = "k_fill";     // 0 words: all of it
 extern fn open_picture() = "k_open_picture";
-extern fn draw_boxes(push: const Push&) = "k_draw_boxes";
 extern fn draw_last(push: const Push&) = "k_draw_last";
 extern fn end() -> bool = "k_end";
 extern fn ms(index: i32) -> f64 = "k_ms";

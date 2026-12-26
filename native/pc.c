@@ -10,5 +10,5 @@ void step(const char *what, const char *name) { (void)what; (void)name; }
 double k_float(uint32_t w) { float f; memcpy(&f, &w, 4); return f; }
 int main(int n, char **args) {
     goose_init(n, args);
-    return pc_check(n < 2 || strcmp(args[1], "large"), n < 3 ? -1 : atoi(args[2]));
+    return pc_check(n < 2 || strcmp(args[1], "large"), n < 3 ? -1 : atoi(args[2]), n < 4 ? 1 : atof(args[3]));
 }
