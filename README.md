@@ -1,2 +1,31 @@
-# kontinuum
-Kontinuum: a physics and building game with no largest and no smallest thing, for phone and PC. Written in Goose.
+# Kontinuum
+
+A physics and building game with no largest and no smallest thing, for phone and PC. Written in Goose. By Brainiac.
+
+**Now:** the plan is complete. There is no game code yet. Stage 0 waits for the owner's go-ahead.
+
+## The plan in one minute
+
+- **World:** one endless tree of voxels, always on the world grid. No chunks. Cells split as you come closer.
+- **The rule:** everything exists, but only what someone can notice is worked out: by a pixel, a light ray, a touch or another player.
+- **Light:** our own path tracer. It remembers light in the world and adds a few new rays in each picture.
+- **Physics:** no limit on how many solids exist and move. Near ones are fully worked out, masses move as a stream.
+- **120 FPS:** every part has a fixed portion of work and lowers its detail before a picture is late.
+- **Kosmos:** the file stores what your hands did, not what the world looks like.
+- **Mods:** the whole source is inside the game, and mods can change all of it.
+
+## Read
+
+0. [Your commission, word for word](docs/00-COMMISSION.md)
+1. [The world](docs/01-WORLD.md)
+2. [The light](docs/02-LIGHT.md)
+3. [The physics](docs/03-PHYSICS.md)
+4. [Keeping 120 FPS](docs/04-KEEPING-120.md)
+5. [The kosmos file](docs/05-KOSMOS-FILE.md)
+6. [Playing together, and the builds](docs/06-MULTIPLAYER-AND-BUILDS.md)
+7. [Mods](docs/07-MODS.md)
+8. [The stages, and how to install](docs/08-STAGES.md)
+9. [What is hard or unknown](docs/09-RISKS.md)
+10. [Sources](docs/10-SOURCES.md)
+
+**[Questions for you](docs/QUESTIONS.md)**
