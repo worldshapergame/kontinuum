@@ -74,6 +74,13 @@ fn keep_off(least: f64) {
         near = places::above(EYE, away);
     }
 }
+fn fly_to(view: f64) {                       // for tests: near or far over this place at once. view: about how wide the picture is, logarithm of metres
+    places::copy(UNDER, EYE);
+    let down = list(vec(away) * -near);
+    places::move(UNDER, down);
+    for i in 40 { let more = view + METRE + 1.5 - log2(max(near, 1.0)) - unit_now(); if abs(more) < 0.5 { break; } places::scale(EYE, UNDER, exp2(clamp(more, -12, 12))); fit(); }
+    resize();
+}
 fn resize() { size = log2(max(near, 1.0)) + unit_now(); }
 
 fn stand(place: i32) {                      // here, in your own size, looking along the ground
@@ -190,17 +197,16 @@ fn pinch(h: const Hands&, dt: f64) {
     if !holds { holds = under(UNDER, 0, hold_since, -1); }
     let grow = clamp(pending, -FASTEST_OUT * dt * 120, FASTEST_IN * dt * 120);
     pending -= grow;
-    if !holds {                              // nothing but sky there: then it is the nearest stone. When the planet is only a dot far away, it comes, and the eye turns to it
+    if !holds {                              // nothing but sky there: then it is the nearest stone. And out in space the eye turns to the planet: it never leaves the picture
         places::copy(UNDER, EYE);
         let p = planet();
         let to = rays::Vec { p[0], p[1], p[2] } * -1.0;
         let way = if rays::world.tiny { list(to * p[3]) } else { list(vec(away) * -near) };
         places::move(UNDER, way);
-        if rays::world.tiny && grow > 0 {
-            let axis = rays::cross(ahead, to); let off = length(axis);
-            if off > 1e-6 { turn_all(axis / off, atan2(off, rays::dot(ahead, to)) * min(8 * grow, 1.0)); }
-            else if rays::dot(ahead, to) < 0 { turn_all(up, 0.1); }
-        }
+        let axis = rays::cross(ahead, to); let off = length(axis);
+        let much = min(8 * abs(grow), 1.0) * clamp(2 * p[4] / p[3], 0, 1);         // on the ground not at all
+        if off > 1e-6 { turn_all(axis / off, atan2(off, rays::dot(ahead, to)) * much); }
+        else if rays::dot(ahead, to) < 0 { turn_all(up, 0.1 * much); }
     }
     if grow != 0 && !(grow < 0 && log2(max(planet()[3], 1.0)) + unit_now() > FARTHEST) && !(grow > 0 && unit_now() <= FINEST && near < 2000) { places::scale(EYE, UNDER, exp2(-grow)); }
     if (h.round_x != 0 || h.round_y != 0) && holds {

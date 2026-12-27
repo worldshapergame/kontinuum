@@ -327,6 +327,15 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
         phone::save(phone::TOLD, rays::world.room as i64 * 4, str("kosmos", what, "_right.rgba"));
         in_time(p);
     }
+    if what == 6 {                          // pictures on the way, at rest: one for each four doublings. much: from here on, in doublings of a metre, below 0: smaller
+        kosmos::fly_to(much);
+        p.play(still, 300);
+        for i in 6 {
+            tell_kosmos(p, i); wrong += how_right("   ", false); save_picture(str("way_", i, ".rgba"));
+            let hands = kosmos::Hands { pinch: true, x: 0.5, y: 0.65, grow: if much > 0 { 1 / 1.03 } else { 1.03 }, .. };
+            p.play(hands, 94); p.play(still, 150);
+        }
+    }
     if what == 5 {                          // how fast does it become sharp from nothing?
         for i in 7 { tell_kosmos(p, p.ms.len); let c = p.counts[p.counts.len - 1]; print("     suns ", c.suns, " load ", c.load, " bounces ", c.bounces, " fills ", c.fills, " room ", p.rooms[p.rooms.len - 1]); save_picture(str("begin_", i, ".rgba")); p.play(still, 60); }
     }
