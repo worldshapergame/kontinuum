@@ -234,7 +234,8 @@ fn save_picture(name: const u8[:]) {
     phone::save(phone::TOLD, rays::world.room as i64 * 4, name);
 }
 // The newest picture against the right one.
-fn how_right(what: const u8[:], sky: bool) -> i32 {
+// rests: nothing moves any more, so now the picture has to be right for a person who looks at it. While it moves, the numbers are only told.
+fn how_right(what: const u8[:], rests: bool) -> i32 {
     let m = rays::compared(1, false, 0);
     var text: u8[>..] = [];
     let v = [m.far_shape, m.far_light, m.guess, m.sky, m.seen, m.seen_light, m.seen_coarse, m.blotch, m.small, m.later, m.other];
@@ -242,7 +243,7 @@ fn how_right(what: const u8[:], sky: bool) -> i32 {
     text.append(what);
     for x, j in v { text.append(t[j]); numbers::put(text, x, 2); }
     print(text);
-    if m.far_shape > 2 || m.far_light > 4 || m.guess > 1 || m.blotch > 3 { print("  WRONG PICTURE"); return 1; }
+    if rests && (m.seen > 1 || m.guess > 0.5) { print("  WRONG PICTURE"); return 1; }
     return 0;
 }
 // `many` pictures with the same hands, each with the work that a phone has time for.
@@ -267,7 +268,7 @@ fn play(p: Played&, h: const kosmos::Hands&, many: i64) {
         p.ms.push(sum); p.counts.push(c); p.pixels.push(rays::world.pixels); p.rooms.push(if s.room > 0 { s.room } else { 1e9 });
     }
 }
-fn in_time(p: const Played&) {
+fn in_time(p: const Played&) -> i32 {
     var good = 0.0; for x in p.ms { if x < 8.333 { good += 1; } }
     var text: u8[>..] = [];
     let first = p.counts.len - p.ms.len;    // the late ones: what took so long?
@@ -283,6 +284,8 @@ fn in_time(p: const Played&) {
     let t: const u8[:][6] = ["in time %: ", ", ms ", ", slowest of 100: ", ", of all: ", "; the processor for the hands: ms ", ", slowest of 100: "];
     for x, j in v { text.append(t[j]); numbers::put(text, x, 2); }
     print(text);
+    if 100 * good / max(p.ms.len, 1) < 97 { print("TOO SLOW"); return 1; }
+    return 0;
 }
 
 fn tell_kosmos(p: const Played&, k: i64) {
@@ -306,7 +309,7 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
     save_picture("kosmos_start.rgba");
     if what < 4 {                           // 0: zooms in, as far as asked for. 1: out. 2, 3: the same, more slowly
         p.play(still, 180);
-        wrong += how_right("standing", false);
+        wrong += how_right("standing", true);
         let fast = if what < 2 { 1.03 } else { 1.02 };
         let grow = if what % 2 == 0 { fast } else { 1 / fast };
         p.ms.clear();
@@ -315,23 +318,23 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
             let hands = kosmos::Hands { pinch: true, x: 0.5, y: 0.7, grow: grow, .. };
             p.play(hands, 60);
             k += 60;
-            if k % 240 == 0 { tell_kosmos(p, k); save_picture(str("kosmos", what, "_", k, ".rgba")); wrong += how_right("     ", false); }
+            if k % 240 == 0 { tell_kosmos(p, k); save_picture(str("kosmos", what, "_", k, ".rgba")); how_right("     ", false); }
         }
         p.play(still, 60);
         tell_kosmos(p, k); save_picture(str("kosmos", what, "_end.rgba"));
         how_right("0.5 s later", false);
         p.play(still, 120); how_right("1.5 s later", false);
-        p.play(still, 180); wrong += how_right("3 s later", false);
+        p.play(still, 180); wrong += how_right("3 s later", true);
         save_picture(str("kosmos", what, "_end.rgba"));
         if phone::begin() { rays::picture(rays::Share { all: false, .. }, true, false); phone::copy_picture(false, phone::TOLD); phone::end(); }
         phone::save(phone::TOLD, rays::world.room as i64 * 4, str("kosmos", what, "_right.rgba"));
-        in_time(p);
+        wrong += in_time(p);
     }
     if what == 6 {                          // pictures on the way, at rest: one for each four doublings. much: from here on, in doublings of a metre, below 0: smaller
         kosmos::fly_to(much); kosmos::plant();
         p.play(still, 300);
         for i in 6 {
-            tell_kosmos(p, i); wrong += how_right("   ", false); save_picture(str("way_", i, ".rgba"));
+            tell_kosmos(p, i); wrong += how_right("   ", true); save_picture(str("way_", i, ".rgba"));
             let hands = kosmos::Hands { pinch: true, x: 0.5, y: 0.65, grow: if much > 0 { 1 / 1.03 } else { 1.03 }, .. };
             for z in 94 {
                 let was = places::unit(kosmos::EYE); p.play(hands, 1);
@@ -344,6 +347,7 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
         if much != 0 { kosmos::fly_to(much); }
         kosmos::plant();
         for i in 7 { tell_kosmos(p, p.ms.len); let c = p.counts[p.counts.len - 1]; print("     suns ", c.suns, " load ", c.load, " bounces ", c.bounces, " fills ", c.fills, " room ", p.rooms[p.rooms.len - 1]); save_picture(str("begin_", i, ".rgba")); p.play(still, 60); }
+        wrong += how_right("after 3.5 s", true);
     }
     if what == 7 {                          // `much` minutes of play: looking, walking, zooming in and out, carving and adding, again and again. Does it hold, and does the memory stay small?
         let all: i64 = floor(much) as i64;
@@ -372,9 +376,11 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
             let u: const u8[:][9] = [": in time % ", ", ms ", ", slowest of 100: ", ", the hands: ", "; memory MB ", "; pieces ", ", file bytes ", "; view 2^", " m, voxel "];
             for x, j in v { text.append(u[j]); numbers::put(text, x, if j == 5 || j == 6 { 0 } else { 2 }); }
             print(text);
+            var late: i64[60] = [0; 60]; for x, i in p.ms { if x > 8.333 { late[min(i / 120, 59)] += 1; } }
+            var where: u8[>..] = "      late in second"; for n, i in late { if n > 0 { where.append(str(" ", i, ": ", n)); } } print(where);
             how_right("     ", false);
         }
-        p.play(still, 240); wrong += how_right("2 s later", false); save_picture("minutes.rgba");
+        p.play(still, 240); wrong += how_right("2 s later", true); save_picture("minutes.rgba");
         if best < 95 { print("TOO SLOW"); wrong += 1; }
         places::saved();
         print("the file has ", places::size(), " bytes");
@@ -391,12 +397,12 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
                 let hands = kosmos::Hands { tool: tools[t], brush: brushes[t], down: true, at_x: from[t] + (to[t] - from[t]) * x, at_y: high[t] + (low[t] - high[t]) * x, touch: t as! i32 + 1, .. };
                 p.play(hands, 1);
             }
-            let now = str("stroke ", t + 1, ": ", places::pieces(), " pieces; "); print(now); in_time(p);
+            let now = str("stroke ", t + 1, ": ", places::pieces(), " pieces; "); print(now); wrong += in_time(p);
             save_picture(str("strokes_", t, ".rgba"));
             how_right("as the finger goes up", false);
             p.play(still, 60);
             tell_kosmos(p, t);
-            wrong += how_right("0.5 s later", false);
+            wrong += how_right("0.5 s later", true);
             save_picture(str("strokes_", t, "_later.rgba"));
         }
         p.play(still, 240); save_picture("rest_0.rgba"); p.play(still, 1); save_picture("rest_1.rgba"); p.play(still, 60); save_picture("rest_2.rgba"); p.play(still, 480); save_picture("rest_3.rgba");

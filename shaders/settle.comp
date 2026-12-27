@@ -185,6 +185,7 @@ void main() {
         first = many > 0u ? atomicAdd(control.rays, many) : 0u;
         uint from = first + 63u >> 6, to = first + many + 63u >> 6;
         if (to > from) atomicAdd(control.ray_x, to - from);
+        if (fills > 0u && pc.step > 0 && control.fills > uint(pc.step)) fills = 0u;       // so many are too much, too: these pixels go on showing what is beside them
         if (fills > 0u) {
             first_fill = atomicAdd(control.fills, fills);
             uint a = first_fill + 63u >> 6, b = first_fill + fills + 63u >> 6;

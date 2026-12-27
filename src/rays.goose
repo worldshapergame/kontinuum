@@ -269,7 +269,7 @@ fn strike(p: const phone::Push&, most: i32) {
 fn where(p: const phone::Push&) { var w = p; w.flags = 512; phone::run(world.pipes.begin, w, 1, 1); phone::then(); }
 
 // How many rays a picture gets: of the pixels that are new, that are only nearly right, and that are looked at again in turn, each of 65536.
-struct Share { holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, room: i32 = 0, wishes: i32 = 1048576, fine: f64 = 1, all: bool = false, scouts: i32 = 0, half: bool = false, cuts: i32 = 3000, bounces: i32 = 0 }      // bounces: so many rays for bounced light. cuts: at most so many nodes may a new stroke change in one picture. half: in new places only every second pixel gets a ray, the others are filled (fill.comp). scouts: at most so many groups of 64 rays look ahead. all: for making the tree. room 0: as many as there are pixels. wishes: nodes to make. fine: the largest voxel, in pixels
+struct Share { holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, room: i32 = 0, wishes: i32 = 1048576, fine: f64 = 1, all: bool = false, scouts: i32 = 0, half: bool = false, cuts: i32 = 3000, bounces: i32 = 0, fills: i32 = 0 }      // fills: at most so many cracks and new places between two rays are filled. 0: all. bounces: so many rays for bounced light. cuts: at most so many nodes may a new stroke change in one picture. half: in new places only every second pixel gets a ray, the others are filled (fill.comp). scouts: at most so many groups of 64 rays look ahead. all: for making the tree. room 0: as many as there are pixels. wishes: nodes to make. fine: the largest voxel, in pixels
 let FILL_AT = 192;                          // where fill_x is in CONTROL
 let PARTS = 6;                              // what `picture` measures: move, settle, rays, light, make, colour
 
@@ -293,7 +293,8 @@ fn picture(share: Share, fresh: bool, tell: bool) {
     phone::run(q.begin, p, 1, 1);
     if !fresh { phone::run(q.move, p, (p.was_width + 7) / 8, (p.was_height + 7) / 8); }
     phone::then(); phone::stamp();
-    all(q.settle, p); phone::then(); phone::stamp();
+    var t = p; t.step = share.fills;
+    all(q.settle, t); phone::then(); phone::stamp();
     // Looking ahead comes first, and so its wishes for new stone do, too: what is outside now will be on the screen for a whole width, what is on it now only for the rest of the way.
     let ahead = lead(if world.tiny { 0 } else { share.scouts });
     if ahead.groups_x + ahead.groups_y > 0 {
@@ -319,7 +320,7 @@ fn picture(share: Share, fresh: bool, tell: bool) {
     m.reach = 1; m.flags = 4; m.step = min(2 * share.bounces, world.pixels / 64);
     phone::run(q.plan, m, 1, 1); phone::then();
     phone::run_counted(if places::pieces() > 0 { q.make_strokes } else { q.make }, m, phone::CONTROL, 16); phone::then(); phone::stamp();
-    if world.touches { var t = p; t.a = world.touch[0] as f32; t.b = world.touch[1] as f32; t.c = world.touch[2] as f32; t.reach = world.touch[3] as f32; phone::run(q.touch, t, 1, 1); }
+    if world.touches { t = p; t.a = world.touch[0] as f32; t.b = world.touch[1] as f32; t.c = world.touch[2] as f32; t.reach = world.touch[3] as f32; phone::run(q.touch, t, 1, 1); }
     if !share.all { all(q.shade, p); }
     phone::then();
     phone::stamp();
@@ -541,7 +542,7 @@ fn compared(fine: f64, anew: bool, most: f64) -> Match {
     var p = sunlight(push(world.eye, world.eye)); p.fine = fine as f32;
     p.at_now = world.places[1 - world.slot]; p.at_before = newest;               // at_now: the yardstick
     where(p);
-    p.flags = 128;
+    p.flags = 128 + (if world.kosmos { 1024 } else { 0 });
     all(world.pipes.zero, p); phone::then();
     p.flags = 32;
     all(world.pipes.compare, p); phone::then();

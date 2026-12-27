@@ -62,10 +62,24 @@ float rise(vec3 x, vec4 up) { vec3 q = x * up.w; return (2.0 * dot(up.xyz, x) + 
 vec3 up_at(vec3 x) { vec4 up = CUBE(in_f).up; return normalize(up.xyz + x * up.w); }
 
 // The shade of the stone: spots of three sizes. The smallest ones fade away and the next larger ones come, so nothing jumps when one comes nearer.
+// In the kosmos (flags 1024) one spot goes over into the next: seen from space the ground is nearly smooth, and the edges of the spots looked like cut paper there. There are only
+// eight shades, so the smallest cells decide by chance between the two that are near.
+float soft_chance(uvec3 p, int k, uint what) {
+    uvec3 c = which_wave(p, k);
+    vec3 f = in_wave(p, vec3(0.5), k), u = f * f * (3.0 - 2.0 * f);
+    vec4 low = vec4(chance(c, what), chance(c + uvec3(1, 0, 0), what), chance(c + uvec3(0, 1, 0), what), chance(c + uvec3(1, 1, 0), what));
+    vec4 high = vec4(chance(c + uvec3(0, 0, 1), what), chance(c + uvec3(1, 0, 1), what), chance(c + uvec3(0, 1, 1), what), chance(c + uvec3(1, 1, 1), what)), v = mix(low, high, u.z);
+    vec2 w = mix(v.xz, v.yw, u.x);
+    return mix(w.x, w.y, u.y);
+}
 uint shade_at(uvec3 p, float wide) {                       // wide: two pixels, in units
     float size = log2(max(wide, 1.0));
     int k = clamp(int(floor(size)) + 2, 1, 40);
     float part = fract(size), s = 0.0;
+    if ((pc.flags & 1024) != 0) {
+        for (int i = 0; i < 3; i++) s += soft_chance(p, k + i, uint(1000 + k + i + cube_unit)) * (i == 0 ? 1.0 - part : i == 1 ? 1.0 : part);
+        return uint(clamp(s * 3.9 + 4.0 + 0.5 * chance(which_wave(p, max(k - 2, 0)), uint(2000 + k + cube_unit)), 0.0, 7.0));
+    }
     for (int i = 0; i < 3; i++) s += chance(which_wave(p, k + i), uint(1000 + k + i + cube_unit)) * (i == 0 ? 1.0 - part : i == 1 ? 1.0 : part);
     return uint(clamp(s * 2.6 + 4.0, 0.0, 7.0));
 }

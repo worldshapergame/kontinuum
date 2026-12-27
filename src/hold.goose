@@ -19,6 +19,7 @@ fn goal_now(h: Hold&) -> f64 {
 }
 let BOUNCE = 0.8;                          // the work for a ray of bounced light, with its own light ray
 let FOR_BOUNCES = 0.12;                    // so much of the work for rays goes there (kosmos.goose)
+let LEAST_RAYS = 0.03;                      // so many of 100 pixels get a ray in any case, also when the chip is far too slow: the picture never stands still
 let FILL = 0.2;                            // the work to fill a crack, in rays
 let MISSING = 0.12;                         // When fewer rays than that miss their stone, every second new pixel gets no ray but is filled. Else each one asks for its stone, or a
                                             // coarse hill would stand before the sky for longer
@@ -140,16 +141,17 @@ fn choose(h: Hold&) -> rays::Share {
     var can = max((goal - others) / h.ray, good);                                 // work for rays
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
     let late = (if rays::world.kosmos { 1.09 } else { LATE }) * hold::goal;
-    if others + can * h.ray > late { can = max((late - others) / h.ray, (if rays::world.kosmos { 0.25 } else { 0.6 }) * good); }     // while you zoom out, all four edges are new at once
+    if others + can * h.ray > late { can = max((late - others) / h.ray, if rays::world.kosmos { min(0.25 * good, LEAST_RAYS * n) } else { 0.6 * good }); }     // while you zoom out, all four edges are new at once; and who runs as fast as a rocket sees new land everywhere
     if rays::world.kosmos && hold::goal > 50 { can = max(can, 0.3 * n); }           // made of software: it may take as long as it likes, but it has to come to an end
     let bounces = if rays::world.kosmos && !rays::world.tiny { clamp(FOR_BOUNCES * (if h.poor > 0.1 { 0.3 } else { 1.0 }) * can / BOUNCE, n / 64 / 64, n / 64 / 3) } else { 0.0 };
     can = max(can - BOUNCE * bounces, 0.5 * can);
-    can = max(can - FILL * h.fills * n, 0.5 * can);                               // the cracks are filled whatever happens
+    let fills = if rays::world.kosmos { max(0.5 * can / FILL, 0.02 * n) } else { 0.0 };          // who runs so fast that everything is new in each picture gets no more than this
+    can = max(can - FILL * h.fills * n, 0.5 * can);                               // in walk mode the cracks are filled whatever happens
     let scouts = clamp(FOR_SCOUTS * can / 100, 2, 64) as i64;                     // looking ahead comes first. A group is 64 rays, and light rays from half of them
     let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), 0.25, 1);   // then new places: they show nothing right yet
     var left = max(can - 100 * scouts - 2 * holes * h.holes * n, 0.05 * can);
     let poor = clamp(0.7 * left / max(h.poor * n, 1), 0.02, 1);
     left = max(left - poor * h.poor * n, 0);
     let again = clamp(left / n / (1 + 4 * h.lent), 0.5 * AGAIN, MOST_AGAIN);
-    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (if rays::world.kosmos { max(can - 100 * scouts, 0.3 * can) } else { can * 1.2 }) as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING, bounces: bounces as! i32, .. };
+    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (if rays::world.kosmos { max(can - 100 * scouts, 0.3 * can) } else { can * 1.2 }) as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING, bounces: bounces as! i32, fills: fills as! i32, .. };
 }
