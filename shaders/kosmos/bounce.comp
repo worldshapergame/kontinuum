@@ -38,7 +38,7 @@ void main() {
     Camera c = cameras[pc.now];
     float deep = deep_of(s.x);
     vec3 at = along(c, vec2(pixel) + inside_of(s.x)) * deep, n = direction(s.y), sun = vec3(pc.a, pc.b, pc.c);
-    float far_off = length(at), size = EYE.pixel * far_off;
+    float far_off = long_of(at), size = EYE.pixel * far_off;
     if (far_off > 1e30) return;
     // Which patch, and how many rays it has sent. The directions of one patch follow each other so that they are spread evenly: that needs far fewer rays than throwing dice.
     int level = patch_level(far_off);
@@ -59,7 +59,7 @@ void main() {
     int f = 0;
     vec3 start = from;
     float size_there = size;
-    while (max(max(abs(start.x), abs(start.y)), max(abs(start.z), size_there)) > END) { start *= 1.0 / 65536.0; size_there *= 1.0 / 65536.0; f++; }
+    for (int go = 0; go < 8 && max(widest(start), size_there) > END; go++) { start *= 1.0 / 65536.0; size_there *= 1.0 / 65536.0; f++; }
     Found r = walk(EYE.at[f].xyz + uvec3(ivec3(floor(start))), f, d, 0.0, 4.0 * size_there, 0.1, MAX_LEVEL, 1000);
     if (r.missing) return;                                                       // stone is still being made there: nobody knows yet if it is dark
     float comes = STARS;                                                         // from the sky
@@ -70,14 +70,14 @@ void main() {
             vec3 hit = from + d * t, m = direction(r.look);
             float width = max(0.1 * t, 4.0 * size);
             if (dot(m, d) > 0.0) m = normalize(m - 1.5 * dot(m, d) * d);         // the slope of a large cell may look the wrong way
-            if (length(hit) > 1e30) return;
+            if (long_of(hit) > 1e30) return;
             if (dot(m, sun) > 0.0) {
                 Found q = walk_to_sun(hit, m, sun, width * 0.12, 0.05);
                 if (q.missing) return;                                           // stone is still being made there: another time
                 if (q.t > 1e29) there = 2.2 * dot(m, sun);
             }
-            vec4 l = light_at(hit, patch_level(max(length(hit), far_off)), many);
-            if (l.x < 0.0) l = light_at(hit, patch_level(max(length(hit), far_off)) + 2, many);
+            vec4 l = light_at(hit, patch_level(max(long_of(hit), far_off)), many);
+            if (l.x < 0.0) l = light_at(hit, patch_level(max(long_of(hit), far_off)) + 2, many);
             if (l.x < 0.0) l = light_at(at, level + 2, many);                     // nobody knows it: about as here
             there += l.x < 0.0 ? 0.1 : reaches(l, m);
             comes = 0.47 / 3.1416 * there;

@@ -23,7 +23,7 @@ float much_of(uint w) { return exp2(float(w & 131071u) / 4096.0 - 24.0); }
 #define USED uint(pc.turn >> 6 & 127)
 
 // The size of a patch at this distance: 2^level units of frame 0.
-int patch_level(float far_off) { return max(int(floor(log2(PATCH_SIZE * EYE.pixel * far_off))), 1); }
+int patch_level(float far_off) { return int(clamp(floor(log2(max(PATCH_SIZE * EYE.pixel * far_off, 1.0))), 1.0, 130.0)); }
 // The corner of the grid of patches below a place (units of frame 0, seen from the eye), and how far inside it is. f, k: a grid of 2^k units of frame f.
 uvec3 patch_corner(vec3 at, int level, out vec3 inside) {
     int f = 0, k = level;

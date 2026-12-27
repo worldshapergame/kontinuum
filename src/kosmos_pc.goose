@@ -11,7 +11,7 @@ import hand;
 import kept;
 namespace kosmos_pc;
 
-let debug = true;
+let debug = false;                        // true: every picture says what it did
 // One picture. Gives back its numbers.
 fn one(share: rays::Share, fresh: bool) -> rays::Count {
     kosmos::aim();
@@ -107,7 +107,7 @@ fn compared(fine: f64) -> rays::Match {
 }
 
 // Ways to move, for `replay`: what happens in one 120th of a second.
-let MOVES: const u8[:][8] = ["looking around", "turning fast", "zooming in from standing", "zooming out from standing", "zooming in, deep", "walking fast", "zooming in from space", "zooming in and turning"];
+let MOVES: const u8[:][12] = ["looking around", "turning fast", "zooming in from standing", "zooming out from standing", "zooming in, deep", "walking fast", "zooming in from space", "zooming in and turning", "carving while turning", "zooming in at full speed", "zooming out at full speed", "zooming in, as fast as fingers can"];
 fn start_at(size: f64, pitch: f64) {
     kosmos::stand(rays::Vec { 0.3, 0.8, 0.52 }, clamp(size, 0.5, 1e6));
     if size > 1e6 { let up, off = kosmos::from_planet(kosmos::EYE); kosmos::you.ahead = up * -1; kosmos::you.right = rays::unit(rays::cross(kosmos::you.ahead, rays::Vec { 0, 1, 0.1 })); kosmos::square(); }
@@ -119,8 +119,8 @@ fn start_at(size: f64, pitch: f64) {
     }
 }
 fn begin_move(kind: i64) {
-    let size: f64[8] = [1.7, 1.7, 1.7, 1.7, 1e-60, 1.7, 1e8, 0.01];
-    let pitch: f64[8] = [-0.1, -0.1, -0.5, -0.2, -0.9, -0.1, 0, -0.9];
+    let size: f64[12] = [1.7, 1.7, 1.7, 1.7, 1e-60, 1.7, 1e8, 0.01, 1.7, 1.7, 1.7, 1.7];
+    let pitch: f64[12] = [-0.1, -0.1, -0.5, -0.2, -0.9, -0.1, 0, -0.9, -0.7, -0.5, -0.2, -0.5];
     start_at(size[kind], pitch[kind]);
 }
 fn move_on(kind: i64, t: f64) {
@@ -131,6 +131,16 @@ fn move_on(kind: i64, t: f64) {
     if kind == 3 { kosmos::zoom(0.5, 0.5, 2 * dt); }
     if kind == 5 { kosmos::glide(kosmos::you.ahead, kosmos::log2_(5 * dt) + 11); }
     if kind == 7 { kosmos::zoom(0.4, 0.4, -1.5 * dt); kosmos::turn_head(0.5 * dt, 0); }
+    if kind == 8 {
+        kosmos::turn_head(0.1 * dt, 0);
+        let u = (t % 1) * 1.05; let down = u < 1;
+        hand::kind = if t % 2 < 1 { hand::CARVE } else { hand::ADD };
+        if down { hand::did(if hand::busy { hand::MOVED } else { hand::DOWN }, 0.2 + 0.6 * u, 0.35 + 0.15 * sin(u * 7) + 0.1 * (t % 3)); } else if hand::busy { hand::did(hand::UP, 0.8, 0.5); }
+        hand::step();
+    }
+    if kind == 9 { kosmos::zoom(0.5, 0.6, -6 * dt); }
+    if kind == 10 { kosmos::zoom(0.5, 0.5, 6 * dt); }
+    if kind == 11 { kosmos::zoom(0.5, 0.6, -10 * dt); }
 }
 
 // How a moving picture would hold up on the phone: each part of the work costs what it costs there (docs/11, run 3), and the app decides from that how much it does. Then the last picture
@@ -148,8 +158,10 @@ fn replay(kind: i64, seconds: f64, clock: f64, software: bool) -> i32 {
     let many = (seconds * 120) as i64;
     for i in many {
         if counts.len >= 4 { let n = counts.len - 3; kosmos::learned(h, cost[n * 7..n * 7 + 7], rays::world.turn - 3, pixels[n], rooms[n]); }
+        hold::extra = hand::needs(h.node);
         let s = hold::choose(h);
         move_on(kind, i / 120.0);
+        kosmos::keep_out();
         let c = one(s, i == 0);
         let turn = (rays::world.turn - 1) & 7;
         let jobs = phone::word(phone::TOLD, 512 + turn * 16 + 14) as f64; let again = phone::word(phone::TOLD, 512 + turn * 16 + 12) as f64;
@@ -187,12 +199,6 @@ fn one_with(down: bool, x: f64, y: f64, fresh: bool) -> rays::Count {
     phone::end();
     return rays::count_of(rays::world.turn - 1);
 }
-fn sum_of_picture() -> u32 {                // of the newest picture
-    if phone::begin() { phone::copy_picture(false, phone::TOLD); phone::end(); }
-    var c: u32 = 2166136261;
-    for i in rays::world.room as i64 { c = (c ^ phone::word(phone::TOLD, i)) * 16777619; }
-    return c;
-}
 fn rest(many: i64) { for i in many { one(rays::Share { .. }, false); } }
 
 // Carves, adds, saves, loads and takes back, at one size.
@@ -218,6 +224,7 @@ fn works(size: f64, name: i64) -> i32 {
         if s == 2 { save(str("hand", name, "_1")); }
     }
     kosmos::keep_out();
+    while kosmos::has_work() { rest(1); }
     rest(24);
     save(str("hand", name, "_2"));
     let bad, sky = against_rule(5);
@@ -232,10 +239,8 @@ fn works(size: f64, name: i64) -> i32 {
     kosmos::forget_all = true; kosmos::anchored = false;
     kosmos::measure();
     settle_down(100);
-    let before = sum_of_picture();
     save(str("hand", name, "_3"));
     let near = kosmos::you.near;
-    
     far::forget_strokes();
     kosmos::zoom(0.5, 0.5, 3);
     if !kept::from_file(file[..]) { print("  WRONG: the file cannot be read"); return 1; }
@@ -243,12 +248,12 @@ fn works(size: f64, name: i64) -> i32 {
     kosmos::measure();
     settle_down(100);
     save(str("hand", name, "_4"));
-    let after = sum_of_picture();
+    let bad1, sky1 = against_rule(5);
     let again = kept::whole_file(far::strokes());
     var same = again == file.len;
     if same { for i in again { if kept::file[i] != file[i] { same = false; } } }
-    print("  loaded: near ", near, " and ", kosmos::you.near, ", pictures ", if before == after { "the same" } else { "NOT the same" }, ", written again ", if same { "the same" } else { "NOT the same" }, " bytes: ", again);
-    if !same || abs(near - kosmos::you.near) > 0.02 * near { wrong += 1; print("  WRONG: the file does not hold what was there"); }
+    print("  loaded: ", near, " units from the stone, before ", kosmos::you.near, "; wrong ", bad1, " %, written again ", if same { "the same" } else { "NOT the same" }, " bytes: ", again);
+    if !same || bad1 > 3 || abs(near - kosmos::you.near) > 0.02 * near { wrong += 1; print("  WRONG: the file does not hold what was there"); }
     // A damaged file must not be taken for a good one.
     var broken = copy(file);
     broken[broken.len / 2] = broken[broken.len / 2] ^ 16;
@@ -258,7 +263,7 @@ fn works(size: f64, name: i64) -> i32 {
     let strokes = far::strokes();
     hand::taking = strokes;
     var pictures = 0;
-    while hand::taking > 0 && pictures < 2000 { one_with(false, 0, 0, false); pictures += 1; }
+    while (hand::taking > 0 || kosmos::has_work()) && pictures < 2000 { one_with(false, 0, 0, false); pictures += 1; if debug { print("    back ", phone::now(), " ", rays::count_of(rays::world.turn - 1), " ", kosmos::next_work, " of ", kosmos::works.len, " parts ", kosmos::works[min(kosmos::next_work, kosmos::works.len - 1)], " again ", phone::word(phone::TOLD, 512 + ((rays::world.turn - 1) & 7) as i64 * 16 + 12), " near ", kosmos::you.near); } }
     rest(24);
     save(str("hand", name, "_5"));
     let bad2, sky2 = against_rule(5);
@@ -270,6 +275,108 @@ fn works(size: f64, name: i64) -> i32 {
     return wrong;
 }
 
+// A new kosmos as the app opens it (play::run), on a chip that is far too slow: the first pictures.
+fn opens(number: i64) -> i32 {
+    let start = (number * 2654435761) as u32;
+    kept::start = start; far::start_number(start);
+    kosmos::stand(rays::Vec { 0.3, 0.8, 0.52 }, 1.7);
+    kosmos::turn_head(0, -0.22);
+    kosmos::anchored = false; kosmos::forget_all = true;
+    kosmos::keep_out();
+    var h = hold::Hold { .. };
+    hold::goal = 250;
+    rays::set_size(hold::least_size());
+    var cost: f64[>..] = []; var pixels: f64[>..] = []; var rooms: f64[>..] = [];
+    let first = kosmos::first_view(100);
+    print("first view: ", first, " pictures, ", rays::count_of(rays::world.turn - 1), " nodes ", phone::word(phone::CONTROL, 0));
+    save(str("open", number, "_00"));
+    for i in 40 {
+        if i >= 4 { let n = i - 3; kosmos::learned(h, cost[n * 7..n * 7 + 7], rays::world.turn - 3, pixels[n], rooms[n]); }
+        hold::extra = hand::needs(h.node);
+        let s = hold::choose(h);
+        let c = one(s, false);
+        let n = rays::world.pixels as f64; let slow = 0.00005;
+        let ms: f64[7] = [2.0 * n * slow, 3.6 * n * slow, c.rays * 137.0 * slow, (c.suns + c.scouts) * 137.0 * slow, c.wishes * 390.0 * slow, 0.9 * n * slow, 20];
+        for x in ms { cost.push(x); }
+        pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
+        print("    ", i, ": ", c, " nodes ", phone::word(phone::CONTROL, 0), " path ", phone::word(phone::CONTROL, 20), " fine ", h.fine);
+        if i == 0 || i == 2 || i == 5 || i == 10 || i == 20 || i == 39 { save(str("open", number, "_", 10 + i)); }
+    }
+    let m = compared(1);
+    print("start ", number, ": first view after ", first, " pictures. Some pictures later on a slow chip: ", m.far_shape, " % shape and ", m.far_light, " % light against the right one; blotches ", m.blotch, " %");
+    return if m.far_shape > 20 || m.blotch > 16 { 1 } else { 0 };
+}
+
+// So many minutes of play with the costs of the phone: looking, turning, walking, zooming from the ground into the deep and out to space, carving, adding and taking back. After two minutes the
+// chip gets hot and slower, down to 60 % of its best. Does every picture come in time, does the memory hold, and is the stone still right at the end? Pictures are small (128 x 280), and each
+// pixel costs 16 times as much for that.
+fn long_run(minutes: i64) -> i32 {
+    kept::start = 7; far::start_number(7);
+    start_at(1.7, -0.3);
+    kosmos::forget_all = true;
+    kept::begin();
+    var h = hold::Hold { .. };
+    rays::set_size(hold::least_size());
+    if kosmos::first_view(100) == 0 { return 1; }
+    let ns_ = 0.000001 * 569344.0 / rays::world.room;
+    var cost: f64[>..] = []; var sums: f64[>..] = [];
+    var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];
+    var late = 0; var all_late = 0; var width = 0.0; var fine = 0.0; var most_used = 0.0; var wrong: i32 = 0; var worst = 0.0; var second_worst: i64 = 0;
+    let dt = 1.0 / 120;
+    let way_in: f64[5] = [2, 6, 4, 8, 3]; let way_out: f64[5] = [3, 5, 6, 4, 5];
+    for i in minutes * 7200 {
+        let t = (i % 2400) / 120.0; let round = i / 2400;                        // one round takes 20 seconds
+        let minute = i / 7200.0;
+        let clock = 1 - 0.4 * clamp((minute - 2) / 2, 0, 1);
+        let ns = ns_ / clock;
+        if i >= 4 { let turn = rays::world.turn - 3; let k = (turn & 7) as i64; kosmos::learned(h, cost[(i - 3) % 8 * 7..(i - 3) % 8 * 7 + 7], turn, pixels[k], rooms[k]); }
+        hold::extra = hand::needs(h.node);
+        let s = hold::choose(h);
+        var down = false; var x = 0.0; var y = 0.0;
+        if t < 3 { move_on(0, t); }
+        else if t < 5 { move_on(1, t); }
+        else if t < 9 { if kosmos::you.size > 11 - 200 { kosmos::zoom(0.45, 0.6, -way_in[round % 5] * dt); } }
+        else if t < 11 { hand::kind = hand::CARVE; down = t < 10.9; x = 0.2 + 0.3 * (t - 9); y = 0.5 + 0.1 * sin(3 * t); }
+        else if t < 13 { kosmos::glide(kosmos::you.ahead, kosmos::log2_(2 * dt) + kosmos::you.size); }
+        else if t < 15 { hand::kind = hand::ADD; down = t < 14.9; x = 0.8 - 0.3 * (t - 13); y = 0.6 + 0.08 * cos(4 * t); }
+        else { if kosmos::you.size < 60 { kosmos::zoom(0.5, 0.5, way_out[round % 5] * dt); } }
+        if i % 7200 == 7000 { hand::taking = 1; }
+        kosmos::keep_out();
+        kosmos::aim();
+        if down { hand::did(if hand::busy { hand::MOVED } else { hand::DOWN }, x, y); } else if hand::busy { hand::did(hand::UP, x, y); }
+        hand::step();
+        if !phone::begin() { return 1; }
+        let k = (rays::world.turn & 7) as i64;
+        let n = rays::world.pixels as f64;
+        pixels[k] = n; rooms[k] = if s.room > 0 { s.room } else { 1e9 };
+        kosmos::picture(s, false);
+        if !phone::end() { return 1; }
+        let c = rays::count_of(rays::world.turn - 1);
+        let turn = (rays::world.turn - 1) & 7;
+        let jobs = phone::word(phone::TOLD, 512 + turn * 16 + 14) as f64; let again = phone::word(phone::TOLD, 512 + turn * 16 + 12) as f64;
+        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 390 * ns, c.rays * 137.0 * ns, 0.03 + (c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];
+        var sum = 0.0;
+        for v, j in ms { sum += v; if cost.len < 56 { cost.push(v); } else { cost[i % 8 * 7 + j] = v; } }
+        sums.push(sum); if sum > 8.333 { late += 1; }
+        if sum > worst { worst = sum; second_worst = i; }
+        if debug && sum > 9 { print("    late ", i, " round ", round, " second ", t, ": ms ", ms, " width ", rays::world.width, " ", c, " again ", again, " jobs ", jobs, " size ", kosmos::you.size - 11, " low ", kosmos::you.low, " path ", phone::word(phone::CONTROL, 20)); }
+        width += rays::world.width; fine += h.fine; most_used = max(most_used, hold::used());
+        if i % 7200 == 7199 {
+            print("minute ", i / 7200 + 1, ": clock ", clock, ", late ", late, " of 7200, middle ", numbers::middle(sums), " ms, slowest 1 % ", numbers::at_share(sums, 0.99), ", slowest ", worst, " (second ", (second_worst % 2400) / 120.0, " of round ", second_worst / 2400, "), width ", 100 * width / 7200 / rays::world.most_width, " %, voxel ", fine / 7200, ", memory at most ", 100 * most_used, " %, strokes ", far::strokes(), ", file ", kept::whole_file(hand::whole()), " bytes");
+            all_late += late; late = 0; width = 0; fine = 0; most_used = 0; worst = 0; sums.clear();
+        }
+    }
+    rest(30);
+    save("long");
+    let bad, sky = against_rule(5);
+    let m = compared(1);
+    save("long_right");
+    let c = one(rays::Share { .. }, false);
+    print("after ", minutes, " minutes: late ", 100.0 * all_late / (minutes * 7200), " %; wrong ", bad, " % against the rule, sky ", sky, " %, ", m.far_shape, " % shape and ", m.far_light, " % light against a new picture");
+    if bad > 3 || 100.0 * all_late > minutes * 72 { wrong += 1; print("  WRONG"); }
+    return wrong;
+}
+
 // Pictures at many sizes, from the ground to space and into the deep, each traced from nothing and compared with the exact rule.
 export fn kosmos_check(software: bool, only: i32) -> i32 {
     var text: u8[>..] = [];
@@ -277,6 +384,8 @@ export fn kosmos_check(software: bool, only: i32) -> i32 {
     phone::gpu_about(text); print(text);
     var wrong: i32 = 0;
     if only >= 100 { return replay(only / 100 - 1, (only % 100) / 10.0, if software { 0.8 } else { 1.0 }, software); }
+    if only >= 70 { return long_run(if only == 70 { 10 } else { only - 70 }); }
+    if only >= 60 { return opens(only); }
     if only >= 50 { let at: f64[8] = [1.7, 1e-6, 1e-15, 1e-60, 300, 3e6, 2e4, 1e-300]; wrong = works(at[only - 50], only - 50); text.clear(); phone::trouble(text); if text.len > 0 { print("WRONG: ", text); wrong += 1; } return wrong; }
     let sizes: f64[10] = [0.5, 1.7, 100, 20000, 3000000, 1e-6, 1e-15, 1e-60, 1e10, 1e21];
     for size, i in sizes {

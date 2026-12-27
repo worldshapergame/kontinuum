@@ -23,7 +23,11 @@ void main() {
     uvec2 s = seen[i];
     Camera c = cameras[pc.now];
     vec3 n = direction(s.y), sun = vec3(pc.a, pc.b, pc.c), at = along(c, vec2(pixel) + inside_of(s.x)) * deep_of(s.x);
+#ifdef KOSMOS
+    float size = c.ahead.w * long_of(at);
+#else
     float size = c.ahead.w * length(at);
+#endif
     // 4 pixels off the ground, so that the ray does not meet the cell it starts from. Its cells may be 4 pixels large.
 #ifndef KOSMOS
     uvec3 eye = uvec3(c.eye.xyz), from = eye + uvec3(ivec3(floor(at + n * (8.0 * size + 3.0))));

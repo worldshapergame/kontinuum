@@ -17,6 +17,7 @@ fn goal_now(h: Hold&) -> f64 {
     if h.slow == 60 && h.colour > 0.93 * h.slow_at { h.slow = 240; }              // half a second, and it is not faster: a hot chip stays slow, however much it has to do
     return if h.slow > 0 && h.slow < 240 { goal * WAKING } else { goal };         // for 2 seconds at most, and 10 seconds later again
 }
+var extra: f64 = 0;                         // ms of other work in the next picture: the brush of Stage 1
 let AGAIN = 0.008;                          // at least this share of the pixels is looked at again in each picture: each one about once a second
 let MOST_AGAIN = 0.04;
 let FOR_SCOUTS = 0.18;                       // so much of the work for rays may look ahead, to land that will soon come into view
@@ -108,13 +109,13 @@ fn choose(h: Hold&) -> rays::Share {
         rays::set_size(width);
     }
 
-    let need = h.last + rays::world.pixels * (h.pixel + h.ray * least_work(h));
+    let need = h.last + extra + rays::world.pixels * (h.pixel + h.ray * least_work(h));
     h.for_nodes = clamp((goal - need) / goal, LEAST_NODES, FOR_NODES);
     let nodes = limit(h);
     h.fine = finer(h.fine, h.asked, nodes);
 
     let n = rays::world.pixels as f64;
-    let others = h.last + h.node * min(h.asked, nodes) + n * h.pixel;             // ms for everything but rays
+    let others = h.last + extra + h.node * min(h.asked, nodes) + n * h.pixel;             // ms for everything but rays
     let good = least_work(h) * n;
     var can = max((goal - others) / h.ray, good);                                 // work for rays
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.

@@ -192,16 +192,8 @@ fn run(version: const u8[:]) -> i32 {
     minutes.clear(); minutes.push(Minute { .. }); shown = 0; second = 0; second_from = phone::now(); minute_from = second_from; rate = 0;
     var h = hold::Hold { .. };
     rays::set_size(hold::least_size());
-    // No loading: a third of a second for the first view, and it is there. Everything finer comes while you look.
-    let begun = phone::now();
-    var first = 0;
-    while first < 3 || phone::now() - begun < 0.33 && first < 40 {
-        kosmos::aim();
-        if !phone::begin() { return 1; }
-        kosmos::picture(rays::Share { .. }, first == 0);
-        if !phone::end() { return 1; }
-        first += 1;
-    }
+    // No loading: a fifth of a second for the first view, and it is there. Everything finer comes while you look.
+    if kosmos::first_view(if software { 1.5 } else { 0.2 }) == 0 { return 1; }
     phone::forget_shown();
     let start = phone::now();
     var t = 0.0;                             // in whole 120ths of a second, so that the movement is even
@@ -220,16 +212,17 @@ fn run(version: const u8[:]) -> i32 {
             let m = &minutes[minutes.len - 1];
             m.ms += sum; m.width += rays::world.width; m.fine += h.fine; m.clock += h.best / max(h.colour, 0.000000001);
         }
+        hand::kind = if asked(12) > 0 { hand::ADD } else { hand::CARVE };
+        let back = asked(13) as i64 as! i32;
+        if back > 0 { hand::taking = min(hand::taking + back, hand::whole()); }
+        loop { var x = 0.0; var y = 0.0; let what = finger(x, y); if what == 0 { break; } hand::did(what, x, y); }
+        hold::extra = hand::needs(h.node);
         let s = hold::choose(h);
         let dt = clamp(floor((phone::now() - start - t) * 120 + 0.5), 1, 12) / 120;
         t += dt;
         if phone::now() - start - t > 0.2 { t = phone::now() - start; }          // it stood still for a while: do not run after the lost time
         move(dt);
         kosmos::aim();
-        hand::kind = if asked(12) > 0 { hand::ADD } else { hand::CARVE };
-        let back = asked(13) as i64 as! i32;
-        if back > 0 { hand::taking = min(hand::taking + back, hand::whole()); }
-        loop { var x = 0.0; var y = 0.0; let what = finger(x, y); if what == 0 { break; } hand::did(what, x, y); }
         let done = hand::step();
         let i = (rays::world.turn & 7) as i64;
         pixels[i] = rays::world.pixels; rooms[i] = if s.room > 0 { s.room } else { 1e9 };

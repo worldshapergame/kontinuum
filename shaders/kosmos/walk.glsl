@@ -63,7 +63,7 @@ Found walk(uvec3 start, int f, vec3 d, float t, float size0, float size1, int to
     for (int guard = 0; guard < 3072; guard++) {
         int shift = level - 16 * f, s = shift;
         uvec3 c = p;
-        if (s > 28) { int g = f; do { c = up(c, g); g++; s -= 16; } while (s > 28); }
+        if (s > 28) { int g = f; for (int go = 0; go < FRAMES && s > 28; go++) { c = up(c, g); g++; s -= 16; } }
         c = c >> s & 3u;
         bool high = c.z > 1u;
         uint word = high ? n.y : n.x, bit = c.x | c.y << 2 | (c.z & 1u) << 4;
@@ -150,7 +150,7 @@ Found walk(uvec3 start, int f, vec3 d, float t, float size0, float size1, int to
 // A ray from the eye. t: units of frame 0 that are known to be empty.
 Found walk_from_eye(vec3 d, float t, float size1) {
     int f = 0;
-    while (t > END) { t *= 1.0 / 65536.0; f++; }
+    for (int go = 0; go < 8 && t > END; go++) { t *= 1.0 / 65536.0; f++; }
     return walk(EYE.at[f].xyz, f, d, t, 0.0, size1, MAX_LEVEL, 1000);
 }
 float whole_way(Found f) { return f.t > 1e29 ? SKY : min(f.t * exp2(16.0 * float(min(f.f, 7))), FARTHEST); }       // in units of frame 0
@@ -159,8 +159,8 @@ float whole_way(Found f) { return f.t > 1e29 ? SKY : min(f.t * exp2(16.0 * float
 // Deep down it is a long way up to the sky, through all sizes. But all rays that begin near the eye share it: beyond frame 0 one ray for the whole picture is enough (beyond.comp).
 #define SUN_LEVEL min(30 - EYE.low, MAX_LEVEL)
 Found walk_to_sun(vec3 at, vec3 n, vec3 sun, float size, float wide) {
-    int f = 0, last = max(max(abs(at.x), abs(at.y)), abs(at.z)) < 2097152.0 ? 0 : 1000;
-    while (max(max(abs(at.x), abs(at.y)), max(abs(at.z), size)) > END) { at *= 1.0 / 65536.0; size *= 1.0 / 65536.0; f++; }
+    int f = 0, last = widest(at) < 2097152.0 ? 0 : 1000;
+    for (int go = 0; go < 8 && max(widest(at), size) > END; go++) { at *= 1.0 / 65536.0; size *= 1.0 / 65536.0; f++; }
     uvec3 from = EYE.at[f].xyz + uvec3(ivec3(floor(at + n * (8.0 * size + 3.0))));
     Found r = walk(from, f, sun, 0.0, 4.0 * size, wide, SUN_LEVEL, last);
     if (r.t > 1.5e30) { r.t = state.sun_beyond == 1u ? SKY : END; r.missing = state.sun_beyond == 0u; }

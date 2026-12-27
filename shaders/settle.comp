@@ -37,10 +37,11 @@ bool other_light(ivec2 old, uint than) {      // does this old pixel see stone w
 }
 
 #ifdef KOSMOS
-float apart(vec3 a, vec3 b, vec3 c, vec3 d) {                                   // the shortest way between two straight lines, from a to b and from c to d
+float apart(vec3 a, vec3 b, vec3 c, vec3 d, out float t) {                      // the shortest way between two straight lines, from a to b and from c to d. t: where on the second one
     vec3 u = b - a, v = d - c, w = a - c;
     float uu = dot(u, u), uv = dot(u, v), vv = dot(v, v), uw = dot(u, w), vw = dot(v, w), all = uu * vv - uv * uv;
-    float s = all > 1e-6 * uu * vv ? clamp((uv * vw - vv * uw) / all, 0.0, 1.0) : 0.0, t = vv > 0.0 ? clamp((uv * s + vw) / vv, 0.0, 1.0) : 0.0;
+    float s = all > 1e-6 * uu * vv ? clamp((uv * vw - vv * uw) / all, 0.0, 1.0) : 0.0;
+    t = vv > 0.0 ? clamp((uv * s + vw) / vv, 0.0, 1.0) : 0.0;
     s = uu > 0.0 ? clamp((uv * t - uw) / uu, 0.0, 1.0) : 0.0;
     return length(w + u * s - v * t);
 }
@@ -52,7 +53,11 @@ void main() {
     if (me == 0u) { many = load = lent = holes = poor = cracks = checks = 0u; light[0] = light[1] = 0u; }
     barrier();
 
+#ifdef KOSMOS
+    uvec2 s = uvec2(0u, EMPTY | GUESS | UNLIT | LIT);                           // where nothing is known, light is the better guess: most ground lies in the sun
+#else
     uvec2 s = uvec2(0u, EMPTY | GUESS | UNLIT);
+#endif
     bool hole = (pc.flags & 16) != 0, crack = false;
     ivec2 from = ivec2(-9);                                                     // the old pixel that this one comes from
     if (!hole) {
@@ -93,17 +98,33 @@ void main() {
         Camera c = cameras[pc.now];
         vec3 d = along(c, vec2(pixel) + 0.5), sun = vec3(pc.a, pc.b, pc.c);
         float pixel_size = c.ahead.w * length(d);
+        bool stone = (s.y & EMPTY) == 0u, in_sun = stone && dot(direction(s.y), sun) > 0.0;
         for (int k = 0; k < EYE.edits; k++) {
+            int code = how(k);
+            bool pair = (code & PAIR) != 0, added = (code & ADDS) != 0;
             vec3 a = EYE.edit[k][0].xyz, b = EYE.edit[k][1].xyz;
-            float r = EYE.edit[k][0].w, deep = (s.y & EMPTY) != 0u ? 1e8 : min(deep_of(s.x) / r, 1e8);        // from here on the brush is 1 wide
+            float r = EYE.edit[k][0].w, deep = stone ? min(deep_of(s.x) / r, 1e8) : 1e8;                      // from here on the brush is 1 wide
             a /= r; b /= r;
-            vec3 p = d * deep;
-            float wide = 1.1 + 4.0 * pixel_size * min(deep, length(a) + length(b)) + 4.0 / r;
-            bool added = EYE.edit[k][1].w > 0.5;
-            float off = apart(added ? vec3(0.0) : p, p, a, b);
-            if (off < wide) { hole = true; s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT); break; }
-            if ((s.y & EMPTY) == 0u && off < wide + 12.0 * pixel_size * deep * pc.fine) s.y |= POOR | UNLIT;       // the cells beside the change lean a little otherwise now
-            if ((s.y & EMPTY) == 0u && dot(direction(s.y), sun) > 0.0 && apart(p, p + sun * (length(p - a) + length(p - b) + 2.0), a, b) < wide) s.y |= UNLIT;
+            vec3 p = d * deep, light = p + sun * (length(p - a) + length(p - b) + 2.0);
+            float dot_here = pixel_size * deep, wide = 1.1 + 4.0 * pixel_size * min(deep, length(a) + length(b)) + 4.0 / r, t, all = length(b - a);
+            if (!pair) {
+                float off = apart(added && (code & QUIET) == 0 ? vec3(0.0) : p, p, a, b, t);
+                bool part = in_part(code, t * all, all, 3.0 * min(dot_here, 1.0));
+                if ((code & QUIET) != 0) { if (stone && part && off < wide) s.y |= POOR; continue; }
+                if (part && off < wide) { hole = true; s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT); break; }
+                if (stone && part && off < wide + 12.0 * dot_here * pc.fine) s.y |= POOR | UNLIT;                // the cells beside the change lean a little otherwise now
+                if (in_sun && apart(p, light, a, b, t) < wide && in_part(code, t * all, all, 0.2)) s.y |= UNLIT;
+            } else {                                                            // as it was, and as it is: only where the two differ
+                k++;
+                vec3 a2 = EYE.edit[k][0].xyz / r, b2 = EYE.edit[k][1].xyz / r;
+                float fine = 0.3 * pixel_size * min(deep, length(a) + length(b)), was = apart(p, p, a, b, t), now = apart(p, p, a2, b2, t);
+                bool other = abs(was - now) > fine;
+                if (other && min(was, now) < wide && max(was, now) > 0.9 - 4.0 * dot_here) hole = true;
+                if (added && !hole) { float one = apart(vec3(0.0), p, a, b, t), two = apart(vec3(0.0), p, a2, b2, t); hole = abs(one - two) > fine && min(one, two) < wide; }
+                if (hole) { s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT); break; }
+                if (stone && other && min(was, now) < wide + 12.0 * dot_here * pc.fine) s.y |= POOR | UNLIT;
+                if (in_sun) { float one = apart(p, light, a, b, t), two = apart(p, light, a2, b2, t); if (abs(one - two) > fine && min(one, two) < wide) s.y |= UNLIT; }
+            }
         }
     }
 #endif

@@ -11,6 +11,16 @@ not how fast they are. The last moving picture of each view is saved as build/te
                       N: 100 looking around, 200 turning fast, 300 walking fast, plus tenths of a second: 210 is the fast turn after 1 second. clock: 1.0 is the best speed of
                       the chip, 0.45 as slow as in run 3. Without it: it starts at its best and slows down when it has time to spare. Saves the picture, and beside it the right one, as .png
   run.py swift        small, with SwiftShader, which has a compiler of its own. In 0.1.2 one loop was right here and wrong on lavapipe: so all three have to agree
+
+Stage 1, the endless stone. `newer`, `swift` and `checked` go with `kosmos`, too:
+
+  run.py places       the long numbers and the rule of the ground without a graphics chip, down to 10^-900 m: about 10 seconds
+  run.py kosmos [N ...]   small pictures. 0 to 8: views from standing to space and into the deep, each against the exact rule. 50 to 57: carve, add, save, load, a damaged file, undo,
+                      at eight sizes from 10^-300 m to 3000 km. 60 to 67: a new kosmos with other numbers, on a slow chip. 71 to 79: so many minutes of play with the costs of the phone, 70: ten
+                      (about 25 minutes, in one thread). Without N: a choice of them that takes about two minutes
+  run.py kosmos replay [N ...]    as `replay` above, for the endless stone. N: 100 looking around, 200 turning fast, 300 zooming in from standing, 400 zooming out, 500 zooming in at 10^-60 m,
+                      600 walking, 700 zooming in from space, 800 zooming in and turning, 900 carving while turning, 1000 and 1100 zooming in and out as fast as the keys
+                      go, 1200 as fast as fingers can, plus tenths of a second
 """
 import concurrent.futures
 import os
@@ -32,17 +42,37 @@ def png(file, width, height, rgba):
     file.write_bytes(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
 
+def places(out):
+    """tests/place.cpp, at several depths side by side."""
+    program = out / 'place'
+    build.run(['c++', *(f for f in build.PLACE if f != '-c'), '-o', program, build.ROOT / 'tests/place.cpp', '-lm'], 'the test of the long numbers')
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 2) as pool:
+        all_done = list(pool.map(lambda low: subprocess.run([program, *low], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True), [[]] + [[str(n)] for n in (-8, -40, -100, -300, -700, -1000, -2500)]))
+    for done in all_done:
+        print(done.stdout.strip())
+    bad = sum(done.returncode != 0 for done in all_done)
+    print(f'{len(all_done) - bad} of {len(all_done)} right')
+    sys.exit(bad != 0)
+
+
 def main():
     out = build.BUILD / 'test'
     out.mkdir(parents=True, exist_ok=True)
     args = sys.argv[1:]
+    if 'places' in args:
+        places(out)
     large = 'large' in args
     replay = 'replay' in args
     only = [int(a) for a in args if a.isdigit()]
     clock = next((a for a in args if '.' in a), '0')                                       # with a point: 0.45 or 1.0
     large = large or replay
     cores = os.cpu_count() or 2
-    jobs, together = only or ([120, 210, 315] if replay else list(range(4 if large else 8))), cores if replay else 2 if large else cores
+    kosmos = 'kosmos' in args
+    if kosmos:
+        jobs = [10000 + n for n in only or (103, 303, 903, 1003)] if replay else only or [1, 2, 4, 5, 7, 8, 50, 52, 54, 55, 57, 60, 62]
+        together = 1 if replay else cores
+    else:
+        jobs, together = only or ([120, 210, 315] if replay else list(range(4 if large else 8))), cores if replay else 2 if large else cores
     driver = build.part('lavapipe') / 'usr'
     env = dict(os.environ, LD_LIBRARY_PATH=f'{driver}/lib/x86_64-linux-gnu', VK_DRIVER_FILES=f'{driver}/share/vulkan/icd.d/lvp_icd.json', VK_LAYER_PATH=f'{driver}/share/vulkan/explicit_layer.d',
                XDG_RUNTIME_DIR=str(out), MESA_SHADER_CACHE_DIR=str(out / 'cache'), LP_NUM_THREADS=str(max(cores // together, 1)))
@@ -58,7 +88,8 @@ def main():
     out.mkdir(exist_ok=True)
 
     def one(job):
-        done = subprocess.run([program, 'large' if large else 'small', str(job), *([clock] if replay else [])], cwd=out, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+        how = ['kosmos', str(job)] if kosmos else ['large' if large else 'small', str(job), *([clock] if replay else [])]
+        done = subprocess.run([program, *how], cwd=out, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
         return done.returncode, done.stdout
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(together) as pool:

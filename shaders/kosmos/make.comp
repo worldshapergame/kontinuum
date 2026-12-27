@@ -52,7 +52,7 @@ void main() {
     uint i = gl_LocalInvocationIndex;
 #ifdef REDO
     int round = pc.lead_x;                                                       // of pc.lead_y
-    uint job = gl_WorkGroupID.x, most = min(uint(wish.length()) / 4u, 24000u), here_at = (round & 1) != 0 ? uint(wish.length()) / 2u : 0u, next_at = (round & 1) != 0 ? 0u : uint(wish.length()) / 2u;
+    uint job = gl_WorkGroupID.x, most = min(uint(wish.length()) / 4u, uint(pc.wishes)), here_at = (round & 1) != 0 ? uint(wish.length()) / 2u : 0u, next_at = (round & 1) != 0 ? 0u : uint(wish.length()) / 2u;
     if (job >= most) return;
     uint at = here_at + 2u * job;
 #else
@@ -228,11 +228,7 @@ void main() {
         }
         vec3 here = to_eye + off;
         bool touched = false;                                                    // by the brush
-        for (int k = 0; k < EYE.edits; k++) {
-            vec3 a = EYE.edit[k][0].xyz * smallest, way = EYE.edit[k][1].xyz * smallest - a;
-            float r = EYE.edit[k][0].w * smallest, along = dot(way, way) > 0.0 ? clamp(dot(here - a, way) / dot(way, way), 0.0, 1.0) : 0.0;
-            touched = touched || length(here - a - way * along) < 1.06 * r + 2.6 * c + 2.0 * smallest;
-        }
+        for (int k = 0; k < EYE.edits && !touched; k++) touched = touches(k, here, c, smallest, 0.25 * pixel * length(here));
         if (touched) {                                                           // then it is worked out in the next round, if it is larger than a pixel. Else it is forgotten
             uint q = most;
             if (round + 1 < pc.lead_y && c - 1.0 >= pixel * max(length(here) - c, 0.0) && state.redo[round + 1].x < most) q = atomicAdd(state.redo[round + 1].x, 1u);

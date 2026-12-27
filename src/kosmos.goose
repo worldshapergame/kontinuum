@@ -9,7 +9,7 @@ import far;
 namespace kosmos;
 
 // Spots: places with thousands of digits (far.goose).
-let EYE: i32 = 0; let DRAWN: i32 = 1; let BEFORE: i32 = 2; let ANCHOR: i32 = 3; let PLANET: i32 = 4; let BASE: i32 = 5; let SPARE: i32 = 6; let SUN: i32 = 7;
+let EYE: i32 = 0; let DRAWN: i32 = 1; let BEFORE: i32 = 2; let ANCHOR: i32 = 3; let PLANET: i32 = 4; let BASE: i32 = 5; let SPARE: i32 = 6; let SUN: i32 = 7; let WORK: i32 = 11;
 
 let METRE = 11.0;                           // 2^11 units
 let RADIUS = 1945600000.0;                  // units: 950 km
@@ -218,14 +218,49 @@ let LIGHT_AT = 48 + 49 * 16 + 80 + 16;       // where their groups are counted i
 var changes: i32 = 0;                       // places that change with the next picture
 let ROUNDS: i32 = 11; let MOST_ROUNDS: i32 = 48;          // sizes of stone that the brush may change in one picture
 var rounds: i32 = 11;                       // for the changes of now
+let ADDS: i32 = 1; let PAIR: i32 = 2; let QUIET: i32 = 4;                         // how: see shaders/kosmos/places.glsl
 // Stone changes with the next picture: a ball that goes from one place to the other, seen from DRAWN in units of 2^low.
-fn change(one: const f64[3]&, two: const f64[3]&, r: f64, added: bool) {
+fn change(one: const f64[3]&, two: const f64[3]&, r: f64, how: i32) {
     if changes >= 4 { return; }
-    far::edit(changes, one, two, r, added);
+    if !(r < 1e12) { forget_all = true; return; }                               // seen from so near, it is all there is: a new tree is quicker
+    far::edit(changes, one, two, r, how);
     changes += 1;
     let v = far::vec(one);
     let near = max(length(v) - 1.1 * r, you.near);                               // the finest cells there are a pixel wide
     rounds = max(rounds, clamp(ceil(log2_(max(4 * r / (near * pixel()), 1)) / 2) + 5, ROUNDS, MOST_ROUNDS) as i64 as! i32);
+}
+
+// Work for the next pictures: pieces of strokes whose stone has to be worked out again. The rule knows them already; the tree follows, some parts with each picture, so that no picture is late.
+struct Work { one: rays::Vec, two: rays::Vec, r: f64, low: i32, how: i32, at: i32, parts: i32 }      // seen from the spot WORK, in 2^low units
+var works: Work[>..];
+var next_work: i64 = 0;
+let AT_ONCE = 1500.0;                       // nodes for one part, about
+var redone: f64 = 0;                        // so many nodes the last changes took
+fn has_work() -> bool { return next_work < works.len; }
+fn later(piece: i32, how: i32) {
+    if !has_work() { works.clear(); next_work = 0; far::copy_spot(WORK, DRAWN); }
+    var one: f64[3] = [0; 3]; var two: f64[3] = [0; 3];
+    let r = far::piece(piece, WORK, you.low, one, two);
+    let a = far::vec(one); let b = far::vec(two);
+    let dot_size = max(min(length(a), length(b)) - r, you.near) * pixel();
+    let r_dots = min(r / dot_size, 2000); let long = min(length(b - a) / dot_size, 20000);
+    let nodes = 0.34 * (PI * r_dots * long + 2 * PI * r_dots * r_dots);         // a node for each three dots: those at the end are 1 to 4 dots wide
+    let parts = clamp(ceil(nodes / AT_ONCE), 1, 60) as i64 as! i32;
+    works.push(Work { a, b, r, you.low, how, 0, parts });
+}
+fn work_on() {
+    for go in 2 {
+        if !has_work() || changes >= 4 { return; }
+        let w = &works[next_work];
+        let k = two(w.low - you.low);
+        let from = far::way(WORK, DRAWN, you.low);
+        let a = far::list(from + w.one * k); let b = far::list(from + w.two * k);
+        let part = w.parts - 1 - w.at;                                          // from the end to the beginning: it goes back the way it came
+        change(a, b, w.r * k, w.how + 8 * part + 512 * w.parts);
+        w.at += 1;
+        if w.at >= w.parts { next_work += 1; }
+        if (w.how & QUIET) != 0 { return; }
+    }
 }
 
 fn open(software: bool) -> bool {
@@ -269,7 +304,12 @@ fn learned(h: hold::Hold&, ms: const f64[:], turn: i32, pixels: f64, room: f64) 
     let jobs = light_jobs(turn);
     var c = rays::count_of(turn);
     c.load += (2 * jobs) as i64;
-    hold::learned(h, ms, c, pixels, room);
+    var parts: f64[7] = [0; 7];
+    for x, i in ms { parts[i] = x; }
+    let again = phone::word(phone::TOLD, 512 + (turn & 7) as i64 * 16 + 12) as f64;       // what the brush took is no work for pixels: it comes and goes
+    parts[1] = max(ms[1] - again * h.node, 0.5 * ms[1]);
+    redone = max(again, redone * 0.95);
+    hold::learned(h, parts[..], c, pixels, room);
     let wished = jobs / max(light_share, 0.01);
     light_share = clamp(FOR_LIGHT * hold::goal / max(2 * wished * h.ray, 0.000001), 0.1, 1);
 }
@@ -348,9 +388,11 @@ fn picture(share: rays::Share, fresh: bool) {
     else if phone::word(phone::CONTROL, 20) > 26 { waking = 1; }                 // some pictures ago the nodes around the eye were still far larger than what is near
     if waking > 0 && changes == 0 {         // as if a brush had touched everything around: rays alone would need a picture for every size of cell, and there are 27 of them
         let here = far::list(rays::Vec { 0, 0, 0 });
-        far::edit(0, here, here, you.near * 0.1, false);
+        far::edit(0, here, here, you.near * 0.1, 0);
         changes = 1; rounds = MOST_ROUNDS;
     }
+    if forget_all { works.clear(); next_work = 0; }
+    if changes == 0 { work_on(); }
     waking = max(waking - 1, 0);
     far::send_eye((w.eye & 7) as! i32, DRAWN, you.low, changes, (w.turn >> 5) & 63, w.size);
     let before = if w.eye == RING { 63 } else { w.eye - 1 };
@@ -372,7 +414,7 @@ fn picture(share: rays::Share, fresh: bool) {
     phone::then();
     if changes > 0 {                        // the brush: the stone that it touches is worked out again, from the largest cells to the smallest
         var r = p;
-        r.lead_y = rounds;
+        r.lead_y = rounds; r.wishes = if rounds == MOST_ROUNDS { 24000 } else { 8000 };      // at most so many nodes in each round. What is too much is forgotten, and rays ask for it later
         for i: i32 in 0..rounds { r.lead_x = i; phone::run_counted(q.redo, r, phone::LARGE, 48 + 16 * i as i64); phone::then(); }
         r.flags = 128;
         phone::run(q.plan, r, 1, 1); phone::then();
@@ -402,4 +444,33 @@ fn picture(share: rays::Share, fresh: bool) {
     w.check_at = (w.check_at + share.check) & 65535;
     rays::next();
     forget_all = false; changes = 0; rounds = ROUNDS;
+}
+
+// The first view of a kosmos. A few tiny pictures with coarse rays make the stone, from the whole planet down to a pixel; they cost next to nothing. Then come the first two real ones,
+// traced from nothing. Without this the first pictures would show the shadows of stone that is not finished yet, and these would go away only one pixel after the other.
+// seconds: when it has to be there, finished or not. Gives back how many pictures it took, 0 when something did not work.
+fn first_view(seconds: f64) -> i32 {
+    let w = &rays::world;
+    let begun = phone::now();
+    let width = w.width; let small = w.most_width / 4;
+    var many: i32 = 0;
+    loop {
+        rays::set_size(small);
+        aim();
+        if !phone::begin() { return 0; }
+        picture(rays::Share { fine: small as f64 / width, .. }, true);
+        if !phone::end() { return 0; }
+        many += 1;
+        let c = rays::count_of(w.turn - 1);
+        if many > 2 && c.missing <= 4 || phone::now() - begun > seconds || many >= 24 { break; }
+    }
+    rays::set_size(width);
+    for i in 2 {
+        aim();
+        if !phone::begin() { return 0; }
+        picture(rays::Share { .. }, i == 0);
+        if !phone::end() { return 0; }
+        many += 1;
+    }
+    return many;
 }

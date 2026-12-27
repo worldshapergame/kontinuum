@@ -26,7 +26,7 @@ void main() {
         if ((s.y & EMPTY) == 0u) {
             float deep = deep_of(s.x), many;
             vec3 at = along(c, vec2(pixel) + inside_of(s.x)) * deep, n = direction(s.y);
-            float far_off = length(at);
+            float far_off = long_of(at);
             int level = patch_level(far_off);
             vec4 l = light_at(at, level, many);
             {                                                                    // what larger patches know counts as much as five rays

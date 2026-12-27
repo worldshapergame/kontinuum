@@ -14,10 +14,11 @@ static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
 static void down_to(int spot, int from, int low) {
     for (int e = from; ; e -= 6) {
         if (e < low) e = low;
-        for (int go = 0; go < 40; go++) {
+        for (int go = 0; go < 200; go++) {
             k_anchor(spot, e - 10);
             double n[3], f = k_field(spot, n), l = sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
             if (fabs(f) < 100) break;
+            if (go % 20 == 19) { k_spot_add(spot, V{ 700.0 * go, -900.0 * go, 400.0 * go }, e - 10); continue; }        // caught in a hollow, where no way leads down: a little to the side
             k_spot_add(spot, V{ -n[0] / l * f * 0.7, -n[1] / l * f * 0.7, -n[2] / l * f * 0.7 }, e - 10);
         }
         if (e == low) return;

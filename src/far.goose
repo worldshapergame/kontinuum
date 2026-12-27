@@ -41,7 +41,7 @@ extern fn piece_kind(i: i32) -> i32 = "k_piece_kind";
 extern fn rule_bytes() -> i64 = "k_rule_bytes";
 extern fn eye_bytes() -> i64 = "k_eye_bytes";
 extern fn send_rule() = "k_rule_send";                                                              // to the graphics chip
-extern fn edit(i: i32, one: const f64[3]&, two: const f64[3]&, wide: f64, added: bool) = "k_eye_edit";
+extern fn edit(i: i32, one: const f64[3]&, two: const f64[3]&, wide: f64, how: i32) = "k_eye_edit";
 extern fn dot(i: i32, x: f64, y: f64, wide: f64, bright: f64) = "k_eye_dot";
 extern fn send_eye(slot: i32, spot: i32, low: i32, edits: i32, epoch: i32, pixel: f64) = "k_eye_send";
 

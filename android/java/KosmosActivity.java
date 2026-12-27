@@ -169,10 +169,10 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
     // A length in metres, given as a logarithm to base 2, because no usual number can hold it.
     static String length(double log) {
         double tens = log * Math.log10(2);
-        String[] units = { "nm", "µm", "mm", "m", "km" };
-        double[] from = { -9, -6, -3, 0, 3 };
+        String[] units = { "nm", "µm", "mm", "cm", "m", "km" };
+        double[] from = { -9, -6, -3, -2, 0, 3 };
         if (tens >= -9 && tens < 7) {
-            int i = 4;
+            int i = units.length - 1;
             while (i > 0 && tens < from[i]) i--;
             double v = Math.pow(10, tens - from[i]);
             return String.format(Locale.ROOT, v < 10 ? "%.1f " : "%,.0f ", v) + units[i];

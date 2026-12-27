@@ -42,11 +42,12 @@ void find_path() {
 void find_changed() {
     vec3 low = vec3(1e38), high = vec3(-1e38);
     for (int k = 0; k < EYE.edits; k++) {
-        float r = EYE.edit[k][0].w * 1.1 + 4.0;
-        low = min(low, min(EYE.edit[k][0].xyz, EYE.edit[k][1].xyz) - r); high = max(high, max(EYE.edit[k][0].xyz, EYE.edit[k][1].xyz) + r);
+        float r = EYE.edit[k][0].w * 1.1 + 4.0, i = float(how(k) >> 3 & 63), n = max(float(how(k) >> 9), 1.0);
+        vec3 a = mix(EYE.edit[k][0].xyz, EYE.edit[k][1].xyz, i / n), b = mix(EYE.edit[k][0].xyz, EYE.edit[k][1].xyz, (i + 1.0) / n);
+        low = min(low, min(a, b) - r); high = max(high, max(a, b) + r);
     }
     int f = 0;
-    while (max(max(max(-low.x, high.x), max(-low.y, high.y)), max(-low.z, high.z)) > 5e8) { low *= 1.0 / 65536.0; high *= 1.0 / 65536.0; f++; }
+    for (int go = 0; go < 9 && max(max(max(-low.x, high.x), max(-low.y, high.y)), max(-low.z, high.z)) > 5e8; go++) { low *= 1.0 / 65536.0; high *= 1.0 / 65536.0; f++; }
     if (f + 3 > EYE.frames) return;
     int wide = 16 * f + max(int(ceil(log2(max(high.x - low.x, max(high.y - low.y, high.z - low.z))))), 0) + 4;      // the box is 2^(wide - 4) units wide at most. Two sizes
     // more: a cell above the ground may have been full only because of the stone that goes away now. Its mark is in the node above. If it stayed, it would throw a shadow
@@ -107,9 +108,8 @@ void main() {
         if (EYE.levels > 0 && nodes[0].z == NEW) {                               // the whole cube is the first wish
             int f = 0, size = EYE.levels * 2;
             while (size > 22) { f++; size -= 16; }
-            nodes[0].z = ASKED;
             wish[0] = uvec4(0u); wish[1] = uvec4(uint(f), uint(size), NEW, 0u);
-            control.asked = 1u;
+            if (EYE.edits == 0) { nodes[0].z = ASKED; control.asked = 1u; }
         }
         // The memory: how much is in use, and how long a block may lie there without a ray that needs it.
         uint most = uint(nodes.length());
@@ -125,7 +125,7 @@ void main() {
         state.drop = uvec4(min(state.drops_next, DROPS), 1u, 1u, state.drop.w ^ 1u);
         state.drops_next = 0u;
         for (int k = 0; k <= ROUNDS; k++) state.redo[k] = uvec4(0u, 1u, 1u, 0u);
-        if (EYE.edits > 0 && EYE.levels > 0 && nodes[0].z >= LAST) find_changed();
+        if (EYE.edits > 0 && EYE.levels > 0) { if (nodes[0].z >= LAST) find_changed(); else state.redo[0].x = 1u; }
     }
     if ((pc.flags & 128) != 0) find_path();
     if ((pc.flags & 4) != 0) {

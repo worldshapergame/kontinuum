@@ -687,11 +687,11 @@ extern "C" int32_t k_rule_send(void) {
 }
 
 static EyePlace e;
-// A place that changes with this picture: a piece of a stroke seen from the eye, in 2^low units. `added`: or it was carved away.
-extern "C" void k_eye_edit(int32_t i, const double *one, const double *two, double wide, bool added) {
+// A place that changes with this picture: a piece of a stroke seen from the eye, in 2^low units. `how`: see shaders/kosmos/places.glsl.
+extern "C" void k_eye_edit(int32_t i, const double *one, const double *two, double wide, int32_t how) {
     for (int k = 0; k < 3; k++) { e.edit[i][k] = (float)one[k]; e.edit[i][4 + k] = (float)two[k]; }
     e.edit[i][3] = (float)wide;
-    e.edit[i][7] = added;
+    e.edit[i][7] = (float)how;
 }
 // One straight piece of a stroke, seen from a place, in 2^low units: its two ends. Gives back its radius, or that of the thinnest thing a small number can hold.
 extern "C" double k_piece(int32_t i, int32_t spot, int32_t low, double *one, double *two) {

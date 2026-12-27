@@ -13,7 +13,7 @@
 
 struct Eye { int low, frames, levels, rule; float pixel; int longest, edits, epoch; uint seed, spare1, spare2, spare3; vec4 sun, dots[2], edit[4][2]; uvec4 at[FRAMES]; };
 // low: one unit is 2^low half millimetres. levels: of the tree, from the whole cube down to cells of one unit. 0: the eye is outside of it. rule: which of RULES. edits, edit: what changes
-// with this picture: from (xyz, radius) to (xyz, 1: added), seen from the eye. sun: the way to its middle in 2^w units. dots: bodies too small for the tree, see shade.comp.
+// with this picture: from (xyz, radius) to (xyz, how), seen from the eye. sun: the way to its middle in 2^w units. dots: bodies too small for the tree, see shade.comp.
 layout(std430, binding = 4) readonly buffer Eyes { Eye eyes[8]; };
 #define EYE eyes[pc.now & 7]
 
@@ -46,9 +46,45 @@ int level_of(uvec3 a, uvec3 b, int f) {
     return 16 * f + (max(h, 0) & ~1);
 }
 
+// How long something is, also when its square is larger than any small number: from the deep one looks out over 2^64 units and more, and `length` alone would say "endless" then.
+float long_of(vec3 v) { float m = max(max(abs(v.x), abs(v.y)), abs(v.z)); return m > 0.0 ? length(v / m) * m : 0.0; }
+float widest(vec3 v) { return max(max(abs(v.x), abs(v.y)), abs(v.z)); }
+// Every loop here ends after a fixed number of steps, whatever the numbers are: a loop without an end takes the whole phone down.
+
 // A block of nodes in one word: its first node is a multiple of 8, so there is room for its size.
 uint block_kind(uint many) { return (many - 1u) >> 3; }
 uint nodes_in(uint kind) { return (kind + 1u) << 3; }
+
+// What the brush does with this picture. `how` of a change: 1 stone is added there, or comes back. 2 the next change is the same piece of the stroke as it is now, and this is how it was: only
+// where the two differ, anything is new. 4 the stone there is right already, but for a fraction of a pixel: no hurry. 8 i + 512 n: only the i-th of n parts of its length, the others come later
+#define ADDS 1
+#define PAIR 2
+#define QUIET 4
+int how(int k) { return int(EYE.edit[k][1].w); }
+bool in_part(int code, float along, float all, float margin) {
+    float i = float(code >> 3 & 63), n = float(code >> 9);
+    return n < 1.0 || (i < 0.5 || along > all * i / n - margin) && (i > n - 1.5 || along < all * (i + 1.0) / n + margin);
+}
+vec3 off_axis(vec3 p, vec3 a, vec3 b, out float along, out float all) {          // from the nearest place on the axis of a piece
+    vec3 way = b - a;
+    all = length(way);
+    vec3 axis = all > 0.0 ? way / all : vec3(0.0);
+    along = dot(p - a, axis);
+    return p - a - axis * clamp(along, 0.0, all);
+}
+// Does change k touch a cell of this size around p? unit: one unit of frame 0 here. fine: less than that nobody sees. A pair counts as one: then k goes on by one.
+bool touches(inout int k, vec3 p, float cell, float unit, float fine) {
+    int code = how(k);
+    float r = EYE.edit[k][0].w * unit, wide = 2.6 * cell + 2.0 * unit, along, all;
+    vec3 x = off_axis(p, EYE.edit[k][0].xyz * unit, EYE.edit[k][1].xyz * unit, along, all);
+    float far_off = length(x);
+    if ((code & PAIR) == 0) return far_off < 1.06 * r + wide && in_part(code, along, all, 1.8 * cell + 2.0 * unit);
+    k++;
+    vec3 y = off_axis(p, EYE.edit[k][0].xyz * unit, EYE.edit[k][1].xyz * unit, along, all);
+    float now = length(y);
+    if (min(far_off, now) > 1.06 * r + wide || max(far_off, now) < 0.94 * r - wide) return false;
+    return cell > 0.2 * r || abs(far_off - now) + cell * length(x / max(far_off, 1e-20) - y / max(now, 1e-20)) > fine;
+}
 
 // How far a place, seen from the eye, is from the stone that the brush changes with this picture.
 float to_change(vec3 p, int k) {

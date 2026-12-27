@@ -30,13 +30,7 @@ fn pointed(x: f64, y: f64, skip: i32) -> f64, rays::Vec {
     if t < 0 || far::hit() == 1 { return -1, d; }                               // not the sun
     return t, d * t;
 }
-// The stone changes where this piece is. back: it is taken away.
-fn touch(piece: i32, back: bool) {
-    if kosmos::changes >= 4 { return; }
-    var one: f64[3] = [0; 3]; var two: f64[3] = [0; 3];
-    let r = far::piece(piece, kosmos::DRAWN, kosmos::you.low, one, two);
-    kosmos::change(one, two, r, (far::piece_kind(piece) == ADD) != back);
-}
+fn adds() -> i32 { return if kind == ADD { kosmos::ADDS } else { 0 }; }
 fn put(p: rays::Vec, replace: bool) { far::point(floor(p.x + 0.5) as i64 as! i32, floor(p.y + 0.5) as i64 as! i32, floor(p.z + 0.5) as i64 as! i32, replace); }
 
 fn begin(x: f64, y: f64) -> bool {
@@ -51,8 +45,10 @@ fn begin(x: f64, y: f64) -> bool {
     far::begin_stroke(kind, size, grid, kosmos::BASE);
     first = far::pieces();
     far::point(0, 0, 0, false);
+    var one: f64[3] = [0; 3]; var two: f64[3] = [0; 3];
     fixed = rays::Vec { 0, 0, 0 }; newest = fixed; open_end = false; between.clear();
-    touch(first, false);
+    let r_now = far::piece(first, kosmos::DRAWN, kosmos::you.low, one, two);
+    kosmos::change(one, two, r_now, adds());
     busy = true;
     return true;
 }
@@ -73,14 +69,21 @@ fn go_on(x: f64, y: f64) -> bool {
     if gone < 0.15 * radius() { return true; }
     var good = open_end;                    // is one straight piece still enough?
     if good { for q in between { if away(fixed, p, q) > 0.125 * radius() { good = false; break; } } }
-    if good { touch(far::pieces() - 1, true); }
-    else if open_end { fixed = newest; between.clear(); }
+    // The newest piece gets another end, or a new piece begins. Only where the two differ, the stone is worked out again. A piece that is ready gets all of it once more, later and little by
+    // little: many small steps may have left it a pixel off.
+    var one: f64[3] = [0; 3]; var two: f64[3] = [0; 3]; var to: f64[3] = [0; 3];
+    let low = kosmos::you.low;
+    if good { far::piece(far::pieces() - 1, kosmos::DRAWN, low, one, two); }
+    else if open_end { kosmos::later(far::pieces() - 1, adds() + kosmos::QUIET); fixed = newest; between.clear(); }
     put(p, good);
-    touch(far::pieces() - 1, false);
+    let r = far::piece(far::pieces() - 1, kosmos::DRAWN, low, one, to);
+    if !good { two = one; }
+    kosmos::change(one, two, r, adds() + kosmos::PAIR);
+    kosmos::change(one, to, r, adds());
     newest = p; between.push(p); open_end = true;
     return true;
 }
-fn finish() { busy = false; }
+fn finish() { if open_end { kosmos::later(far::pieces() - 1, adds() + kosmos::QUIET); } busy = false; }
 
 // What the finger did since the last picture. A picture has room for four changes: what is left waits for the next one.
 struct Event { what: i32, x: f64, y: f64 }
@@ -117,13 +120,21 @@ fn step() -> bool {
     return done;
 }
 fn whole() -> i32 { return far::strokes() - (if busy { 1 } else { 0 }); }       // strokes that are finished
-// Undo: the newest stroke goes back the way it came, point by point.
+// Undo: the newest stroke is gone from the rule at once. On the screen the stone comes back from its end to its beginning.
 fn take_away() -> bool {
-    if far::strokes() == 0 { taking = 0; return false; }
-    while kosmos::changes < 4 {
-        let n = far::strokes();
-        touch(far::pieces() - 1, true);
-        if far::take_point() < n { taking -= 1; return true; }
+    let n = far::strokes();
+    if n == 0 { taking = 0; return false; }
+    let how = if far::stroke(n - 1, 0) == ADD { 0 } else { kosmos::ADDS };
+    let single = far::stroke(n - 1, 3) == 1;
+    loop {
+        if single || far::stroke(n - 1, 3) > 1 { kosmos::later(far::pieces() - 1, how); }
+        if far::take_point() < n { break; }
     }
-    return false;
+    taking -= 1;
+    return true;
+}
+// ms that the brush will need in the next picture.
+fn needs(node: f64) -> f64 {
+    if next < events.len || busy || kosmos::has_work() || taking > 0 { return node * (if kosmos::redone > 100 { kosmos::redone } else { 4000.0 }); }
+    return 0;
 }
