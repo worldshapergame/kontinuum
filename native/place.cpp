@@ -251,6 +251,8 @@ static Stroke *strokes;
 static Point *points;
 static int stroke_count, stroke_room, point_count, point_room, bit_count;
 struct Bit { int32_t stroke, one, two; };                           // one straight piece of a stroke, from point to point
+static int first_changed;                                           // the pieces from this one on are not worked out yet for the anchor of now
+static void changed_from(int piece) { if (piece < first_changed) first_changed = piece; }
 static Bit *pieces;
 static int bit_room;
 
@@ -294,13 +296,14 @@ extern "C" int32_t k_stroke_begin(int32_t kind, int32_t size, int32_t grid, int3
 extern "C" void k_stroke_spot(int32_t i, int32_t spot) { base_of(strokes[i], spots[spot]); }
 extern "C" void k_stroke_point(int32_t x, int32_t y, int32_t z, bool replace) {        // of the newest stroke. replace: the newest point moves
     Stroke &s = strokes[stroke_count - 1];
-    if (replace && s.many > 1) { points[point_count - 1] = { x, y, z }; return; }
+    if (replace && s.many > 1) { points[point_count - 1] = { x, y, z }; changed_from(bit_count - 1); return; }
     points = grown(points, point_room, point_count + 1);
     points[point_count] = { x, y, z };
     pieces = grown(pieces, bit_room, bit_count + 1);
     if (s.many == 0) pieces[bit_count++] = { stroke_count - 1, point_count, point_count };
     else if (s.many == 1) pieces[bit_count - 1].two = point_count;
     else pieces[bit_count++] = { stroke_count - 1, point_count - 1, point_count };
+    changed_from(bit_count - 1);
     point_count++;
     s.many++;
 }
@@ -310,6 +313,7 @@ extern "C" int32_t k_stroke_take(void) {
     Stroke &s = strokes[stroke_count - 1];
     if (s.many == 2) pieces[bit_count - 1].two = pieces[bit_count - 1].one;     // one point is a piece, too
     else bit_count--;
+    changed_from(s.many == 2 ? bit_count - 1 : bit_count);
     point_count--;
     if (--s.many == 0) { for (int a = 0; a < 3; a++) free(s.base[a]); stroke_count--; }
     return stroke_count;
@@ -346,6 +350,14 @@ static inline double scaled(double v, double by) { return v == 0 ? 0 : v * by; }
 static double ball(const Spot &p, const Body &b, int low, const Long *relief, double *n, int &e_out) {
     Long total, square;
     memset(&total, 0, sizeof total);
+    int high = 0;
+    for (int x = 0; x < 3; x++) { int t = top_bit(p.at[x]); if (t > high) high = t; }
+    if (high > 200) {                                               // so far away that the square has no room in a long number, and nobody needs its digits: usual numbers will do
+        double sum = 0;
+        for (int x = 0; x < 3; x++) { double e = to_double(p.at[x], high); n[x] = ldexp(e, high) / b.radius; sum += e * e; }
+        e_out = low;
+        return ldexp(sum / (2 * b.radius), 2 * high - low);
+    }
     int from = word_of(low - 64) - 1;
     if (from < 0) from = 0;
     for (int x = 0; x < 3; x++) {
@@ -439,10 +451,10 @@ struct Box { double low[3], high[3]; };
 static Box *boxes[6];
 static int box_room[6], box_levels;
 static void place_boxes(int first) {
-    int below = near_count;
+    int below = near_count, there = box_levels;
     for (box_levels = 0; box_levels < 6 && below > 8; box_levels++) {
         int l = box_levels, many = (below + 7) / 8;
-        first /= 8;
+        first = l < there ? first / 8 : 0;                          // a level that was not there before is new from its beginning
         boxes[l] = grown(boxes[l], box_room[l], many);
         for (int g = first; g < many; g++) {
             Box &b = boxes[l][g];
@@ -463,14 +475,14 @@ static void place_boxes(int first) {
     }
 }
 
-// The pieces, seen from the anchor. Called when the anchor moved, and with `only_last` when only the newest stroke changed.
-static void place_pieces(bool only_last) {
+// The pieces, seen from the anchor. Called when the anchor moved, and with `only_new` when only some strokes changed.
+static void place_pieces(bool only_new) {
     near_pieces = grown(near_pieces, near_room, bit_count + 1);
     Spot base;
     double base_here[3] = { 0, 0, 0 };
     int was = -1, e = 0;
-    int first = 0;
-    if (only_last && stroke_count) { first = bit_count; while (first > 0 && pieces[first - 1].stroke == stroke_count - 1) first--; }
+    int first = only_new ? first_changed < bit_count ? first_changed : bit_count : 0;
+    first_changed = bit_count;
     for (int i = first; i < bit_count; i++) {
         if (pieces[i].stroke != was) {
             was = pieces[i].stroke;
@@ -658,7 +670,7 @@ enum { AT_EYE = 4, AT_RULE = 5 };
 #define PUT(at, base, type, field, count) k_write(at, (base) + (int64_t)offsetof(type, field), (Bytes){ (uint8_t *)&u.field, (int64_t)sizeof(u.field[0]) * (count) })
 #include <stddef.h>
 
-static struct { Group groups[GROUPS_MOST]; Surface list[STROKES_MOST]; int32_t level[4][4]; int count, tops; } packed;
+static struct { Group groups[GROUPS_MOST]; Surface list[STROKES_MOST]; int32_t level[4][4]; int count, tops, groups_count; } packed;
 
 static void pack_groups(void) {
     if (!groups_new) return;
@@ -690,6 +702,7 @@ static void pack_groups(void) {
             out.e = e; out.adds = adds;
         }
         at += many;
+        packed.groups_count = at;
         packed.tops = l + 1;
         below = many;
         if (many <= 8) break;
@@ -720,7 +733,7 @@ extern "C" int32_t k_rule_send(void) {
     put_surface(u.bodies[1], a.sun_n, a.sun_z, a.sun_e, none, 0, 0, 0, 1 / sun.radius, 0, 0, 1 | SUN, 0);
     PUT(AT_RULE, base, RulePlace, bodies, 2);
     if (packed.count) {
-        k_write(AT_RULE, base + (int64_t)offsetof(RulePlace, groups), (Bytes){ (uint8_t *)packed.groups, (int64_t)sizeof(Group) * (packed.level[packed.tops - 1][0] + 8) });
+        k_write(AT_RULE, base + (int64_t)offsetof(RulePlace, groups), (Bytes){ (uint8_t *)packed.groups, (int64_t)sizeof(Group) * packed.groups_count });
         k_write(AT_RULE, base + (int64_t)offsetof(RulePlace, strokes_at), (Bytes){ (uint8_t *)packed.list, (int64_t)sizeof(Surface) * packed.count });
     }
     return a.ring;

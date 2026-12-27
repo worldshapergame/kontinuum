@@ -28,7 +28,7 @@ layout(std430, binding = 8) STATE_W buffer State {
     uvec4 redo[ROUNDS + 1];                                                     // groups for each round of redo.comp
     int loose[KINDS];                                                           // how many free blocks of each size
     uint loose_at[KINDS];                                                       // where their list begins in `heap`
-    uint path_low, path_count, drops_next, redone;                              // path_low: the finest level of `path`
+    uint path_low, drops_more, drops_next, redone;                              // path_low: the finest level of `path`. drops_more: see `cut_off`
     uint sun_beyond, light_jobs, bright, dark;                                  // sun_beyond: is the way to the sun free, far away from the eye? 1: yes, 2: no. The others: light.comp
     uvec4 light;                                                                // groups for bounce.comp. w: how wide the eye is open, a small number
     uint path[LEVELS];                                                          // the nodes around the eye: path[k] has cells of level 2 k
@@ -54,6 +54,15 @@ float widest(vec3 v) { return max(max(abs(v.x), abs(v.y)), abs(v.z)); }
 // A block of nodes in one word: its first node is a multiple of 8, so there is room for its size.
 uint block_kind(uint many) { return (many - 1u) >> 3; }
 uint nodes_in(uint kind) { return (kind + 1u) << 3; }
+#ifdef CUTS
+// Nobody points to this block any more: drop.comp takes it back in the next picture, and what hangs below it after that. When a mountain full of fine detail is cut off, there may be more of
+// them than `drops` has places. Then each one says which came before it, in its own first node, and plan.comp gets them from there when there is time.
+void cut_off(uint block) {
+    uint q = atomicAdd(state.drops_next, 1u);
+    if (q < DROPS) state.drops[(state.drop.w ^ 1u) * DROPS + q] = block;
+    else { uint before = atomicExchange(state.drops_more, block); nodes[block & ~7u].w = before; }
+}
+#endif
 
 // What the brush does with this picture. `how` of a change: 1 stone is added there, or comes back. 2 the next change is the same piece of the stroke as it is now, and this is how it was: only
 // where the two differ, anything is new. 4 the stone there is right already, but for a fraction of a pixel: no hurry. 8 i + 512 n: only the i-th of n parts of its length, the others come later

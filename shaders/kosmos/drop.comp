@@ -3,16 +3,14 @@
 // Stage 1: takes back blocks that the brush has cut off. What hangs below them follows in the next pictures.
 #define NODES_W
 #define STATE_W
+#define CUTS
 #include "../common.glsl"
 layout(local_size_x = 64) in;
 void main() {
     uint me = gl_LocalInvocationIndex, word = state.drops[state.drop.w * DROPS + gl_WorkGroupID.x], first = word & ~7u, kind = word & 7u;
     if (me < nodes_in(kind)) {
         uvec4 n = nodes[first + me];
-        if (n.z >= FIRST_CHILD) {
-            uint q = atomicAdd(state.drops_next, 1u);
-            if (q < DROPS) state.drops[(state.drop.w ^ 1u) * DROPS + q] = n.z | block_kind(uint(bitCount(n.x) + bitCount(n.y)));
-        }
+        if (n.z >= FIRST_CHILD) cut_off(n.z | block_kind(uint(bitCount(n.x) + bitCount(n.y))));
         nodes[first + me] = uvec4(0u);
     }
     barrier();

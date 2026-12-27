@@ -11,7 +11,8 @@ let CARVE: i32 = 0; let ADD: i32 = 1;
 let WIDE = 0.042;                           // the radius of the brush, of the height of the screen
 let MOST_SIZE: i32 = 113;                   // the largest brush: 730 km, a bit less than the planet
 
-var busy: bool = false;                     // a stroke is being drawn
+var busy: bool = false;                     // a stroke is being drawn. The next line belongs to it
+var wanted: i32 = 0;                        // CARVE or ADD: what is chosen on the screen now
 var kind: i32 = 0; var size: i32 = 0; var grid: i32 = 0;
 var first: i32 = 0;                         // its first piece: what is behind that does not count for the finger
 var fixed: rays::Vec; var newest: rays::Vec; // the last two points, in units of the grid, seen from where the stroke began
@@ -34,6 +35,7 @@ fn adds() -> i32 { return if kind == ADD { kosmos::ADDS } else { 0 }; }
 fn put(p: rays::Vec, replace: bool) { far::point(floor(p.x + 0.5) as i64 as! i32, floor(p.y + 0.5) as i64 as! i32, floor(p.z + 0.5) as i64 as! i32, replace); }
 
 fn begin(x: f64, y: f64) -> bool {
+    far::anchor_strokes();                  // the stroke before this one may have ended in this very picture: the finger stands on it now
     let t, v = pointed(x, y, 2147483647);
     if t < 0 { return false; }
     let r = clamp(kosmos::log2_(t * WIDE * 2 * tan(25.0 * PI / 180)) + kosmos::you.low, -4000, 40);
@@ -86,11 +88,11 @@ fn go_on(x: f64, y: f64) -> bool {
 fn finish() { if open_end { kosmos::later(far::pieces() - 1, adds() + kosmos::QUIET); } busy = false; }
 
 // What the finger did since the last picture. A picture has room for four changes: what is left waits for the next one.
-struct Event { what: i32, x: f64, y: f64 }
+struct Event { what: i32, x: f64, y: f64, kind: i32 }                           // kind: what was chosen when the finger did it. A stroke stays what it was when it began
 let DOWN: i32 = 1; let MOVED: i32 = 2; let UP: i32 = 3; let NOT_MEANT: i32 = 4;  // the last: a second finger came, it is a pinch
 var events: Event[>..];
 var next: i64 = 0;
-fn did(what: i32, x: f64, y: f64) { events.push(Event { what, x, y }); }
+fn did(what: i32, x: f64, y: f64) { events.push(Event { what, x, y, wanted }); }
 
 // Between kosmos::aim and kosmos::picture. Gives back whether a stroke is finished now, or taken away.
 fn step() -> bool {
@@ -100,7 +102,7 @@ fn step() -> bool {
     else {
         while next < events.len && kosmos::changes <= 2 {
             let e = events[next];
-            if e.what == DOWN { if !busy && begin(e.x, e.y) { at_x = e.x; at_y = e.y; } }
+            if e.what == DOWN { if !busy { kind = e.kind; if begin(e.x, e.y) { at_x = e.x; at_y = e.y; } } }
             else if e.what == MOVED && busy {
                 let dx = e.x - at_x; let dy = e.y - at_y;
                 let far_off = sqrt(dx * dx * 0.2 + dy * dy) / WIDE;              // brushes on the screen
@@ -118,6 +120,16 @@ fn step() -> bool {
     }
     if kosmos::changes != before || done { far::anchor_strokes(); kosmos::sent = false; }
     return done;
+}
+// The app is about to leave: the stroke of now ends where the finger is, and everything that waits is done, without a picture.
+fn let_go() {
+    did(UP, 0, 0);
+    for go in 20000 {
+        if next >= events.len && taking == 0 { break; }
+        kosmos::changes = 0;
+        step();
+    }
+    kosmos::changes = 0;
 }
 fn whole() -> i32 { return far::strokes() - (if busy { 1 } else { 0 }); }       // strokes that are finished
 // Undo: the newest stroke is gone from the rule at once. On the screen the stone comes back from its end to its beginning.

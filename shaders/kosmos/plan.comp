@@ -60,6 +60,7 @@ void find_changed() {
         uint node = state.path[level >> 1];
         for (int go = 0; go < LEVELS && level >= wide; go++) {
             uvec4 n = nodes[node];
+            if (stale_stamp(n.w)) nodes[node].w = stamped(n.w);                  // else sweep.comp could forget it while the brush works on it
             uint b = cell_bit(cell_at(p, f, level));
             if (n.z < FIRST_CHILD || !holds(n, b) || level < 2) break;
             uint next = child_of(n, b);
@@ -67,6 +68,7 @@ void find_changed() {
             node = next; level -= 2;
         }
         if (nodes[node].z < LAST) continue;
+        nodes[node].w = stamped(nodes[node].w);
         bool inside = false;                                                     // of one that is already on the list, or the other way round
         for (int j = 0; j < many; j++) inside = inside || found[j] == node || levels[j] >= level && level_of(p, places[j], f) <= levels[j];
         if (inside) continue;
@@ -89,7 +91,7 @@ void main() {
     if ((pc.flags & 1) != 0) {
         control.nodes_used = 0u; control.nodes_full = 0u; control.asked_lost = 0u; control.made = 0u; control.asked = control.late = 0u;
         state.first_new = FIRST_CHILD; state.sweep_from = 0u; state.forgotten = 0u; state.redone = 0u;
-        state.drops_next = 0u; state.drop = uvec4(0u, 1u, 1u, 0u); state.sun_beyond = 0u;
+        state.drops_next = state.drops_more = 0u; state.drop = uvec4(0u, 1u, 1u, 0u); state.sun_beyond = 0u;
         uint at = 0u;
         for (uint k = 0u; k < KINDS; k++) { state.loose[k] = 0; state.loose_at[k] = at; at += uint(nodes.length()) / nodes_in(k); }
     }
@@ -122,7 +124,13 @@ void main() {
         uint groups = full < 0.25 ? 0u : (most >> 6) / (full > 0.4 ? 160u : 480u);
         state.sweep = uvec4(groups, 1u, 1u, state.sweep_from);
         state.sweep_from = (state.sweep_from + groups * 64u) % state.first_new;
-        state.drop = uvec4(min(state.drops_next, DROPS), 1u, 1u, state.drop.w ^ 1u);
+        uint half_now = state.drop.w ^ 1u, drops = min(state.drops_next, DROPS);
+        for (int go = 0; go < 256 && drops < DROPS && state.drops_more != 0u; go++) {             // those that found no place in the list before
+            uint block = state.drops_more;
+            state.drops_more = nodes[block & ~7u].w;
+            state.drops[half_now * DROPS + drops] = block; drops++;
+        }
+        state.drop = uvec4(drops, 1u, 1u, half_now);
         state.drops_next = 0u;
         for (int k = 0; k <= ROUNDS; k++) state.redo[k] = uvec4(0u, 1u, 1u, 0u);
         if (EYE.edits > 0 && EYE.levels > 0) { if (nodes[0].z >= LAST) find_changed(); else state.redo[0].x = 1u; }

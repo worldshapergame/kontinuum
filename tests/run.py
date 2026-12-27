@@ -15,7 +15,7 @@ not how fast they are. The last moving picture of each view is saved as build/te
 Stage 1, the endless stone. `newer`, `swift` and `checked` go with `kosmos`, too:
 
   run.py places       the long numbers and the rule of the ground without a graphics chip, down to 10^-900 m: about 10 seconds
-  run.py kosmos [N ...]   small pictures. 0 to 8: views from standing to space and into the deep, each against the exact rule. 50 to 57: carve, add, save, load, a damaged file, undo,
+  run.py kosmos [N ...]   small pictures. 0 to 11: views from standing to space, to the end of the way out, and into the deep, each against the exact rule. 50 to 57: carve, add, save, load, a damaged file, undo,
                       at eight sizes from 10^-300 m to 3000 km. 60 to 67: a new kosmos with other numbers, on a slow chip. 71 to 79: so many minutes of play with the costs of the phone, 70: ten
                       (about 25 minutes, in one thread). Without N: a choice of them that takes about two minutes
   run.py kosmos replay [N ...]    as `replay` above, for the endless stone. N: 100 looking around, 200 turning fast, 300 zooming in from standing, 400 zooming out, 500 zooming in at 10^-60 m,

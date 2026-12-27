@@ -7,6 +7,7 @@
 #define NODES_W
 #define CONTROL_W
 #define STATE_W
+#define CUTS
 #ifdef REDO
 #define WISH_W
 #endif
@@ -20,17 +21,13 @@ shared uvec4 old;
 
 float beside(vec3 p, vec3 middle, vec3 half_size) { vec3 d = max(abs(p - middle) - half_size, vec3(0.0)); return length(d); }
 
-void let_go(uint block) {                                                        // nobody points to it any more: drop.comp takes it back in the next picture
-    uint q = atomicAdd(state.drops_next, 1u);
-    if (q < DROPS) state.drops[(state.drop.w ^ 1u) * DROPS + q] = block;
-}
 uint take(uint many) {                                                           // a block for so many nodes, all of them empty. 0: the memory is full
     uint k = block_kind(many);
     for (uint j = k; j < KINDS; j++) {
         int n = atomicAdd(state.loose[j], -1);
         if (n > 0) {
             uint block = state.heap[state.loose_at[j] + uint(n - 1)];
-            if (j > k) let_go(block + nodes_in(k) | j - k - 1u);                 // too large: the rest is a block, too
+            if (j > k) cut_off(block + nodes_in(k) | j - k - 1u);                 // too large: the rest is a block, too
             return block;
         }
         atomicAdd(state.loose[j], 1);
@@ -238,12 +235,12 @@ void main() {
                 wish[next_at + 2u * q] = uvec4(finer ? at_corner << 16 : at_corner, is_at);
                 wish[next_at + 2u * q + 1u] = finer ? uvec4(uint(f - 1), uint(cell + 16), 0u, 0u) : uvec4(uint(f), uint(cell), 0u, 0u);
             } else {
-                if (n.z >= FIRST_CHILD) let_go(n.z | block_kind(uint(bitCount(n.x) + bitCount(n.y))));
+                if (n.z >= FIRST_CHILD) cut_off(n.z | block_kind(uint(bitCount(n.x) + bitCount(n.y))));
                 n = uvec4(0u);
             }
         }
         if (touched || moved != 0u) nodes[is_at] = n;
     }
-    if (i == 0u && moved != 0u) let_go(old.z | block_kind(uint(bitCount(old.x) + bitCount(old.y))));
+    if (i == 0u && moved != 0u) cut_off(old.z | block_kind(uint(bitCount(old.x) + bitCount(old.y))));
 #endif
 }

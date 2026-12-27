@@ -229,6 +229,12 @@ bool k_gpu_open(void) {
         if (n > 32 && n < 64 << 20 && (old = malloc((size_t)n)) && fread(old, 1, (size_t)n, file) == (size_t)n) many = (size_t)n;
         fclose(file);
     }
+    // The driver only takes what it made itself. After an update of the phone the old file is of no use: then it counts as no file, and a new one is written.
+    struct { uint32_t size, version, vendor, device; uint8_t id[VK_UUID_SIZE]; } head;
+    if (many >= sizeof head) {
+        memcpy(&head, old, sizeof head);
+        if (head.vendor != g.about.vendorID || head.device != g.about.deviceID || memcmp(head.id, g.about.pipelineCacheUUID, VK_UUID_SIZE)) many = 0;
+    }
     VkPipelineCacheCreateInfo cache = { VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, .initialDataSize = many, .pInitialData = many ? old : NULL };
     if (vkCreatePipelineCache(g.device, &cache, NULL, &g.cache) != VK_SUCCESS) g.cache = VK_NULL_HANDLE;           // it goes without, too
     free(old);

@@ -122,6 +122,46 @@ int main(int n, char **args) {
         box_levels = levels;
         CHECK(one == two && n1[0] == n2[0], "boxes: %g and %g", one, two);
     }
+    // Strokes that come while the eye stands still, some of them taken back again, several at once. It must be as if all of them had been there when the anchor was made.
+    int all_pieces = bit_count;
+    k_strokes_forget(); k_anchor(1, 0);
+    for (int s = 0; s < 400; s++) {
+        k_spot_copy(6, 0); k_spot_add(6, V{ (s * 7919ll % 401 - 200) * 20.0, (s * 104729ll % 401 - 200) * 20.0, (s * 1299709ll % 401 - 200) * 20.0 }, 0);
+        k_stroke_begin(s & 1, 24, 5, 6);
+        for (int p = 0; p < 1 + s % 6; p++) { k_stroke_point(p * 5, p * p, -p, false); if (p) k_stroke_point(p * 5 + 1, p * p, -p, true); }
+        for (int p = 0; s % 7 == 3 && p < 8; p++) k_stroke_take();
+        if (s % 5 < 2) continue;
+        k_anchor_strokes();
+        double p[3] = { (s * 7919ll % 401 - 200) * 25.0, (s * 104729ll % 401 - 200) * 25.0, (s * 1299709ll % 401 - 200) * 25.0 }, n1[3], n2[3];
+        for (int go = 0; go < 2; go++) {
+            double one = k_field_at(p, 1, n1);
+            int levels = box_levels; box_levels = 0;
+            double two = k_field_at(p, 1, n2);
+            box_levels = levels;
+            CHECK(near_count == bit_count && one == two, "boxes of new strokes, stroke %d: %g and %g", s, one, two);
+            if (s % 11) break;
+            static Piece old[4000];
+            memcpy(old, near_pieces, sizeof(Piece) * (size_t)near_count);
+            if (!go) place_pieces(false);
+            for (int i = 0; i < near_count; i++) CHECK(old[i].z == near_pieces[i].z && old[i].hi == near_pieces[i].hi && old[i].n[0] == near_pieces[i].n[0], "new strokes: piece %d of %d after stroke %d", i, near_count, s);
+        }
+    }
+    // From very far away the planet is a ball without a detail.
+    k_strokes_forget();
+    for (int e = 40; e <= 300; e += 20) {
+        k_spot_planet(7); k_spot_add(7, V{ 0.6, -0.48, 0.64 }, e);
+        k_anchor(7, e - 13);
+        double n1[3], f = k_field(7, n1), l = sqrt(n1[0] * n1[0] + n1[1] * n1[1] + n1[2] * n1[2]), want = ldexp(1, 13) - ldexp(planet.radius, 13 - e);
+        CHECK(fabs(f / want - 1) < 1e-3 && fabs(n1[0] / l - 0.6) < 1e-3 && fabs(n1[1] / l + 0.48) < 1e-3, "from 2^%d units away: %g and not %g, %g %g", e, f, want, n1[0] / l, n1[1] / l);
+    }
+    // Many strokes again, as before.
+    for (int s = 0; s < 2000; s++) {
+        k_spot_copy(6, 0); k_spot_add(6, V{ (s * 7919ll % 4001 - 2000) * 20.0, (s * 104729ll % 4001 - 2000) * 20.0, (s * 1299709ll % 4001 - 2000) * 20.0 }, 0);
+        k_stroke_begin(s & 1, 24, 5, 6);
+        for (int p = 0; p < 6; p++) k_stroke_point(p * 5, p * p, -p, false);
+    }
+    k_anchor(1, 0);
+    CHECK(bit_count == all_pieces, "pieces: %d and not %d", bit_count, all_pieces);
     t = now(); double hit = 0; for (int i = 0; i < 20; i++) hit = k_trace(1, ray, 0.0008, 1e9, 1 << 30); double traced = (now() - t) / 20;
     printf("%d pieces: anchor %.2f ms, to the chip %.2f ms; a ray %.3f ms, %g units\n", bit_count, with * 1e3, sent * 1e3, traced * 1e3, hit);
     printf(wrong ? "%d WRONG\n" : "all right\n", wrong);

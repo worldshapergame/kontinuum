@@ -144,7 +144,7 @@ vec3 direction(uint l) {
 // carried from picture to picture, and does not stick to the screen when the eye moves slowly.
 #ifdef KOSMOS
 // From a grain to a planet behind it: 24 doublings in steps as fine as above, then 96 more in steps of 0.2 %. What is still farther away does not move when the eye does.
-#define FARTHEST 6.0e35         // 2^119 units
+#define FARTHEST 2.5e33         // 2^111 units. Times 1,112 pixels, times 4 when the units change, it still fits into a small number
 uint pack_where(float deep, vec2 inside) {
     uvec2 q = uvec2(clamp(inside, 0.0, 0.999) * 128.0);
     float l = log2(clamp(deep, 1.0, FARTHEST));

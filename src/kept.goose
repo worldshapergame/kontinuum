@@ -13,10 +13,11 @@ import kosmos;
 namespace kept;
 
 extern fn write_file(path: const u8[:], data: const u8[:]) = "k_file_write";       // comes back at once: a thread stores it (native/keep.c)
-extern fn wait() -> bool = "k_file_wait";                                          // until it is stored
-extern fn file_size(path: const u8[:]) -> i64 = "k_file_size";
+extern fn wait(path: const u8[:]) -> bool = "k_file_wait";                         // until it is stored. false: that did not work
+extern fn bad(path: const u8[:]) -> bool = "k_file_bad";                           // could it not be stored the last time?
+extern fn file_size(path: const u8[:]) -> i64 = "k_file_size";                     // -1: there is none. -2: it cannot be read
 extern fn read_file(path: const u8[:], out: u8[>..]&) = "k_file_read";
-extern fn put_away(path: const u8[:], to: const u8[:]) = "k_file_away";
+extern fn put_away(path: const u8[:], to: const u8[:]) -> bool = "k_file_away";
 
 let RULES: u8 = 1;                          // the version of the rules that made this kosmos. An old one has to look the same for ever
 let HEAD: i64 = 8;

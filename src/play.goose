@@ -45,20 +45,33 @@ fn new_kosmos(start: u32) {
     kosmos::turn_head(0, -0.22);
     kept::begin();
 }
-// Opens the file, or begins a new kosmos if there is none.
-fn open_file() {
+// Opens the file, or begins a new kosmos if there is none. false: there is one, but the phone cannot read it now.
+fn open_file() -> bool {
     path.clear(); file_name(path);
     hand::busy = false; hand::events.clear(); hand::next = 0; hand::taking = 0;
+    let there = kept::file_size(path[..]);
     var b: u8[>..] = [];
-    kept::read_file(path[..], b);
-    if b.len > 0 && kept::from_file(b[..]) { bytes = b.len; }
+    if there >= 0 { kept::read_file(path[..], b); }
+    if there == -2 || there >= 0 && b.len != there { return false; }            // the storage does not give it. It may be fine the next time: nothing is written over it
+    if there > 0 && kept::from_file(b[..]) { bytes = b.len; }
     else {
-        if b.len > 0 { let other = str(path, ".damaged"); kept::put_away(path[..], other[..]); }      // never thrown away
+        if there >= 0 {                     // it is damaged. It gets another name and is never thrown away
+            var n = 1;
+            loop { let other = str(path, ".damaged", n); if kept::file_size(other[..]) == -1 { if !kept::put_away(path[..], other[..]) { return false; } break; } n += 1; }
+        }
         new_kosmos((phone::now() * 1000000) as i64 as! u32 * 2654435761);
         save();
     }
     kosmos::anchored = false; kosmos::forget_all = true;
     kosmos::keep_out();
+    return true;
+}
+// Everything into the file, also the stroke that the finger was drawing. Waits until it is stored.
+fn leave() {
+    loop { var x = 0.0; var y = 0.0; let what = finger(x, y); if what == 0 { break; } hand::did(what, x, y); }
+    hand::let_go();
+    save();
+    if !kept::wait(path[..]) { save(); kept::wait(path[..]); }
 }
 
 // Zooms, turns and walks. dt: the time of one picture.
@@ -143,7 +156,7 @@ fn seen_at(t: f64, start: f64) {
 }
 fn tell_shell(h: const hold::Hold&) {
     tell(0, kosmos::reach() - kosmos::METRE + kosmos::log2_(2 * tan(25.0 * PI / 180) * rays::world.most_width / rays::world.most_height));     // how wide the view is, in metres, a logarithm
-    tell(1, bytes); tell(2, hand::whole()); tell(3, rate); tell(4, rays::world.width); tell(5, h.fine); tell(6, hold::used()); tell(7, if hand::busy { 1 } else { 0 });
+    tell(1, bytes); tell(2, hand::whole()); tell(3, rate); tell(4, rays::world.width); tell(5, h.fine); tell(6, hold::used()); tell(7, if hand::busy { 1 } else { 0 }); tell(8, if kept::bad(path[..]) { 1 } else { 0 });
 }
 fn put_report(version: const u8[:], h: const hold::Hold&, parts: const f64[:]) {
     var out: u8[>..] = [];
@@ -180,6 +193,11 @@ fn show() -> bool {
 }
 // 1: something did not work, `phone::trouble` says what. 2: the person left.
 fn run(version: const u8[:]) -> i32 {
+    let how = played(version);
+    hold::smallest = 12; hold::extra = 0;    // as the check and walk mode want it
+    return how;
+}
+fn played(version: const u8[:]) -> i32 {
     phone::say("Kosmos", "");
     if !phone::gpu_open() { return 1; }
     let software = phone::gpu_software();
@@ -187,7 +205,7 @@ fn run(version: const u8[:]) -> i32 {
     if software { hold::goal = 250; }
     phone::gpu_remember();
     phone::wish(2);
-    open_file();
+    if !open_file() { return 1; }
     held = 0; glide = 0; quick = log(walk::SLOWEST); more = 0; right = 0; ahead = 0;
     minutes.clear(); minutes.push(Minute { .. }); shown = 0; second = 0; second_from = phone::now(); minute_from = second_from; rate = 0;
     var h = hold::Hold { .. };
@@ -201,7 +219,7 @@ fn run(version: const u8[:]) -> i32 {
     var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];                    // of the last eight pictures
     var parts: f64[7] = [0; 7];
     while !phone::stopped() {
-        if !phone::frame() { if phone::stopped() { break; } save(); kept::wait(); return 1; }
+        if !phone::frame() { if phone::stopped() { break; } leave(); return 1; }
         if k >= 3 {                          // the picture three before this one is finished now
             let turn = rays::world.turn - 3;
             let i = (turn & 7) as i64;
@@ -212,9 +230,9 @@ fn run(version: const u8[:]) -> i32 {
             let m = &minutes[minutes.len - 1];
             m.ms += sum; m.width += rays::world.width; m.fine += h.fine; m.clock += h.best / max(h.colour, 0.000000001);
         }
-        hand::kind = if asked(12) > 0 { hand::ADD } else { hand::CARVE };
+        hand::wanted = if asked(12) > 0 { hand::ADD } else { hand::CARVE };
         let back = asked(13) as i64 as! i32;
-        if back > 0 { hand::taking = min(hand::taking + back, hand::whole()); }
+        if back > 0 { hand::taking = min(hand::taking + back, far::strokes()); }
         loop { var x = 0.0; var y = 0.0; let what = finger(x, y); if what == 0 { break; } hand::did(what, x, y); }
         hold::extra = hand::needs(h.node);
         let s = hold::choose(h);
@@ -227,17 +245,16 @@ fn run(version: const u8[:]) -> i32 {
         let i = (rays::world.turn & 7) as i64;
         pixels[i] = rays::world.pixels; rooms[i] = if s.room > 0 { s.room } else { 1e9 };
         kosmos::picture(s, false);
-        if !show() { if phone::stopped() { break; } save(); kept::wait(); return 1; }
+        if !show() { if phone::stopped() { break; } leave(); return 1; }
         k += 1;
         let now = phone::now();
         if phone::screen_clock() { count_shown(start); } else { seen_at(now, start); }
         if now - minute_from >= 60 { minutes[minutes.len - 1].warmth = phone::ask(phone::ASK_WARMTH); minutes.push(Minute { .. }); minute_from += 60; }
         // Every finished stroke goes into the file at once, and where you are goes there now and then.
-        if done && hand::taking == 0 || moved > 0 && now - saved_at > 5 && !hand::busy { save(); }
+        if done && hand::taking == 0 || now - saved_at > 5 && !hand::busy && (moved > 0 || kept::bad(path[..])) { save(); }
         if now - told > 0.1 { told = now; tell_shell(h); }
         if report_wanted() { minutes[minutes.len - 1].warmth = phone::ask(phone::ASK_WARMTH); put_report(version, h, parts[..]); }
     }
-    save();
-    kept::wait();
+    leave();
     return 2;
 }

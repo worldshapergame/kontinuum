@@ -134,7 +134,7 @@ fn move_on(kind: i64, t: f64) {
     if kind == 8 {
         kosmos::turn_head(0.1 * dt, 0);
         let u = (t % 1) * 1.05; let down = u < 1;
-        hand::kind = if t % 2 < 1 { hand::CARVE } else { hand::ADD };
+        hand::wanted = if t % 2 < 1 { hand::CARVE } else { hand::ADD };
         if down { hand::did(if hand::busy { hand::MOVED } else { hand::DOWN }, 0.2 + 0.6 * u, 0.35 + 0.15 * sin(u * 7) + 0.1 * (t % 3)); } else if hand::busy { hand::did(hand::UP, 0.8, 0.5); }
         hand::step();
     }
@@ -216,7 +216,7 @@ fn works(size: f64, name: i64) -> i32 {
     let ways = 6;
     var redone = 0;
     for s in ways {                         // four grooves, two ridges
-        hand::kind = if s % 3 == 2 { hand::ADD } else { hand::CARVE };
+        hand::wanted = if s % 3 == 2 { hand::ADD } else { hand::CARVE };
         for i in 41 {
             let u = i / 40.0;
             let x = 0.15 + 0.7 * u; let y = 0.3 + 0.08 * s + 0.03 * sin(u * 9 + s);
@@ -272,8 +272,19 @@ fn works(size: f64, name: i64) -> i32 {
     let empty = kept::whole_file(far::strokes());
     let m2 = compared(1);
     print("  against a new picture: shape ", m2.far_shape, " % light ", m2.far_light, " %");
-    print("  taken back in ", pictures, " pictures; wrong ", bad2, " %, file ", empty, " bytes, strokes left ", far::strokes());
+    print("  taken back in ", pictures, " pictures; wrong ", bad2, " %, file ", empty, " bytes, strokes left ", far::strokes(), ", nodes ", phone::word(phone::CONTROL, 0));
     if bad2 > 3 || empty > plain + 8 { wrong += 1; print("  WRONG"); }
+    // The app leaves the screen while the finger draws, and what the finger did last was not even seen yet. All of it has to be in the file. "Add" was tapped on the way: the stroke stays a groove.
+    hand::wanted = hand::CARVE;
+    one_with(true, 0.3, 0.6, false); one_with(true, 0.35, 0.6, false);
+    hand::wanted = hand::ADD;
+    for i in 8 { hand::did(hand::MOVED, 0.4 + 0.05 * i, 0.6 + 0.01 * i); }
+    hand::let_go();
+    kept::whole_file(hand::whole());
+    let left = copy(kept::file);
+    let made = far::strokes(); let way = if made > 0 { far::stroke(made - 1, 3) } else { 0 };
+    let ok = kept::from_file(left[..]);
+    if !ok || hand::busy || made < 1 || far::strokes() != made || far::stroke(0, 0) != hand::CARVE || made == 1 && way < 3 { wrong += 1; print("  WRONG: leaving in the middle of a stroke: ", made, " strokes, ", way, " points, in the file ", far::strokes()); }
     return wrong;
 }
 
@@ -338,9 +349,9 @@ fn long_run(minutes: i64) -> i32 {
         if t < 3 { move_on(0, t); }
         else if t < 5 { move_on(1, t); }
         else if t < 9 { if kosmos::you.size > 11 - 200 { kosmos::zoom(0.45, 0.6, -way_in[round % 5] * dt); } }
-        else if t < 11 { hand::kind = hand::CARVE; down = t < 10.9; x = 0.2 + 0.3 * (t - 9); y = 0.5 + 0.1 * sin(3 * t); }
+        else if t < 11 { hand::wanted = hand::CARVE; down = t < 10.9; x = 0.2 + 0.3 * (t - 9); y = 0.5 + 0.1 * sin(3 * t); }
         else if t < 13 { kosmos::glide(kosmos::you.ahead, kosmos::log2_(2 * dt) + kosmos::you.size); }
-        else if t < 15 { hand::kind = hand::ADD; down = t < 14.9; x = 0.8 - 0.3 * (t - 13); y = 0.6 + 0.08 * cos(4 * t); }
+        else if t < 15 { hand::wanted = hand::ADD; down = t < 14.9; x = 0.8 - 0.3 * (t - 13); y = 0.6 + 0.08 * cos(4 * t); }
         else { if kosmos::you.size < 60 { kosmos::zoom(0.5, 0.5, way_out[round % 5] * dt); } }
         if i % 7200 == 7000 { hand::taking = 1; }
         kosmos::keep_out();
@@ -389,7 +400,7 @@ export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
     if only >= 70 { return long_run(if only == 70 { 10 } else { only - 70 }); }
     if only >= 60 { return opens(only); }
     if only >= 50 { let at: f64[8] = [1.7, 1e-6, 1e-15, 1e-60, 300, 3e6, 2e4, 1e-300]; wrong = works(at[only - 50], only - 50); text.clear(); phone::trouble(text); if text.len > 0 { print("WRONG: ", text); wrong += 1; } return wrong; }
-    let sizes: f64[10] = [0.5, 1.7, 100, 20000, 3000000, 1e-6, 1e-15, 1e-60, 1e10, 1e21];
+    let sizes: f64[12] = [0.5, 1.7, 100, 20000, 3000000, 1e-6, 1e-15, 1e-60, 1e10, 1e21, 1e70, 1e86];
     for size, i in sizes {
         if only >= 0 && only != i { continue; }
         let start = phone::now();

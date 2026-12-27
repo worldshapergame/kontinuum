@@ -1,6 +1,7 @@
 // Stage 1: writes the kosmos file (src/kept.goose says what is in it). A picture must never wait for the storage of the phone, so a thread of its own does it. It writes a new file completely,
 // makes sure that it is truly stored, and only then puts it in the place of the old one. A crash or an empty battery in the middle leaves the old one as it was.
 #include "gpu.h"
+#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -11,7 +12,7 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t change = PTHREAD_COND_INITIALIZER;
 static struct { char path[700]; uint8_t *data; int64_t len; } next;           // what waits. Newer data takes its place
 static bool started, busy;
-static long written, failed;
+static char bad[700];                                                        // the last file that could not be stored. Empty: all is well
 
 static bool store(const char *path, const uint8_t *data, int64_t len) {
     char fresh[720];
@@ -40,7 +41,8 @@ static void *life(void *nothing) {
         free(data);
         pthread_mutex_lock(&lock);
         busy = false;
-        if (good) written++; else failed++;
+        if (!good) snprintf(bad, sizeof bad, "%s", path);
+        else if (!strcmp(bad, path)) bad[0] = 0;
         pthread_cond_broadcast(&change);
     }
     return NULL;
@@ -48,9 +50,9 @@ static void *life(void *nothing) {
 // Hands a file over and comes back at once.
 void k_file_write(Bytes path, Bytes data) {
     uint8_t *copy = malloc((size_t)data.len + 1);
-    if (!copy) return;
-    memcpy(copy, data.data, (size_t)data.len);
     pthread_mutex_lock(&lock);
+    if (!copy) { snprintf(bad, sizeof bad, "%.*s", (int)path.len, (const char *)path.data); pthread_mutex_unlock(&lock); return; }
+    memcpy(copy, data.data, (size_t)data.len);
     free(next.data);
     snprintf(next.path, sizeof next.path, "%.*s", (int)path.len, (const char *)path.data);
     next.data = copy;
@@ -59,20 +61,26 @@ void k_file_write(Bytes path, Bytes data) {
     pthread_cond_broadcast(&change);
     pthread_mutex_unlock(&lock);
 }
-// Until all of it is stored. false: that did not work, now or before.
-bool k_file_wait(void) {
+static bool is_bad(Bytes path) { return (int64_t)strlen(bad) == path.len && !memcmp(bad, path.data, (size_t)path.len); }
+bool k_file_bad(Bytes path) {                                                  // could this file not be stored the last time?
+    pthread_mutex_lock(&lock);
+    bool b = is_bad(path);
+    pthread_mutex_unlock(&lock);
+    return b;
+}
+bool k_file_wait(Bytes path) {                                                 // until everything is stored. false: this file could not be
     pthread_mutex_lock(&lock);
     while (started && (busy || next.data)) pthread_cond_wait(&change, &lock);
-    bool good = failed == 0;
-    failed = 0;
+    bool good = !is_bad(path);
     pthread_mutex_unlock(&lock);
     return good;
 }
-int64_t k_file_size(Bytes path) {                                              // below 0: there is none
+int64_t k_file_size(Bytes path) {                                              // -1: there is none. -2: there is one, but it cannot be read
     char name[700];
     snprintf(name, sizeof name, "%.*s", (int)path.len, (const char *)path.data);
     int f = open(name, O_RDONLY);
-    if (f < 0) return -1;
+    if (f < 0 && errno == ENOENT) return -1;
+    if (f < 0) { trouble("the phone cannot open the file now: %s", strerror(errno)); return -2; }
     int64_t n = (int64_t)lseek(f, 0, SEEK_END);
     close(f);
     return n;
@@ -83,12 +91,14 @@ void k_file_read(Bytes path, Out out) {
     int f = open(name, O_RDONLY);
     if (f < 0) return;
     uint8_t part[4096];
-    for (ssize_t n; (n = read(f, part, sizeof part)) > 0;) out_bytes(out, part, n);
+    ssize_t n;
+    while ((n = read(f, part, sizeof part)) > 0) out_bytes(out, part, n);
+    if (n < 0) trouble("the phone cannot read the file now: %s", strerror(errno));
     close(f);
 }
-void k_file_away(Bytes path, Bytes to) {                                       // gives a file another name
+bool k_file_away(Bytes path, Bytes to) {                                       // gives a file another name
     char a[700], b[700];
     snprintf(a, sizeof a, "%.*s", (int)path.len, (const char *)path.data);
     snprintf(b, sizeof b, "%.*s", (int)to.len, (const char *)to.data);
-    if (rename(a, b)) failed++;
+    return rename(a, b) == 0;
 }

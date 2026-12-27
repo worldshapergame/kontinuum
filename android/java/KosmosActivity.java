@@ -161,7 +161,8 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
 
     private String about() {
         int strokes = (int) now[2];
-        return "This view is " + length(now[0]) + " wide\n" + size((long) now[1]) + " · " + strokes + (strokes == 1 ? " stroke · " : " strokes · ") + Math.round(now[3]) + " pictures a second";
+        return "This view is " + length(now[0]) + " wide\n" + size((long) now[1]) + " · " + strokes + (strokes == 1 ? " stroke · " : " strokes · ") + Math.round(now[3]) + " pictures a second"
+            + (now[8] > 0 ? "\nNOT STORED. Is the phone full? It tries again every 5 seconds" : "");
     }
 
     private static String size(long bytes) { return bytes < 10000 ? bytes + " bytes" : String.format(Locale.ROOT, "%.1f KB", bytes / 1000.0); }
@@ -363,8 +364,12 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
                 case MotionEvent.ACTION_POINTER_UP:
                     lifted(fingers.remove(id));
                     break;
+                case MotionEvent.ACTION_CANCEL:                  // it belongs to Android now, for example as a swipe from the edge
+                    if (drawing != null && !waits) finger(justBegan() ? NOT_MEANT : UP, 0, 0);
+                    drawing = null;
+                    letGo();
+                    break;
                 case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
                     lifted(fingers.remove(id));
                     letGo();
                     break;
@@ -380,13 +385,15 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
                 waits = true;
                 clock.postDelayed(() -> { if (waits && drawing == f) startStroke(); }, 90);
             } else if (all.size() == 2) {
-                if (drawing != null && !waits) finger(System.nanoTime() - drawing.since < 250000000L ? NOT_MEANT : UP, 0, 0);
+                if (drawing != null && !waits) finger(justBegan() ? NOT_MEANT : UP, 0, 0);
                 drawing = null;
                 waits = false;
                 pinches = true;
                 pinch(true);
-            }
+            } else if (pinches) pinch(true);                     // another pair of fingers counts now: the picture must not jump
         }
+
+        private boolean justBegan() { return System.nanoTime() - drawing.since < 250000000L; }
 
         private void startStroke() {
             waits = false;
@@ -420,6 +427,7 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
             }
             int left = onStone().size();
             if (pinches && left < 2) { pinches = false; spent = left > 0; }
+            else if (pinches) pinch(true);
             else if (left == 0) spent = false;
         }
 

@@ -58,6 +58,7 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 - If a picture would come too late for the screen, a few of the newest pixels at the edge wait for the next one.
 
 - **Since 0.2.0 the brush has a portion, too.** Before each picture the app reserves time for what your finger will change, and rays get a little less. Only the moving edge of the brush is worked out again. If even that is too much, the finest cells wait until a ray asks for them. Without this, half of all pictures while carving would have been late, and the slowest would have taken 13 ms.
+- **Since 0.2.0 a hot chip gets a smaller picture in your kosmos.** 384 x 840 is the usual smallest size. If even the least work for that does not fit into the time, the picture may go down to 256 x 560, as in 0.1.2. Calculated for a chip at 60 % of its speed: without this, 75 % of the pictures came late while only looking around. With it, 0 %. It grows again by itself. Walk mode and the check keep 384 x 840.
 - **What nobody looks at is forgotten.** Each node knows when a ray last read it. When a quarter of the memory is full, blocks that were not read for some time make room. So there is no stop to make the stone new any more, as there was in walk mode.
 
 **3. Least noticed first.** Fast-moving areas, dark areas, far things and the edge of the screen lose detail first. What you hold or look at loses it last.
@@ -69,7 +70,7 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 | Part | Best | Lowest |
 | --- | --- | --- |
 | Voxel size on screen | 1 pixel | 4 pixels |
-| Picture size before enlarging | 0.4 of the screen's width | 0.3. It was 0.2 until 0.1.3 |
+| Picture size before enlarging | 0.4 of the screen's width | 0.3. In your kosmos 0.2, but only when nothing else is left to lower |
 | Old pixels that are looked at again in each picture | 4 of 100 | 4 of 1,000 |
 | Bounced light: new rays in each picture | about 1,600 | a tenth of that |
 | Fully worked out solids | as many as fit | about 100 nearest you |
