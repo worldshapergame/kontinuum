@@ -4,6 +4,8 @@
   phone.py on                 starts the phone (needs Linux with /dev/kvm, 3 GB of memory, 3 GB in the temporary folder). It ends by itself 20 minutes after its last use
   phone.py check [folder]     installs build/kontinuum-check-emulator.apk, runs the whole check, takes pictures on the way and saves the report
   phone.py leave              starts the check, goes to the home screen in the middle, comes back, and starts it again
+  phone.py play [folder]      Stage 1: starts the endless stone, zooms in and out, carves, adds, goes back to the body, leaves, comes back, begins a new kosmos, and lets the test
+                              play for some seconds. Takes a picture after each step
   phone.py off                ends the phone and deletes everything about it
 
 Its graphics chip is made of software, so the speeds say nothing about a real phone.
@@ -132,6 +134,13 @@ def switch_on():
     phone.shell('settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed; settings put system accelerometer_rotation 0; '
                 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; '
                 'cmd bluetooth_manager disable; cmd bluetooth_manager wait-for-state:STATE_OFF || true')         # a slow computer may take longer than Android waits
+    # Android ends an app that does not answer a finger within 5 seconds. On a busy computer that says nothing about the app: 10 times as long here. Android's upper half starts once more for it.
+    phone.adb('root')
+    time.sleep(1)
+    phone.shell('setprop ro.hw_timeout_multiplier 10; setprop sys.boot_completed 0; stop; start', check=False)
+    while time.time() - begun < 1200 and phone.shell('getprop sys.boot_completed', check=False).strip() != '1':
+        time.sleep(0.5)
+    print(f'ready after {time.time() - begun:.0f} s', flush=True)
 
 
 def guard(command, port):
@@ -191,6 +200,7 @@ class Device:
             raise RuntimeError(f'no button {words!r}: {re.findall(r"text=.([^" + chr(34) + "]+)", tree)[:20]}')
         a, b, c, d = map(int, found.groups())
         self.shell(f'input tap {(a + c) // 2} {(b + d) // 2}')
+        return (a + c) // 2, (b + d) // 2
 
     def begin(self):
         self.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
@@ -258,6 +268,98 @@ def leave():
     phone.shell(f'am force-stop {APP}')
 
 
+def play(folder):
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+    wide, high = map(int, re.search(r'(\d+)x(\d+)', phone.shell('wm size')).groups())
+    unit = wide / 360                                                           # as in KosmosActivity
+    steps, spot = [], []
+
+    def words():
+        phone.shell('rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null 2>&1', check=False)
+        return re.findall(r'text="([^"]+)"', phone.shell('cat /sdcard/ui.xml', check=False))
+
+    def hold(right, below, ms):                                                 # a place counted from the lower right corner
+        x, y = wide - int(right * unit), high - int(below * unit)
+        phone.shell(f'input swipe {x} {y} {x} {y} {ms}')
+
+    def stone():                                                                # waits for the first picture
+        for _ in range(60):
+            said = words()
+            if any('across' in w for w in said):
+                return
+            time.sleep(0.5)
+        raise RuntimeError(f'the endless stone did not start: {said}')
+
+    def step(name, moving=False):                                               # moving: the words change all the time, and Android cannot read them then
+        time.sleep(1)
+        phone.shot(folder / f'{len(steps)}-{name}.png')
+        if re.search(r'Fatal signal|FATAL EXCEPTION', phone.log()):
+            raise RuntimeError(phone.log()[-6000:])
+        if moving:
+            steps.append((name, '', 0))
+            return print(f'{name}: see the picture', flush=True)
+        said = words()
+        across, line = next((w for w in said if 'across' in w), ''), next((w for w in said if 'bytes' in w), '')
+        if not across:
+            raise RuntimeError(f'after {name!r} the endless stone is gone: {said}')
+        size = int(re.search(r'(\d+) bytes', line).group(1)) if line else -1
+        steps.append((name, across, size))
+        print(f'{name}: {across}, {line}', flush=True)
+        return across, size
+
+    def menu(*taps):
+        phone.shell(f'input tap {int(322 * unit)} {int(55 * unit)}')            # Menu
+        for words_there in taps:
+            time.sleep(1)
+            if words_there == 'End the test':                                   # it stands where the other words stood
+                phone.shell(f'input tap {spot[0]} {spot[1]}')
+            else:
+                spot[:] = phone.tap(words_there)
+        time.sleep(1)
+
+    phone.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
+    phone.shell(f'pm clear {APP}; logcat -c; am start -W -n {APP}/.CheckActivity')
+    time.sleep(1)
+    phone.tap('The endless stone')
+    stone()
+    _, empty = step('start')
+    hold(149, 32, 50)                                                           # Carve
+    for i in range(3):
+        phone.shell(f'input swipe {200 + i * 60} 700 {300 + i * 60} 900 500')
+    _, carved = step('carved')
+    hold(95, 32, 50)                                                            # Add
+    phone.shell('input swipe 150 1000 450 950 700')
+    _, added = step('added')
+    hold(203, 32, 50)                                                           # Look
+    hold(35, 213, 3000)                                                         # +
+    near, _ = step('zoomed-in')
+    hold(35, 161, 10000)                                                        # -
+    far, _ = step('zoomed-out')
+    menu('Back to my body')
+    home, _ = step('body')
+    phone.shell('input keyevent HOME')
+    time.sleep(2)
+    phone.shell(f'am start -W -n {APP}/.CheckActivity')
+    time.sleep(1)
+    phone.tap('The endless stone')
+    stone()
+    again, kept = step('came-back')
+    menu('Copy the report')
+    print(phone.log()[phone.log().rfind('KONTINUUM'):])
+    menu('Test: ten minutes by itself')
+    time.sleep(12)
+    step('test', True)
+    menu('End the test')
+    after, _ = step('after-the-test')
+    menu('A new kosmos', 'New kosmos')
+    _, new = step('new-kosmos')
+    right = empty < carved < added == kept and near != far != home == again == after and new < carved
+    print('all of it: fine' if right else f'WRONG: {steps}')
+    phone.shell(f'am force-stop {APP}')
+    sys.exit(0 if right else 1)
+
+
 if __name__ == '__main__':
     args = sys.argv[1:]
     if args[:1] == ['--guard']:
@@ -270,5 +372,7 @@ if __name__ == '__main__':
         check(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
     elif args == ['leave']:
         leave()
+    elif args[:1] == ['play']:
+        play(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
     else:
         sys.exit(__doc__)

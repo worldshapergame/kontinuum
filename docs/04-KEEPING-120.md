@@ -58,6 +58,15 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 - **Since 0.1.8 the ground's own rule fills the pixels that open while you walk.** That costs about a fifth of a ray, by my count. So rays are left for what is truly new.
 - If a picture would come too late for the screen, a few of the newest pixels at the edge wait for the next one.
 
+**Since 0.2.0, for the endless stone,** the same control has more to do:
+
+- **Bounced light** gets what is left when seeing is paid for, and at least a little.
+- **When many places are new,** new detail may take up to 45 % of a picture, and voxels may be up to 8 pixels large for a moment.
+- **The zoom waits for the chip.** If more new places come into view than there is time for, zooming gets slower, down to a quarter of its speed. The pictures stay on time.
+- **The hand comes first.** A stroke changes the tree in the same picture, and the rays that look at that place are asked again at once.
+- **A new place is prepared before you see it,** for a quarter of a second: after opening the app, and after "Back to my body". The picture before stays until then. That is no loading bar, but it is not nothing, either.
+- **Heat:** above 0.85 of Android's warmth scale (1 = slows down) each picture does a little less, down to 76 %.
+
 **3. Least noticed first.** Fast-moving areas, dark areas, far things and the edge of the screen lose detail first. What you hold or look at loses it last.
 
 **4. Watches the heat.** Android can say how close the phone is to slowing down. We lower detail gently before that happens.
@@ -66,7 +75,7 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 
 | Part | Best | Lowest |
 | --- | --- | --- |
-| Voxel size on screen | 1 pixel | 4 pixels |
+| Voxel size on screen | 1 pixel | 4 pixels. In the endless stone 8, for moments |
 | Picture size before enlarging | 0.4 of the screen's width | 0.3. It was 0.2 until 0.1.3 |
 | Old pixels that are looked at again in each picture | 4 of 100 | 4 of 1,000 |
 | Light blocks | 1 pixel | 16 pixels |

@@ -374,6 +374,7 @@ fn start_tree() {
     make_way();
 }
 fn make_way() {                             // the same without a new tree: the eye has just jumped somewhere
+    place::index(); phone::then();          // the strokes first: a kosmos that was just opened has some that the chip does not know yet
     var p = push(world.eye, world.eye);
     p.flags = 8 + 2048; p.reach = 1;
     for i in 64 {                           // the nodes around the eye, one on each level: so rays have to ask only for what is near

@@ -33,6 +33,7 @@ var calm: i64 = 0;                          // pictures since the last stroke
 var changed: bool = false;                  // something is not in the file yet
 var moved: bool = false;
 var jumped: bool = false;                   // the eye is somewhere else at once: the picture before is of no use
+var other: bool = true;                     // and it is another kosmos: the tree has to be made anew, too
 var deepest: f64 = 1000; var farthest: f64 = 0;      // the nearest and the farthest that the stone was, as logarithms
 
 fn begin_again() {
@@ -102,6 +103,7 @@ fn act(dt: f64, now: f64) {
 var pace: f64 = 1;
 fn follow(s: const rays::Share&) { pace = if s.holes < 40000 { max(pace * 0.96, 0.25) } else if s.holes > 60000 { min(pace * 1.012, 1) } else { pace }; }
 let AT_START = 0.25;                        // seconds that go into the stone before the first picture is shown
+let AT_MOST = 3.0;                          // a slow chip gets that long for the first twenty rounds
 let DRAG = 7.7;                             // the finger turns the head so many times as far as it moves over the picture (as in Trivox). A planet it holds: once
 
 // ── Ten minutes without a person ────────────────────────────────────────────────────────
@@ -160,7 +162,7 @@ fn new_kosmos() {
     place::clear();
     place::start(((phone::now() * 1000) as i64 % 1000003 + 1) as! u32);
     kosmos::stand();
-    begin_again();
+    begin_again(); other = true;
     save();
 }
 
@@ -201,6 +203,7 @@ fn report(version: const u8[:]) -> u8[>..] {
     if last_test.len > 0 { out.append("\nTEN MINUTES WITHOUT A PERSON\n"); out.append(last_test); }
     return out;
 }
+let MOST_PIECES = 8192;                     // PIECES in native/place.h
 // The words on the screen: how much of the world fits into the width of the picture where one looks.
 fn tell_size() {
     let v = &kosmos::view;
@@ -214,6 +217,7 @@ fn tell_size() {
     if testing > 0 { words.append("Test, minute "); words.append(str(minutes.len + 1)); words.append(": "); }
     if one.pictures > 30 { numbers::put(words, fps(one), 0); words.append(" pictures a second, "); }
     words.append(str("file ", size, " bytes"));
+    if place::count() >= MOST_PIECES { words.append(", full: no more strokes fit"); }
     tell(1, words);
 }
 
@@ -222,19 +226,20 @@ fn keep_stone() { let u = hold::used(); rays::world.forget = if u < 0.4 { 40 } e
 
 fn read_pad() { for i in 18 { keys[i] = finger(i as! i32); } }
 
-// The eye is somewhere else at once. For a quarter of a second at most the picture before stays on the screen, while the stone here is made: so nobody sees coarse blocks.
-fn arrive(anew: bool) -> bool {
+// The eye is somewhere else at once. For a quarter of a second the picture before stays on the screen, while the stone here is made: so nobody sees coarse blocks.
+fn arrive() -> bool {
     let from = phone::now();
     for round in 40 {
         for i in 2 {
             kosmos::look();
             if i == 0 && !phone::begin() { return false; }
-            rays::first_look(2 * round + i, anew);
+            rays::first_look(2 * round + i, other);
         }
         if !phone::end() { return false; }
-        if phone::now() - from > AT_START || round > 7 && rays::count_of(rays::world.turn - 1).missing <= rays::few() { break; }
+        let spent = phone::now() - from;
+        if spent > (if round < 9 { AT_MOST } else { AT_START }) || round > 7 && rays::count_of(rays::world.turn - 1).missing <= rays::few() { break; }
     }
-    jumped = false;
+    jumped = false; other = false;
     return true;
 }
 
@@ -243,7 +248,7 @@ fn own_file() { path.clear(); folder(path); path.append("/kosmos.kosmos"); }
 fn test_begins(now: f64) {
     save(); path.clear(); folder(path); path.append("/test.kosmos");
     place::clear(); place::start(0);
-    kosmos::stand(); begin_again();
+    kosmos::stand(); begin_again(); other = true;
     minutes.clear(); one = Minute { .. }; last_shown = 0; last_test.clear();
     testing = now;
 }
@@ -255,7 +260,7 @@ fn test_ends() {
     put(last_test, "all of it: ", pictures / max(seconds, 1), 1); put(last_test, " pictures a second, in time ", 100 * in_time / max(pictures, 1), 2); last_test.append(str(" %, ", place::count(), " pieces of strokes, file "));
     save(); last_test.append(str(size, " bytes\n"));
     minutes.clear(); one = Minute { .. }; last_shown = 0;
-    own_file(); find(); begin_again();
+    own_file(); find(); begin_again(); other = true;
 }
 
 // 1: something did not work, `phone::trouble` says what. 2: the person left.
@@ -268,19 +273,26 @@ fn run(version: const u8[:]) -> i32 {
     rays::world.sun_there = true;
     own_file();
     let whole = find();
-    begin_again();
+    if size <= 0 { save(); }                 // so there is a file from the first moment on
+    begin_again(); other = true;
     about.clear(); phone::about(about); phone::gpu_about(about);
     minutes.clear(); one = Minute { .. }; last_shown = 0; testing = 0;
     read_pad();                              // forget what was done before
     var h = hold::Hold { .. };
     rays::set_size(hold::least_size());
-    if !arrive(true) { return 1; }
+    if !arrive() { return 1; }
     phone::forget_shown();
     let start = phone::now();
     var t = 0.0; var k = 0; var told = 0.0; var saved = start; var shown: f64[>..] = []; var full = 0; var tapped = false;
     var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];
     if !whole { tell(1, "The old file could not be read. It is kept."); told = 4; }
     while !phone::stopped() {
+        if jumped || full > 240 {            // full for two seconds, forgetting did not help: never seen in a test
+            phone::idle();                   // before the next picture of the screen is taken: that one waits for nothing else
+            other = other || full > 240;
+            if !arrive() { break; }
+            k = 0; full = 0; last_shown = 0;
+        }
         if !phone::frame() { break; }
         if k >= 3 {                          // the picture three before this one is finished now
             let turn = rays::world.turn - 3;
@@ -293,11 +305,6 @@ fn run(version: const u8[:]) -> i32 {
             one.ms += sum; one.slow = max(one.slow, sum); one.width += rays::world.width; one.fine += h.fine; one.clock += if h.colour > 0 { h.best / h.colour } else { 1.0 }; one.used += hold::used();
         }
         full = if hold::used() > 0.95 { full + 1 } else { 0 };
-        if jumped || full > 240 {            // full for two seconds, forgetting did not help: never seen in a test
-            phone::idle();
-            if !arrive(full > 240) { break; }
-            k = 0; full = 0; last_shown = 0;
-        }
         let warmth = phone::ask(phone::ASK_WARMTH);
         if warmth > 0 { one.warmth = max(one.warmth, warmth); hold::cooler(warmth); }
         let s = hold::choose(h);
@@ -306,6 +313,8 @@ fn run(version: const u8[:]) -> i32 {
         t += dt;
         if now - start - t > 0.2 { t = now - start; }                             // it stood still for a while: do not run after the lost time
         read_pad();
+        if keys[TEST] > 0 || testing > 0 && now - testing > LAPS * LAP { if testing > 0 { test_ends(); } else { test_begins(now); tapped = false; } read_pad(); }
+        if testing > 0 { by_itself(now - testing, tapped); }
         if keys[NEW] > 0 { new_kosmos(); }
         follow(s);
         act(dt, now);

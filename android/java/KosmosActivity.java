@@ -20,6 +20,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -138,10 +139,13 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
 
     private void menu() {
         controls.letGo();
-        String[] what = { "Back to my body", "Copy the report", "Test: ten minutes by itself", "A new kosmos" };
+        String[] what = { "Back to my body", "Copy the report", told(1).startsWith("Test") ? "End the test" : "Test: ten minutes by itself", "A new kosmos" };
         new AlertDialog.Builder(this).setItems(what, (dialog, which) -> {
             if (which == 0) add(HOME, 1);
-            if (which == 1) ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Kontinuum report", told(2)));
+            if (which == 1) {
+                ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Kontinuum report", told(2)));
+                Log.i("kontinuum", told(2));            // for tests/phone.py
+            }
             if (which == 2) add(TEST, 1);
             if (which == 3) new AlertDialog.Builder(this).setMessage("Another planet begins. The one you have now is kept under another name.")
                     .setPositiveButton("New kosmos", (d, w) -> add(NEW, 1)).setNegativeButton("Stay here", null).show();

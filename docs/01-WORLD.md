@@ -43,6 +43,7 @@ Voxels get larger only for the moments when 120 FPS needs it, and return to one 
 - One tree node is 12 bytes: which of its 64 cells hold something, and where to find them. In the app of Stage 0 it has 16, with a colour and a slope for each node.
 - No world chunks, no render distance, no last level.
 - In memory there is only the part that someone can notice now. When you zoom in, cells split. When you leave, they are forgotten, because the rule can make them again.
+- **Built in Stage 1:** in each picture a 64th of the memory is looked through. Cells that nobody saw for some seconds go, and their place is used again. So the memory never gets full, however far you go.
 
 I measured this with a planet that has relief at every size (`evidence/`):
 
@@ -57,6 +58,7 @@ I measured this with a planet that has relief at every size (`evidence/`):
 - The smallest step is about 7 x 10^-49 metres, far below anything physics has a name for.
 - It is one constant in the source. A mod can make it longer, so there is no true end.
 - The graphics chip never sees these huge numbers. It gets places relative to your eye, one size level at a time. That is why nothing shakes far from the start point.
+- **Built in Stage 1** ([The endless stone](13-ENDLESS-STONE.md)): the planet is a ball of 1,900 km, its sun has its true place far away, and both are in the same tree. Sizes on the chip are counted as logarithms, so a grain and a galaxy are both just a number between -200 and 100.
 
 ## Zoom: your view and your hand
 
@@ -65,6 +67,8 @@ You chose **view and hand**. When you zoom:
 - **your view** goes closer or farther, without end
 - **your hand** follows, so you carve a grain of sand or a mountain with the same finger
 - **your body** keeps its size and its place. You never become tiny or gigantic, and other players always see you at normal size.
+
+Built in Stage 1. The hand is always 7.5 % of the picture wide.
 
 ## Always on the grid, also when things turn
 

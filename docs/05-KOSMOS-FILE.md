@@ -62,3 +62,23 @@ No method can keep endless, all-different detail in 10 MB. That is a law of math
 - A new file is written completely before the old one is replaced. A crash or an empty battery cannot destroy a kosmos.
 - Every change is added at once in a small journal, so at most the last moment is lost.
 - Old rule versions stay in the game. So an old kosmos looks the same after an update.
+
+## Stage 1, measured
+
+What the endless stone (version 0.2.0) really writes. These sizes are exact, they do not depend on the phone.
+
+| | Size |
+| --- | --- |
+| A new kosmos: start number, rules version, where your body and your eye are | 105 bytes |
+| One stroke piece, on average | about 2.9 bytes |
+| Ten minutes of play by the test, with carving and adding in every minute | PLAYED |
+| 2,040 pieces at random places | 2,997 bytes |
+
+- **A stroke of your hand becomes pieces.** Each piece is a line with a thickness. Stored is only how a piece differs from the one before, packed bit by bit. A stroke of a second is 5 to 20 pieces, so about 15 to 60 bytes.
+- **Places are exact.** Each one has 256 bits per direction, but only the bits that matter for the size of the stroke are written.
+- **Opening it** takes about 0.13 s for 500 pieces and 0.5 s for 2,040 on the test computer. Nearly all of that is putting the strokes in order again, not reading.
+- **Saving:** the whole file is written beside the old one, flushed, and then takes its place. The one before stays as `.old`. It is so small that this happens after every stroke, so the separate journal from the plan is not needed yet.
+- **A file that cannot be read is never overwritten.** It is kept under another name, and you get a new kosmos.
+- **The number of the rules is in the file.** This version knows rules 1.
+
+Not built yet: steps 2 to 5 above (forgetting what is gone, finding what repeats, folding, rubble), copies and mods.

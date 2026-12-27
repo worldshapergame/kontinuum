@@ -38,7 +38,18 @@ In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On you
 
 **In 0.1.2 new pixels borrowed light from the pixel beside them. That was a mistake:** on your phone it [pulled shadows along](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches) when you turned. **Since 0.1.4 nothing borrows light.** Each new place asks the sun itself, and once more when its stone has become fine.
 
-This is still only the direct light of one sun. Bounced light comes in Stage 1.
+Until 0.1.8 this was only the direct light of one sun. **Since 0.2.0 the endless stone has bounced light, too:**
+
+- **Where it lies:** in a table in the world, in small cubes about 16 pixels wide where you see them, one entry for each of six directions that stone can face. 65,536 entries.
+- **How it gets there:** in each picture some rays begin at random pixels and go on from the stone there to anywhere. What they meet is lit by the sun, or by the light that already lies there. So light goes around one corner more with every picture.
+- **How it gets on the screen:** one of 64 pixels reads the table in each picture and goes towards what it finds. The others follow in turn.
+- **Starlight:** a ray that meets nothing brings a little light of the stars. It is stronger from one side, as from our galaxy. So even the deepest shade has a bright and a dark side.
+- **The eye opens in the shade,** up to six times in one or two seconds, as real eyes do. That is how one sees anything in a hole on a world without air.
+- **The rays are thick and few:** the detail control decides how many fit. Where there are few, the light is softer and slower, never missing.
+
+Walk mode and the check still show the light of Stage 0.
+
+The plan for all light rays, also for later stages:
 
 - Some go to the sun or a lamp. That gives real shadows.
 - Some bounce. Where they land, they read the remembered light. So light bounces on and on, over several pictures, without extra rays.

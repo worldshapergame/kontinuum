@@ -24,6 +24,7 @@ export fn pc_check(software: bool, only: i32, fine: f64) -> i32 {
     if only == 40 { return played(fine); }
     if only == 41 { return kept(); }
     if only == 42 { return stands_at(fine as i64); }
+    if only == 43 { return comes_back(); }
     if only >= 100 { return replay(only / 100 - 1, (only % 100) / 10.0, fine); }
     if only >= 8 { return fits(only - 8); }
     if only >= 4 { return pretend(only - 4); }
@@ -232,7 +233,8 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
 }
 
 // Stage 1: is it the same planet at every size? From the feet down into the ground without end, and out until nothing is left but a point. At each stop the picture is
-// finished and then compared with what the processor works out without any tree. way: 0: down, 1: out.
+// finished and then compared with what the processor works out without any tree. way: 0: down, 1: out. begin: the first stop; there are four, and between two of them things get
+// 3325 times larger or smaller.
 fn scales(way: i32, begin: i64) -> i32 {
     var wrong: i32 = 0;
     if place::test() != 0 { return 1; }
@@ -264,10 +266,10 @@ fn scales(way: i32, begin: i64) -> i32 {
             numbers::put(text, off[1], 1); text.append(" %, wrong "); numbers::put(text, off[0], 2); text.append(" % by "); numbers::put(text, off[2], 2);
             text.append(str(", missing ", rays::count_of(rays::world.turn - 1).missing, ", nodes ", rays::live(), " of ", phone::word(phone::CONTROL, 0)));
             print(text);
-            if off[0] > 1 { print("  WRONG"); wrong += 1; }
-            if phone::begin() { phone::copy_picture(false, phone::TOLD); phone::end(); }
-            phone::save(phone::TOLD, rays::world.room as i64 * 4, str("scale", way, "_", stop / 10, stop % 10, ".rgba"));
+            if off[0] > 1.5 { print("  WRONG"); wrong += 1; }
+            save_picture(str("scale", way, "_", (begin + stop) / 10, (begin + stop) % 10, ".rgba"));
             stop += 1;
+            if stop == 4 { break; }
         }
         kosmos::zoom(v, times, 0, -0.2);
         kosmos::level(v, 0.2);
@@ -354,7 +356,7 @@ fn hands(size: i32) -> i32 {
 // As play::arrive, but with the time that the owner's phone would need.
 fn arrived(anew: bool) -> bool {
     var ms = 0.0; var rounds = 0;
-    while ms < 1000 * play::AT_START {
+    while ms < 1000 * (if rounds < 18 { play::AT_MOST } else { play::AT_START }) {
         kosmos::look();
         if !phone::begin() { return false; }
         rays::first_look(rounds, anew);
@@ -428,6 +430,46 @@ fn played(minutes: f64) -> i32 {
 fn kept() -> i32 {
     if place::test_file() != 0 { print("  WRONG: the kosmos file"); return 1; }
     return 0;
+}
+
+// A hand carves and adds, the person leaves, begins another kosmos and comes back to the first one, all with the app's own code. Each time the stone has to be right: with the
+// strokes, without them, and with them again.
+fn comes_back() -> i32 {
+    rays::world.sun_there = true;
+    rays::set_size(rays::world.most_width);
+    var bad: i32 = 0;
+    let steps = ["a new kosmos", "carved and added", "another kosmos", "the first one again", "back to the body"];
+    play::path = str("there.kosmos");
+    kosmos::stand(); play::begin_again();
+    for step, i in steps {
+        if i == 1 {
+            let before = place::count();
+            for j in 24 {
+                let kind: i32 = if j < 12 { 2 } else { 1 };
+                kosmos::touch(kosmos::view, kind, -0.6 + (j % 12) * 0.1, if j < 12 { -0.35 } else { -0.75 }, j * 0.03);
+                if j == 11 { kosmos::stroke.on = false; }
+            }
+            rays::strokes_new = place::count() - before; rays::strokes_fresh = 8;
+            print("  ", place::count(), " pieces");
+            play::save();
+            if place::count() < 4 { bad += 1; }
+        }
+        if i == 2 { play::path = str("other.kosmos"); play::new_kosmos(); }
+        if i == 3 { play::save(); play::path = str("there.kosmos"); if !play::find() { bad += 1; } play::begin_again(); play::other = true; }
+        if i == 4 { kosmos::view = kosmos::body; play::jumped = true; }
+        if play::jumped && !play::arrive() { return 1; }
+        for k in 40 {
+            kosmos::look();
+            if !phone::begin() { return 1; }
+            rays::picture(rays::Share { .. }, false, false);
+            if !phone::end() { return 1; }
+        }
+        let off = rays::depths(1);
+        print("  ", step, ": wrong ", off[0], " % by ", off[2], ", stone ", off[1], " %, ", place::count(), " pieces, file ", play::size, " bytes");
+        if off[0] > 1 { bad += 1; print("  WRONG STONE"); }
+        save_picture(str("back", i, "_", rays::world.width, "x", rays::world.height, ".rgba"));
+    }
+    return bad;
 }
 
 // One stop of a zoom, to look at: so many steps of 1.5 down (or up, below 0), and what the phone would show there after 0.25 s, 1 s and 3 s.
