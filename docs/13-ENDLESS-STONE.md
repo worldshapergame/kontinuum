@@ -74,7 +74,36 @@ It keeps what your hands did, never the stone.
 
 ## What was measured
 
-MEASURED_NUMBERS
+**Tests:** `python3 tests/run.py kosmos` and `python3 tests/run.py minutes 10`. They draw small pictures, 96 x 210, and give each picture only the work that your phone has time for. "In time" means: calculated below 8.33 ms.
+
+| What the fingers do | In time | Middle | Slowest of 100 |
+| --- | --- | --- | --- |
+| Zoom in from your own size to 2^-60 m, at 35 times a second | 100 % | 7.5 ms | 7.9 ms |
+| Zoom out to 2^60 m, a planet like a dot | 100 % | 4.0 ms | 7.7 ms |
+| First stroke in a new kosmos | 98.9 % | 6.2 ms | 8.3 ms |
+| Three more strokes | 100 % | 5.8 to 6.0 ms | 7.2 to 7.4 ms |
+| TEN_MINUTES |
+
+The ten minutes are mixed: looking, walking, zooming in, carving and adding, zooming out, 1:1, again each minute.
+
+**Is the picture right?** I compare it with one where every pixel gets its own ray from the beginning. Share of the pixels where a person would see a difference:
+
+| When | Wrong |
+| --- | --- |
+| Half a second after a stroke | 0.06 to 0.6 % |
+| 1.25 s after a zoom of 16 times, down to 2^-25 m | 0.1 to 1.1 % |
+| 3 s after it | 0.1 to 0.5 % |
+| The same in space, up to 2^38 m | 0.0 % |
+| Far below any atom, 2^-60 to 2^-900 m, after 3 s | 0.1 to 1.6 % |
+| Opening a kosmos at 2^-470 m, 3.5 s after it opened | 1.2 % |
+
+**Memory:** MEMORY in the small pictures. In pictures as large as on your phone, the three moving parts of the old check end at 103 to 107 MB.
+
+**The processor** has little to do: 0.2 to 0.5 ms for each picture at most, in 99 of 100 pictures.
+
+**Stage 0 is still right:** 8 of 8 tests, on three different graphics chips made of software. Walking and turning have as few blotches as in 0.1.8, or fewer: 2.0 % small blotches in the sprint (2.8 % before), 3.3 % in the fast turn (5.6 %), 2.7 % looking around (4.9 %).
+
+VIRTUAL_PHONE
 
 ## What is not good yet
 
