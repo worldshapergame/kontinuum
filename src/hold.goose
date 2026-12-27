@@ -104,6 +104,9 @@ fn least_ms(h: const Hold&, width: i32) -> f64 {
 // Voxels grow when more new detail is asked for than fits, the more the faster, and shrink again slowly.
 fn finer(fine: f64, asked: f64, nodes: f64) -> f64 { return if asked > nodes { min(fine * clamp(pow(asked / max(nodes, 1), 0.15), 1.03, 1.2), 4) } else if asked < 0.6 * nodes { max(fine * 0.97, 1) } else { fine }; }
 
+fn small() -> i32 { rays::world.most_width / 4 * 3 }                          // 384 of 512. Below that only when it cannot be done otherwise (Stage 1):
+fn bound(width: i32, goal: f64) -> f64 { return if width <= small() { 1.2 * goal } else { goal }; }      // so before that, a few rays are left out
+
 // The next picture: its size is set, and its rays are given back.
 fn choose(h: Hold&) -> rays::Share {
     var width = rays::world.width;
@@ -116,13 +119,13 @@ fn choose(h: Hold&) -> rays::Share {
         h.trial -= 1;
         if h.trial == 0 && least_ms(h, width) <= goal { h.wait = 240; h.since = h.wait - 60; }      // it fits: try the next one soon
     }
-    if h.trial == 0 && least_ms(h, width) > goal && width > least_size() {
-        while least_ms(h, width) > goal && width > least_size() { width -= step; }
+    if h.trial == 0 && least_ms(h, width) > bound(width, goal) && width > least_size() {
+        while least_ms(h, width) > bound(width, goal) && width > least_size() { width -= step; }
         h.calm = 0;
         if h.since < 120 { h.wait = min(h.wait * 2, 7680); }                   // the last attempt was one too many: wait longer next time
     } else if h.trial == 0 && width < most {
-        h.calm = if least_ms(h, width + step) < 0.95 * goal { h.calm + 1 } else { 0 };
-        if h.calm > (if width < most / 4 * 3 { 15 } else { 60 }) { width += step; h.calm = 0; }
+        h.calm = if least_ms(h, width + step) < 0.95 * bound(width + step, goal) { h.calm + 1 } else { 0 };
+        if h.calm > (if width < small() { 10 } else { 60 }) { width += step; h.calm = 0; }
         else if h.colour > 1.12 * h.best && h.since > h.wait && least_ms(h, width + step) < 1.2 * goal {
             width += step; h.since = 0; h.trial = 30;                           // the chip runs slowly because it has little to do. More work may wake it up
         }
