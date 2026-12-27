@@ -26,7 +26,7 @@ fn unit(a: Vec) -> Vec { a / sqrt(dot(a, a)) }
 
 struct Pipes {
     zero: i32, zero_ask: i32, zero_tell: i32, last: i32, last_tell: i32, carry: i32,
-    move: i32, settle: i32, fill: i32, ray: i32, ray_tell: i32, sun: i32, sun_tell: i32, scout: i32, scout_tell: i32, thick: i32, thick_tell: i32, make: i32, plan: i32, shade: i32, compare: i32, peek: i32, begin: i32, sweep: i32, trash: i32, cut: i32, cut_step: i32, make_strokes: i32
+    move: i32, settle: i32, fill: i32, ray: i32, ray_tell: i32, sun: i32, sun_tell: i32, scout: i32, scout_tell: i32, thick: i32, thick_tell: i32, make: i32, plan: i32, shade: i32, compare: i32, peek: i32, begin: i32, sweep: i32, trash: i32, cut: i32, cut_step: i32, make_strokes: i32, touch: i32
 }
 struct Pose { height: f64, ahead: f64, pitch: f64, yaw: f64 }                       // metres above the ground here, metres ahead, degrees
 struct Eye { right: Vec, up: Vec, ahead: Vec, size: f64, width: i32, height: i32 }
@@ -50,11 +50,14 @@ struct World {
     scout_at: i32,                          // whose turn it is to look ahead
     sweep_at: i64,                          // where in the memory it looks for forgotten stone next
     struck: bool,                           // there are new strokes: the next picture works them out
-    trash: i32                              // for so many pictures more it takes away what strokes left behind
+    trash: i32,                             // for so many pictures more it takes away what strokes left behind
+    kosmos: bool,                           // there is a sun to see (kosmos.goose)
+    tiny: bool,                             // the planet is only a dot
+    touches: bool, touch: f64[4]            // two places in the picture that the fingers touch: how far is it there?
 }
 var world: World;
 var eyes: Eye[64];                          // 0 to 8: the poses of a view. From 16 on: one for each new picture, round and round
-let RING = 16;
+let RING: i32 = 16;
 
 struct Made { nodes: i64, used: i64, rounds: i64, ms: f64, seconds: f64, full: bool, missing: i64 }        // missing: detail that was still asked for at the end
 struct Way { ms: f64, slow: f64, count: i64 }                                     // middle and the slowest of 20
@@ -88,7 +91,7 @@ fn open(software: bool) -> bool {
         last: phone::pipe("trace_last"), last_tell: phone::pipe("trace_last_tell"), carry: phone::pipe("carry"),
         move: phone::pipe("move"), settle: phone::pipe("settle"), fill: phone::pipe("fill"), ray: phone::pipe("ray"), ray_tell: phone::pipe("ray_tell"), sun: phone::pipe("sun"), sun_tell: phone::pipe("sun_tell"), scout: phone::pipe("scout"), scout_tell: phone::pipe("scout_tell"), thick: phone::pipe("thick"), thick_tell: phone::pipe("thick_tell"),
         make: phone::pipe("make"), plan: phone::pipe("plan"), shade: phone::pipe("shade"), compare: phone::pipe("compare"), peek: phone::pipe("peek"),
-        begin: phone::pipe("begin"), sweep: phone::pipe("sweep"), trash: phone::pipe("trash"), cut: phone::pipe("cut"), cut_step: phone::pipe("cut_step"), make_strokes: phone::pipe("make_strokes") };
+        begin: phone::pipe("begin"), sweep: phone::pipe("sweep"), trash: phone::pipe("trash"), cut: phone::pipe("cut"), cut_step: phone::pipe("cut_step"), make_strokes: phone::pipe("make_strokes"), touch: phone::pipe("touch") };
     let p = world.pipes;
     guard min(min(min(p.begin, p.cut_step), p.compare), min(min(p.ray_tell, p.sun_tell), min(min(p.settle, p.fill), min(p.shade, p.scout_tell)))) >= 0 else { return false; }
     guard phone::begin() else { return false; }
@@ -270,7 +273,9 @@ let FILL_AT = 192;                          // where fill_x is in CONTROL
 let PARTS = 6;                              // what `picture` measures: move, settle, rays, light, make, colour
 
 // The next picture from the newest one, seen from here. `fresh`: there is no picture before. `tell`: counts steps.
-fn go_to(pose: Pose) { world.pose = pose; let before = world.eye; world.eye = if before == 63 { RING } else { before + 1 }; look(world.eye, pose); aim(world.eye, before); drift_x = follow(drift_x, turned_x); drift_y = follow(drift_y, turned_y); }
+fn go_to(pose: Pose) { world.pose = pose; let before = world.eye; world.eye = ring((before + 1) as! i32); look(world.eye, pose); aim(world.eye, before); follow_both(); }
+fn ring(i: i32) -> i32 { let n = 64 - RING; return RING + (i - RING + n) % n; }      // the eyes of pictures go round and round
+fn follow_both() { drift_x = follow(drift_x, turned_x); drift_y = follow(drift_y, turned_y); }
 fn follow(old: f64, new: f64) -> f64 { let v = old + (new - old) * 0.4; return if v == v { v } else { 0.0 }; }          // the very first camera has no size: not a number
 fn picture(share: Share, fresh: bool, tell: bool) {
     let before = if world.eye == RING { 63 } else { world.eye - 1 };
@@ -279,7 +284,7 @@ fn picture(share: Share, fresh: bool, tell: bool) {
     p.holes = share.holes; p.poor = share.poor; p.check = share.check; p.check_at = world.check_at; p.wishes = share.wishes; p.fine = share.fine as f32;
     p.room = if share.room > 0 { share.room } else { 2 * world.room };
     p.shift_x = shift_x; p.shift_y = shift_y;
-    p.flags = (if fresh { 8 + 16 } else { 8 }) + (if share.all { 64 } else { 0 }) + (if share.half { 256 } else { 0 });
+    p.flags = (if fresh { 8 + 16 } else { 8 }) + (if share.all { 64 } else { 0 }) + (if share.half { 256 } else { 0 }) + (if world.kosmos { 1024 } else { 0 }) + (if world.tiny { 2048 } else { 0 });
     phone::stamp();
     phone::fill(phone::BLOCKS, 0x7fffffff, world.pixels); phone::then();
     tidy(p); phone::then();
@@ -289,7 +294,7 @@ fn picture(share: Share, fresh: bool, tell: bool) {
     phone::then(); phone::stamp();
     all(q.settle, p); phone::then(); phone::stamp();
     // Looking ahead comes first, and so its wishes for new stone do, too: what is outside now will be on the screen for a whole width, what is on it now only for the rest of the way.
-    let ahead = lead(share.scouts);
+    let ahead = lead(if world.tiny { 0 } else { share.scouts });
     if ahead.groups_x + ahead.groups_y > 0 {
         var s = p;
         s.lead_x = ahead.x; s.lead_y = ahead.y; s.scouts_x = ahead.groups_x; s.scout_at = world.scout_at;
@@ -305,7 +310,9 @@ fn picture(share: Share, fresh: bool, tell: bool) {
     m.reach = 1; m.flags = 4;
     phone::run(q.plan, m, 1, 1); phone::then();
     phone::run_counted(if places::pieces() > 0 { q.make_strokes } else { q.make }, m, phone::CONTROL, 16); phone::then(); phone::stamp();
-    if !share.all { all(q.shade, p); phone::then(); }
+    if world.touches { var t = p; t.a = world.touch[0] as f32; t.b = world.touch[1] as f32; t.c = world.touch[2] as f32; t.reach = world.touch[3] as f32; phone::run(q.touch, t, 1, 1); }
+    if !share.all { all(q.shade, p); }
+    phone::then();
     phone::stamp();
     world.check_at = (world.check_at + share.check) & 65535;
     next();

@@ -1,11 +1,28 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: gives every pixel its colour.
+// Gives every pixel its colour. The sun itself is no stone, so no ray looks for it: it is drawn here, as a disc of its true size, or as a star when one is far away. So is the
+// planet when it has become smaller than a pixel.
 #include "common.glsl"
 #include "colour.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = 11, rgba8) writeonly uniform image2D picture;
+// A round thing in the sky with this radius (as a tangent). Never smaller than a pixel and a half, or it would twinkle and go out.
+vec3 dot_of(vec3 d, vec3 to, float radius, float pixel, vec3 colour, bool glows) {
+    float far = length(cross(d, to)), wide = max(radius, 0.8 * pixel);
+    if (dot(d, to) <= 0.0) return vec3(0.0);
+    vec3 sum = colour * clamp((wide - far) / pixel + 0.5, 0.0, 1.0) * max(min(radius / (0.8 * pixel), 1.0), glows ? 0.85 : 0.35);
+    if (glows) sum += colour * 0.35 * exp(-max(far - wide, 0.0) / (3.0 * pixel + 1.5 * min(radius, 0.05)));          // a little light around it, as in an eye
+    return sum;
+}
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    imageStore(picture, pixel, vec4(colour_of(seen[pc.at_now + place(pixel)].y), 1.0));
+    uint l = seen[pc.at_now + place(pixel)].y;
+    vec3 colour = colour_of(l);
+    if ((pc.flags & 1024) != 0 && (l & EMPTY) != 0u) {
+        Camera c = cameras[pc.now];
+        vec3 d = look_along(c, vec2(pixel) + 0.5);
+        colour += dot_of(d, CUBE(0).to_sun.xyz, CUBE(0).to_sun.w, c.ahead.w, vec3(1.0, 0.96, 0.88), true);
+        if ((pc.flags & 2048) != 0) colour += dot_of(d, -CUBE(0).up.xyz, CUBE(0).sky.x, c.ahead.w, vec3(0.5, 0.48, 0.45) * (0.5 + 0.5 * dot(CUBE(0).up.xyz, vec3(pc.a, pc.b, pc.c))), false);
+    }
+    imageStore(picture, pixel, vec4(min(colour, vec3(1.0)), 1.0));
 }

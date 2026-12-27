@@ -1,4 +1,4 @@
-// Stage 0: colour of a pixel: grey stone, a sun, and a little light from the ground around. No sky: a bare moon has none.
+// The colour of a pixel: grey stone, a sun, and a little light from the ground around. No sky: a bare planet has none.
 vec3 colour_of(uint l) {
     if ((l & EMPTY) != 0u) return vec3(0.0);
     vec3 n = direction(l), sun = vec3(pc.a, pc.b, pc.c), up = CUBE(0).up.xyz;
