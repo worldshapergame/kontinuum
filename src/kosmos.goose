@@ -451,7 +451,7 @@ fn run(version: const u8[:]) -> i32 {
     var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];
     var words: u8[>..] = "KONTINUUM KOSMOS REPORT, version "; words.append(version); words.append("\n");
     phone::about(words); phone::gpu_about(words);
-    words.append("Each minute: pictures a second, in time %, ms of the chip (middle, slowest of 100), width, voxel, warmth, battery %, view 2^ m, memory %, strokes, file\n");
+    words.append("\nEach minute: pictures a second, in time %, ms of the chip (middle, slowest of 100), width, voxel, warmth, battery %, view 2^ m, memory %, strokes, file\n");
     var minute = Minute { from: start, .. }; var times: f64[>..] = []; var minutes = 0; var second = start; var recent = Minute { from: start, .. };
     while !phone::stopped() {
         if !phone::frame() { keep(); places::saved(); return if phone::stopped() { 2 } else { 1 }; }
