@@ -1,0 +1,57 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: small work for one thread, between the large ones. flags 1: this half of the memory begins anew. flags 2: the other one does. flags 8: begin a picture: empty lists, and roots of
+// windows that are new, moved, or have new strokes. flags 1024: the next level of that. flags 4: groups for the wishes, and the numbers of this picture for the processor.
+#define NODES_W
+#define CONTROL_W
+#define WISH_W
+#define TOLD_W
+#include "bands.glsl"
+layout(local_size_x = 1) in;
+void begin_half(bool other) {
+    uint h = ((pc.tree >> 17 & 1) != 0) != other ? 1u : 0u, from = h * (uint(nodes.length()) >> 1);
+    for (uint i = 0u; i < ROOTS; i++) nodes[from + i] = uvec4(0u);
+    control.nodes_used[h] = from + ROOTS;
+    control.nodes_full &= ~(1u << h);
+}
+void put(int i, bool other) {
+    int b = band_at(i), work = bands[b].work.w;
+    uint r = root_of(i, other), how = 0u;
+    if (work == 0) return;
+    if (work == 1) nodes[r] = uvec4(0u, 0u, ASKED, 0u);
+    else if (nodes[r].z < LAST) return;
+    else how = work == 2 ? MOVED : AGAIN | NOW;
+    wish[QUEUE_AT + control.queue] = pack_wish(ivec3(0), slot_of(i), 24, r, how);
+    control.queue++;
+}
+void main() {
+    if ((pc.flags & 1) != 0) { begin_half(false); control.asked_lost = 0u; control.made = 0u; control.asked = control.late = 0u; }
+    if ((pc.flags & 2) != 0) begin_half(true);
+    if ((pc.flags & 8) != 0) {
+        control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = 0u;
+        control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = 1u;
+        control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = 0u;
+        control.scouts = control.scouts_missing = control.renewed = control.renewed_missing = control.bounced = control.bounced_missing = control.sun_free_from = 0u;
+        control.queue = control.queue_done = control.queue_end = control.edited = 0u;
+        for (int i = (pc.tree >> 16 & 1) != 0 ? -1 : 0; i < BAND_COUNT; i++) { put(i, false); if ((pc.tree >> 18 & 1) != 0) put(i, true); }
+    }
+    if ((pc.flags & 1024) != 0) {
+        control.queue_done = control.queue_end;
+        control.queue_end = min(control.queue, min(uint(pc.wishes), QUEUE_AT));
+        control.make_count = control.queue_end - control.queue_done;
+        control.make_x = min(control.make_count, 1024u); control.make_y = (control.make_count + 1023u) / 1024u; control.make_z = 1u;
+        control.edited = control.queue_end;
+    }
+    if ((pc.flags & 4) != 0) {
+        uint asked = control.asked + control.late, first = min(control.asked, WISH_PART), n = first + min(control.late, WISH_PART);
+        control.make_count = n; control.make_first = first; control.make_most = uint(pc.wishes);      // the coarsest places first
+        control.make_x = min(n, 1024u); control.make_y = (n + 1023u) / 1024u; control.make_z = 1u;
+        control.asked = control.late = 0u;
+        uint at = 512u + uint(pc.turn & 7) * 32u;                               // the last eight pictures
+        told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
+        told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;
+        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 12u] = control.fills;
+        told[at + 13u] = control.edited; told[at + 14u] = control.renewed; told[at + 15u] = control.renewed_missing; told[at + 16u] = control.bounced; told[at + 17u] = control.bounced_missing;
+        told[at + 18u] = control.nodes_used[0]; told[at + 19u] = control.nodes_used[1]; told[at + 20u] = control.nodes_full; told[at + 21u] = control.sun_free_from;
+    }
+}

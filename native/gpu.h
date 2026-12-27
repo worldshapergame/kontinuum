@@ -17,6 +17,9 @@ static inline void out_bytes(Out out, const void *bytes, int64_t n) {
 }
 static inline void out_text(Out out, const char *text) { out_bytes(out, text, (int64_t)strlen(text)); }
 
+#ifdef __cplusplus
+extern "C" {
+#endif
 // Everything that is written on a line of the report when something does not work.
 void trouble(const char *how, ...) __attribute__((format(printf, 1, 2)));
 extern char trouble_text[2048];
@@ -27,3 +30,6 @@ bool k_stopped(void);
 void hurry_told(double start, double cpu, double gpu);              // native/hurry.c: after each picture that was shown, seconds
 void hurry_end(void);
 void step(const char *what, const char *name);                      // written down, so that a crash can say where it was
+#ifdef __cplusplus
+}
+#endif

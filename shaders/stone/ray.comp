@@ -1,0 +1,76 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1, 3 of 5: one ray for each pixel on the list. It starts just before the nearest thing that its neighbours see.
+// ASKS   puts missing detail on the list for make.comp       TELL   also counts
+#ifdef ASKS
+#define NODES_W
+#define WISH_W
+#endif
+#define CONTROL_W
+#define SEEN_W
+#define LIST_W
+#define TOLD_W
+#include "walk.glsl"
+#include "field.glsl"
+#include "see.glsl"
+layout(local_size_x = 64) in;
+shared uint many, first, missing, mine[64];
+
+void main() {
+    uint job = gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
+    if (me == 0u) many = missing = 0u;
+    barrier();
+    if (job < control.rays) {
+        uint e = list[job];
+        ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u);
+        Camera c = cameras[pc.now];
+        vec3 d = along(c, vec2(pixel) + 0.5);
+        float size = c.ahead.w, len = length(d), start = -100.0;                // start: in doublings, along the ray
+        d /= len;
+        if ((e >> 21 & 1u) == 0u) {
+            uint near = NOBODY;
+            int n = 0;
+            if ((pc.flags & 16) == 0) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+                ivec2 p = pixel + ivec2(x, y);
+                if (any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height) continue;
+                uint w = blocks[place(p)];
+                if (w != NOBODY) { n++; near = min(near, w); }
+            }
+            if (n >= 5) start = float(near >> 16) / 128.0 + log2(len * (1.0 - 4.0 * size)) - 0.001;
+            else start = uintBitsToFloat(list[AT_START + uint((pixel.y >> 3) * (pc.width >> 3) + (pixel.x >> 3))]);
+        }
+        int i = pc.at_now + place(pixel);
+        uvec2 was = seen[i];
+        Found f = Found(SKY, 0, 0u, 0, false, 0, 0);
+        int from = band_of(start);
+        if (start < 1e6) f = walk(from, vec3(0.0), d, start < 0.0 ? 0.0 : in_band(start, from), 0.0, size * pc.fine, 99, false);
+        bool sure;
+        float deep;
+        uvec2 s = see(f, d, len, size, deep, sure);
+        if (f.missing) atomicAdd(missing, 1u);
+        if (!is_sky(s.y)) {
+            bool hole = (e >> 23 & 1u) != 0u, asks = (e >> 22 & 1u) != 0u;
+            bool same = !hole && !is_sky(was.y) && abs(doublings_of(was.x) - deep) < 0.03;
+            s.y |= was.y & (LIT | LENT);
+            // Light is never copied along from old pixels. Each group of 2 x 2 new pixels asks the sun, and so does every pixel whose stone has just become fine: what it knew was the
+            // light on the coarse stone.
+            bool fine_now = !hole && (was.y & POOR) != 0u && !f.missing && (e >> 24 & 1u) == 0u;
+            if (dot(direction(s.y), SUN) <= 0.0) s.y &= ~(LIT | LENT);
+            else if (asks || fine_now) mine[atomicAdd(many, 1u)] = e;
+            else if (hole || !same) s.y |= UNLIT;
+        } else if (!sure) s = uvec2(was.x, was.y | GUESS | UNLIT);              // the stone of a whole band is not there yet: this is no sky
+        seen[i] = s;
+#ifdef TELL
+        atomicAdd(told[0], uint(f.steps)); atomicAdd(told[1], uint(f.reads)); atomicAdd(told[2], 1u); atomicAdd(told[3], start <= 0.0 ? 1u : 0u);
+#endif
+    }
+    barrier();
+    if (me == 0u && missing > 0u) atomicAdd(control.missing, missing);
+    if (me == 0u && many > 0u) {
+        first = atomicAdd(control.suns, many);
+        uint from = first + 63u >> 6, to = first + many + 63u >> 6;
+        if (to > from) atomicAdd(control.sun_x, to - from);
+    }
+    barrier();
+    if (me < many) list[AT_SUN + first + me] = mine[me];
+}

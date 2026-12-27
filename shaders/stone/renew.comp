@@ -1,0 +1,46 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: makes stone ready that no pixel needs yet. These rays change nothing, they only ask. Two uses:
+// The memory for nodes has two halves. When one is nearly full, the other one is made from nothing, while the picture still comes from the first. So what was left behind is forgotten,
+// and nobody waits for it. And when the eye comes closer to the ground, the next finer band is made before the picture needs it.
+// Each ray looks where a pixel looks, and starts shortly before what that pixel sees. All pixels take turns.
+#define NODES_W
+#define WISH_W
+#define CONTROL_W
+#define ASKS
+#define GOES_ON
+#include "walk.glsl"
+#include "field.glsl"
+#include "see.glsl"
+#include "sun.glsl"
+layout(local_size_x = 64) in;
+shared uint missed;
+void main() {
+    uint job = gl_GlobalInvocationID.x;
+    if (gl_LocalInvocationIndex == 0u) missed = 0u;
+    barrier();
+    bool other = (pc.tree >> 18 & 1) != 0, finer = (pc.tree >> 16 & 1) != 0;
+    if (other && finer) finer = (gl_WorkGroupID.x & 1u) != 0u;
+    if (finer) other = false;
+    uint order = uint(pc.scout_at) * 64u + job, tiles = uint(pc.width * pc.height) >> 6;
+    uint tile = (order % tiles) * 7919u % tiles, k = order / tiles * 37u + tile * 11u & 63u;     // one pixel of each tile, then the next one
+    ivec2 pixel = ivec2(tile % uint(pc.width >> 3), tile / uint(pc.width >> 3)) * 8 + ivec2(k & 7u, k >> 3);
+    uvec2 s = seen[pc.at_before + place_in(pixel * ivec2(pc.was_width, pc.was_height) / ivec2(pc.width, pc.height), pc.was_width)];
+    Camera c = cameras[pc.now];
+    vec3 d = along(c, vec2(pixel) + 0.5);
+    float len = length(d), deep = is_sky(s.y) ? 0.0 : max(doublings_of(s.x) + float(pc.drift) + log2(len) - 0.4, 0.0);
+    d /= len;
+    if (!(finer && !is_sky(s.y) && deep > 12.0)) {
+        int from = finer ? -1 : band_of(deep);
+        Found f = walk(from, vec3(0.0), d, in_band(deep, from), 0.0, c.ahead.w * pc.fine, finer ? 1 : 99, other);
+        if (f.missing) atomicAdd(missed, 1u);
+        if (found(f) && !f.missing) {
+            uint op;
+            vec3 at = d * f.t, n = direction(look_at(band_at(f.band), at, 2.0 * c.ahead.w * f.t, (nodes[f.node].w & BY_HAND) != 0u, 4.0 * float(1u << f.cell), op));
+            Found g;
+            if (dot(n, SUN) > 0.0) { sun_reaches(f.band, at, n, c.ahead.w * f.t, other, g); if (g.missing) atomicAdd(missed, 1u); }
+        }
+    }
+    barrier();
+    if (gl_LocalInvocationIndex == 0u) { atomicAdd(control.renewed, 64u); atomicAdd(control.renewed_missing, missed); }
+}

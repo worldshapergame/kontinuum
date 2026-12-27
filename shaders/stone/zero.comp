@@ -1,0 +1,26 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1, the yardstick: every pixel gets its own ray from zero, and its own light ray. Nothing comes from an older picture.
+#define SEEN_W
+#include "walk.glsl"
+#include "field.glsl"
+#include "see.glsl"
+#include "sun.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    Camera c = cameras[pc.now];
+    vec3 d = along(c, vec2(pixel) + 0.5);
+    float len = length(d), deep;
+    d /= len;
+    bool sure;
+    Found f = walk(0, vec3(0.0), d, 0.0, 0.0, c.ahead.w * pc.fine, 99, false), g;
+    uvec2 s = see(f, d, len, c.ahead.w, deep, sure);
+    if (!is_sky(s.y)) {
+        vec3 n = direction(s.y);
+        int band = band_of(deep + 0.5);
+        float z = in_band(doublings_of(s.x), band);
+        if (dot(n, SUN) > 0.0 && sun_reaches(band, d * len * z, n, c.ahead.w * z * len, false, g)) s.y |= LIT;
+    }
+    seen[pc.at_now + place(pixel)] = s;
+}

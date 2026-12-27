@@ -257,6 +257,7 @@ uint32_t k_word(int32_t at, int64_t index) {
     if (g.buffers[at].mapped && index >= 0 && (uint64_t)index * 4 + 4 <= g.buffers[at].size) memcpy(&w, g.buffers[at].mapped + index * 4, 4);
     return w;
 }
+uint8_t *k_mapped(int32_t at) { return g.buffers[at].mapped; }          // for native/deep.cpp, which fills the bands and the pieces of strokes itself
 void k_camera(int32_t i, const void *c) { k_write(CAMERAS, (int64_t)(i & (EYES - 1)) * EYE, (Bytes){ (uint8_t *)c, EYE }); }
 void k_set_word(int32_t at, int64_t index, uint32_t w) { k_write(at, index * 4, (Bytes){ (uint8_t *)&w, 4 }); }
 
@@ -443,6 +444,10 @@ void k_run_counted(int32_t pipe, const void *push, int32_t buffer, int64_t offse
     prepare(pipe, push, VK_PIPELINE_BIND_POINT_COMPUTE);
     vkCmdDispatchIndirect(g.slot[g.now].cmd, g.buffers[buffer].buffer, (VkDeviceSize)offset);
 }
+// The same for the shaders of Stage 1, whose numbers have other names: Goose knows the kind of what it hands over.
+void k_run_stone(int32_t pipe, const void *push, int32_t x, int32_t y) { k_run(pipe, push, x, y); }
+void k_run_stone_counted(int32_t pipe, const void *push, int32_t buffer, int64_t offset) { k_run_counted(pipe, push, buffer, offset); }
+void k_camera_stone(int32_t i, const void *c) { k_camera(i, c); }
 void k_then(void) {                                                // everything before this is finished before everything after it begins
     VkMemoryBarrier b = { VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT,
         .dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT };

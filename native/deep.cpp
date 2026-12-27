@@ -232,8 +232,8 @@ static void take_wave(Big &r, const Place &p, int k, int last, double *s) {
 // ── The eye, and the surfaces around it ─────────────────────────────────────────────────
 
 static Place eye, body, pivot, touch, middle, sun_at;                    // middle: of the planet. touch: where the hand is
-static const double SUN_FAR = 1.496e11 * 2048, SUN_WIDE = 6.963e8 * 2048;       // units of Stage 0: as far away and as large as our own sun
-static const double SUN_WAY[3] = { 0.78, 0.46, 0.42 };
+static const double SUN_FAR = 1.496e11 * 2048, SUN_WIDE = 1554944255988.0;      // units of Stage 0: as far away and as large as our own sun (2^40.5, that is 9 % wider)
+static const double SUN_WAY[3] = { -0.7771231633525171, 0.4404935008722163, 0.44949423207680417 };
 static double up[3], round_1;                                            // round_1: 1 / the way to the middle, units of Stage 0
 
 // What a ray can meet, seen from the eye: the smooth ball of the planet, or one very large piece of a stroke, with the waves on it counted one after the other, the longest
@@ -470,6 +470,9 @@ static int furthest() {                                                   // the
     }
     return (int)ceil((log2(far * 1.8 + SUN_WIDE) - 19.9 - FIRST_UNIT) / 8);
 }
+static int works;
+static bool hand_here;
+static double moved[3];
 static void keep(Place &to, const Place &p) { for (int i = 0; i < 3; i++) { copy(to.x[i], p.x[i]); memset(to.x[i].w + used, 0, sizeof(u64) * (size_t)(LIMBS - used)); } }
 int32_t k_aim(int32_t camera) {
     picture++;
@@ -507,13 +510,19 @@ again:
     prepared = fabs(c) < 6 * NEAR && first_band > deepest ? 1 : 0;               // the next finer band will be needed soon
     if (prepared && first_band == b) { b--; see_band(b, seen[most - b]); }
     band_count = most - first_band + 1;
+    works = 0; hand_here = false;
     int far_used = PIECES + camera * FAR_ROOM, far_end = far_used + FAR_ROOM;
     for (b = first_band - prepared; b <= most; b++) {
         Window &w = *seen[most - b];
         fill_band(w, bands[b & (BANDS - 1)], pieces, far_used, far_end);
+        works += w.work != WORK_NONE;
+        hand_here = hand_here || w.pieces > w.before;
         w.work = WORK_NONE;
         w.before = w.pieces;
     }
+    Place gone;
+    between(eye, past[(picture + PAST - 1) % PAST], gone);
+    for (int i = 0; i < 3; i++) moved[i] = in_units(gone.x[i], unit_of(first_band));
     keep(past[picture % PAST], eye);
     return band_count;
 }
@@ -522,6 +531,9 @@ int32_t k_prepared(void) { return prepared; }
 double k_log_clear(void) { return clear_far > 0 ? log2(clear_far) + unit_of(first_band) : -1e9; }
 double k_log_inside(void) { return clear_far < 0 ? log2(-clear_far) + unit_of(first_band) : -1e9; }
 static Vec3 vec(const double *v) { return { v[0], v[1], v[2] }; }
+Vec3 k_moved(void) { return vec(moved); }
+bool k_hand_here(void) { return hand_here; }
+int32_t k_works(void) { return works; }
 Vec3 k_up(void) { return vec(up); }
 Vec3 k_away(void) { return vec(clear_way); }
 void k_forget_trees(void) { roots_new = true; }

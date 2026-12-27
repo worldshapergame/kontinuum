@@ -1,0 +1,30 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1, for places where nothing is known: four rays around each tile of 8 x 8 pixels go ahead. They look only at large cells (at least twice as wide
+// as the space between the rays there), so that no large cell slips through between them. Where the first one meets something, the 64 rays of the tile begin.
+#define LIST_W
+#define TOLD_W
+#include "walk.glsl"
+layout(local_size_x = 64) in;
+shared uint least[16];
+void main() {
+    uint me = gl_LocalInvocationIndex, job = gl_WorkGroupID.x * 16u + (me >> 2);
+    if (me < 16u) least[me] = floatBitsToUint(1e7);
+    barrier();
+    bool on = job < control.thicks;
+    uint t = on ? list[AT_THICK + job] : 0u;
+    if (on) {
+        Camera c = cameras[pc.now];
+        vec2 corner = vec2(uvec2(t % uint(pc.width >> 3), t / uint(pc.width >> 3)) * 8u) + vec2(me & 1u, me >> 1 & 1u) * 11.0 - 1.5;
+        vec3 d = along(c, corner);
+        float len = length(d);
+        Found f = walk(0, vec3(0.0), d / len, 0.0, 0.0, 88.0 * c.ahead.w * len, 99, false);
+        float start = found(f) ? max(to_doublings(max(f.t - 1.8 * float(1u << f.cell), 0.0), f.band), 0.0) : f.missing ? 0.0 : 1e7;      // in doublings
+        atomicMin(least[me >> 2], floatBitsToUint(start));
+#ifdef TELL
+        atomicAdd(told[8], uint(f.steps)); atomicAdd(told[9], uint(f.reads)); atomicAdd(told[10], 1u);
+#endif
+    }
+    barrier();
+    if (on && (me & 3u) == 0u) list[AT_START + t] = least[me >> 2];
+}

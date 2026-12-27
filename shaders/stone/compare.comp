@@ -1,0 +1,67 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: is the picture right? `seen` now is compared with the same view where every pixel got its own ray from zero (`seen` before, from zero.comp). Without bounced light.
+#define TOLD_W
+#include "bands.glsl"
+#include "light.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+shared uint bright[4], right[4];
+vec3 colour_of(uint l) { return is_sky(l) ? vec3((l & LIT) != 0u ? 1.0 : 0.0) : shown((SUNLIGHT * ((l & LIT) != 0u ? max(dot(direction(l), SUN), 0.0) : 0.0) + 0.05) * stone_of(l) * 4.0); }
+bool fits(uvec2 s, ivec2 p) {                 // does the right picture have this depth here?
+    if (any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height) return false;
+    uvec2 r = seen[pc.at_before + place(p)];
+    if (((r.y | s.y) & EMPTY) != 0u) return ((r.y ^ s.y) & EMPTY) == 0u;
+    return abs(doublings_of(r.x) - doublings_of(s.x)) <= 0.043;
+}
+bool same_light(uvec2 s, ivec2 p) {
+    if (any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height) return false;
+    return ((seen[pc.at_before + place(p)].y ^ s.y) & LIT) == 0u;
+}
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    int i = place(pixel);
+    uint me = gl_LocalInvocationIndex;
+    if (me < 4u) bright[me] = right[me] = 0u;
+    barrier();
+    // Blotches: is a whole patch of 8 x 8 or of 4 x 4 pixels too bright or too dark? Single pixels may differ a little, that is only the grain of the stone.
+    // The small patches count since 0.1.8: the soft spots while walking were smaller than the large ones, and so the check had not seen them.
+    uint quarter = me >> 5 << 1 | me >> 2 & 1u;
+    atomicAdd(bright[quarter], uint(colour_of(seen[pc.at_now + i].y).y * 255.0 + 0.5));
+    atomicAdd(right[quarter], uint(colour_of(seen[pc.at_before + i].y).y * 255.0 + 0.5));
+    barrier();
+    if (me == 0u) {
+        uint small = 0u;
+        for (int k = 0; k < 4; k++) small += abs(float(bright[k]) - float(right[k])) > 16.0 * 8.0 ? 1u : 0u;
+        if (small > 0u) atomicAdd(told[31], small);
+        if (abs(float(bright[0] + bright[1] + bright[2] + bright[3]) - float(right[0] + right[1] + right[2] + right[3])) > 64.0 * 8.0) atomicAdd(told[30], 1u);
+    }
+    uvec2 r = seen[pc.at_before + i], s = seen[pc.at_now + i];
+    bool shape = fits(s, pixel), light = (s.y & EMPTY) != 0u || same_light(s, pixel);
+    if (!shape) atomicAdd(told[16], 1u);
+    if (!light) atomicAdd(told[17], 1u);
+    for (int k = 0; k < 9; k++) {             // an edge may be off by one pixel
+        ivec2 p = pixel + ivec2(k % 3, k / 3) - 1;
+        shape = shape || fits(s, p);
+        light = light || same_light(s, p);
+    }
+    if (!shape) atomicAdd(told[18], 1u);
+    if (!light) atomicAdd(told[19], 1u);
+    vec3 a = colour_of(s.y), b = colour_of(r.y);
+    atomicAdd(told[20], uint(abs(a.y - b.y) * 255.0 + 0.5));
+    if (abs(a.y - b.y) > 12.0 / 255.0) atomicAdd(told[(s.y & POOR) != 0u ? 32 : 33], 1u);
+    if ((s.y & GUESS) != 0u) atomicAdd(told[21], 1u);
+    if ((s.y & EMPTY) != 0u) atomicAdd(told[22], 1u);
+    if ((s.y & (POOR | UNLIT)) != 0u) atomicAdd(told[23], 1u);
+    // Would a person see it? Only if no pixel of the right picture, here or beside here, is about as bright.
+    float off = 9.0;
+    bool known = false;
+    for (int k = 0; k < 9; k++) {
+        uint y = seen[pc.at_before + place(clamp(pixel + ivec2(k % 3, k / 3) - 1, ivec2(0), ivec2(pc.width, pc.height) - 1))].y;
+        off = min(off, abs(colour_of(y).y - a.y));
+        known = known || ((y ^ s.y) & LIT) == 0u;
+    }
+    if (off > 12.0 / 255.0) {
+        atomicAdd(told[25], 1u);
+        atomicAdd(told[(s.y & GUESS) != 0u ? 26 : !known ? 27 : (s.y & POOR) != 0u ? 28 : 29], 1u);     // why: no ray yet, light, coarse stone, something else
+    }
+}

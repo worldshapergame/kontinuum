@@ -5,10 +5,12 @@ import rays;
 import numbers;
 import math;
 import hold;
+import stone_check;
 
 // Gives back how many things were wrong. `only`: 0 to 3 one view, 4 to 7 a pretend phone, 8 to 10 the memory, from 100 on a replay (all below), -1 all views.
 // `fine`: the largest voxel, in pixels.
 export fn pc_check(software: bool, only: i32, fine: f64) -> i32 {
+    if only >= 10000 { return stone_check::run(software, only - 10000, fine); }
     var text: u8[>..] = [];
     if !phone::gpu_open() || !rays::open(software) || !rays::find_ground() { phone::trouble(text); print(text); return 1; }
     phone::gpu_about(text);

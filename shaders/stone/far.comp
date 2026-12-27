@@ -1,0 +1,17 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: does the sun reach the eye? One short ray for each band, from the eye. When a grain fills the picture, mountains can still stand in front of the sun, dozens of bands away.
+// That is the same for all pixels, so it is asked once for all of them.
+#define NODES_W
+#define WISH_W
+#define CONTROL_W
+#define ASKS
+#include "walk.glsl"
+layout(local_size_x = 64) in;
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= BAND_COUNT) return;
+    float wide = max(4.0 * cameras[pc.now].ahead.w, 0.0093);
+    Found f = walk(i, vec3(0.0), SUN, i == 0 ? 0.0 : 4096.0, 0.0, wide, 1, false);
+    if (found(f) && !f.missing && (nodes[f.node].w & HOT_NODE) == 0u) atomicMax(control.sun_free_from, uint(i + 1));
+}

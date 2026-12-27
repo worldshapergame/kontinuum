@@ -1,0 +1,182 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: makes one node that a ray asked for, or gives children to one that was fine enough until now. Which of its 64 cells does the surface of the stone go through?
+// Long waves are nearly straight inside one node: the 64 threads work them out once, together, half a wave each. Only the three shortest are asked for each cell, and the
+// corners of the longer two of them are the same for all cells. So nothing is worked out twice.
+// flags 1024: it works on the third part of `wish`, for one picture level after level: windows that moved, and stone that the hand has changed (see pack_wish).
+#define NODES_W
+#define CONTROL_W
+#define WISH_W
+#include "bands.glsl"
+#include "field.glsl"
+layout(local_size_x = 64) in;
+shared vec4 part[56], upto[8], corners[4], whole;
+shared uint mask[2], groups_near[64], some_pieces[192], how_near[192], kept[48], pieces_near, kept_near, first_child, solid, glows;
+
+vec4 four(uvec3 c, uint k) { return vec4(chance(c, k), chance(c + uvec3(1, 0, 0), k), chance(c + uvec3(0, 1, 0), k), chance(c + uvec3(1, 1, 0), k)); }
+float between(vec4 low, vec4 high, vec3 u) {                                     // the corners of a cube, and a place in it
+    vec4 v = mix(low, high, u.z);
+    vec2 w = mix(v.xz, v.yw, u.x);
+    return mix(w.x, w.y, u.y);
+}
+vec3 soft(vec3 f) { return f * f * (3.0 - 2.0 * f); }
+// The lower or upper half of one wave at the middle of the node: xyz its slope for each unit, w its height. Both halves together are wave() in field.glsl.
+vec4 half_wave(int b, Spot s, int k, uint upper) {
+    vec3 f = vec3(s.x & uvec3((1u << k) - 1u)) * exp2(float(-k)), u = soft(f), du = 6.0 * f * (1.0 - f);
+    vec4 v = four(cell_of(s, k) + uvec3(0, 0, upper), bands[b].low.w + uint(k));
+    vec2 w = mix(v.xz, v.yw, u.x);
+    float here = mix(w.x, w.y, u.y), part_of = upper == 1u ? u.z : 1.0 - u.z, more = upper == 1u ? du.z : -du.z;
+    return vec4(vec3(du.x * mix(v.y - v.x, v.w - v.z, u.y) * part_of, du.y * (w.y - w.x) * part_of, here * more) * exp2(float(-k)), here * part_of) * bands[b].size[k];
+}
+uint rank(uvec4 n, uint bit) {                                                  // so many cells before this one hold something
+    return bit < 32u ? uint(bitCount(n.x & ((1u << bit) - 1u))) : uint(bitCount(n.x) + bitCount(n.y & ((1u << (bit - 32u)) - 1u)));
+}
+bool holds(uvec4 n, uint bit) { return ((bit < 32u ? n.x : n.y) >> (bit & 31u) & 1u) != 0u; }
+
+void main() {
+    uint job = gl_WorkGroupID.y * 1024u + gl_WorkGroupID.x, i = gl_LocalInvocationIndex;
+    if (job >= control.make_count) return;
+    bool in_queue = (pc.flags & 1024) != 0;
+    uvec4 w = wish[in_queue ? QUEUE_AT + control.queue_done + job : job < control.make_first ? job : WISH_PART + job - control.make_first];
+    uint node = w.w, how = w.z >> 24;
+    if (!in_queue && job >= control.make_most) { if (i == 0u) nodes[node].z -= 1u; return; }  // no time for it now: ASKED is NEW again, SPLIT is LAST again
+    int slot = int(w.x >> 24), size = int(w.y >> 24) * 2, cell = size - 2;      // 2^size units wide, its cells 2^cell
+    int b = ((pc.now & 3) << 7) + slot, number = number_of(slot);
+    ivec3 corner = ivec3(w.xyz & 0xffffffu) >> size << size, middle = corner + (1 << (size - 1));
+    float c = float(1 << cell), u = bands[b].part.w;
+    vec3 to = vec3(middle - bands[b].eye.xyz) - bands[b].part.xyz;               // from the eye to the middle of the node
+    int longest = longest_for(length(to) + 0.87 * 4.0 * c);
+    bool by_hand = bands[b].hand.y != 0u;
+    uvec4 was = nodes[node];
+
+    // First the long waves, down to four times the size of the node, and the corners of the two waves around the size of the node.
+    Spot at_middle = spot_of(b, middle), at_corner = spot_of(b, corner);
+    if (i < 56u) {
+        int k = 30 - int(i >> 1);
+        part[i] = k >= size + 2 && k <= longest ? half_wave(b, at_middle, k, i & 1u) : vec4(0.0);
+    } else if (i < 60u) {
+        int k = cell + (i < 58u ? 2 : 3);
+        corners[i - 56u] = four(cell_of(at_corner, k) + uvec3(0, 0, i & 1u), bands[b].low.w + uint(k));
+    }
+    if (i < 2u) mask[i] = 0u;
+    if (i < 64u) groups_near[i] = 0u;
+    if (i == 0u) { pieces_near = kept_near = solid = glows = 0u; }
+    barrier();
+    if (i < 8u) {                                                                // all long waves up to one of the places where the waves on a stroke may end
+        int end = int(i) * 4 + (-int(bands[b].low.w) & 3);
+        vec4 sum = vec4(0.0);
+        if (by_hand) for (int k = max(size + 2, 3); k <= min(end, 30); k++) sum += part[(30 - k) * 2] + part[(30 - k) * 2 + 1];
+        upto[i] = sum;
+    }
+    if (i == 8u) { vec4 sum = part[0]; for (int k = 1; k < 56; k++) sum += part[k]; whole = sum; }
+    if (by_hand) {                                                               // which strokes come near?
+        vec3 m = vec3(middle - 8388608);
+        uint groups = bands[b].hand.y + 7u >> 3;
+        for (uint g = i; g < groups; g += 64u) {
+            vec4 ball = pieces[(bands[b].hand.x + g * 9u) * 3u];
+            vec3 off = m - ball.xyz;
+            float r = ball.w + 4.0 * c + 2.0;
+            if (dot(off, off) < r * r) atomicOr(groups_near[g >> 5], 1u << (g & 31u));
+        }
+    }
+    barrier();
+    if (by_hand && i == 0u) {
+        uint n = 0u, groups = bands[b].hand.y + 7u >> 3;
+        for (uint q = 0u; q < groups + 31u >> 5; q++) for (uint bits = groups_near[q]; bits != 0u; bits &= bits - 1u) {
+            uint g = q * 32u + uint(findLSB(bits));
+            for (uint j = 0u; j < 8u && g * 8u + j < bands[b].hand.y && n < 192u; j++) some_pieces[n++] = g * 8u + j;
+        }
+        pieces_near = n;
+    }
+    barrier();
+    float d, wide;
+    vec3 q;
+    int cut;
+    uint op;
+    if (by_hand) for (uint j = i; j < pieces_near; j += 64u) {                    // does its surface go through the node, or is the whole node inside or outside?
+        piece_at(b, PIECE_AT(b, some_pieces[j] >> 3, some_pieces[j] & 7u), vec3(middle - 8388608), to, longest, d, q, cut, op, wide);
+        d -= (cut >= longest ? whole.w : cut < size + 2 ? 0.0 : upto[cut >> 2].w) / u;
+        float room = 0.87 * 4.4 * c + bands[b].left[clamp(min(cut + 1, size + 2), 0, 31)] / u + 1.0;
+        how_near[j] = (d > room ? 0u : d < -room ? 2u : 1u) | op << 2;
+    }
+    barrier();
+    if (by_hand && i == 0u) {
+        uint n = 0u;
+        solid = bands[b].high.w;
+        for (uint j = 0u; j < pieces_near; j++) {
+            uint k = how_near[j] & 3u, o = how_near[j] >> 2;
+            if (k == 2u) { n = 0u; solid = o == OP_CARVE ? BASE_EMPTY : BASE_SOLID; glows = o == OP_GLOW ? 1u : 0u; }
+            else if (k == 1u && n < 48u) { kept[n++] = some_pieces[j]; if (o == OP_GLOW) glows = 1u; }
+        }
+        kept_near = n;
+    }
+    barrier();
+
+    uvec3 which = uvec3(i & 3u, i >> 2 & 3u, i >> 4);
+    vec3 off = (vec3(which) - 1.5) * c, r = to + off, up;                         // off: from the middle of the node to the middle of the cell
+    uint base = by_hand ? solid : bands[b].high.w;
+    // The three shortest waves, the first of them two cells long
+    vec3 waves;
+    uint k1 = bands[b].low.w + uint(cell + 1);
+    uvec3 c1 = cell_of(at_corner, cell + 1) + (which >> 1);
+    vec3 u1 = soft((vec3(which & 1u) + 0.5) * 0.5);
+    waves.x = between(four(c1, k1), four(c1 + uvec3(0, 0, 1), k1), u1) * bands[b].size[cell + 1];
+    waves.y = between(corners[0], corners[1], soft((vec3(which) + 0.5) * 0.25)) * bands[b].size[cell + 2];
+    waves.z = between(corners[2], corners[3], soft((vec3((at_corner.x >> cell & 7u) + which) + 0.5) * 0.125)) * bands[b].size[cell + 3];
+    vec4 lean = bands[b].lean[longest - 23];
+    float left = bands[b].left[cell + 1] + 1.2 * c + 0.75;                        // shorter waves, the corners of the cell, and rounding
+    float f = base == BASE_GROUND ? lean.w + rise_of(b, r, up) * u - dot(lean.xyz, r) - whole.w - dot(whole.xyz, off) - waves.x - waves.y - waves.z : base == BASE_EMPTY ? SKY : -SKY;
+    float low = f - left, high = f + left;                                        // the surface is somewhere between
+    bool touched = false;                                                         // by a stroke that is new in this picture
+    for (uint j = 0u; j < (by_hand ? kept_near : 0u); j++) {
+        piece_at(b, PIECE_AT(b, kept[j] >> 3, kept[j] & 7u), vec3(middle - 8388608) + off, r, longest, d, q, cut, op, wide);
+        vec4 long_ones = cut >= longest ? whole : cut < size + 2 ? vec4(0.0) : upto[cut >> 2];
+        d -= (long_ones.w + dot(long_ones.xyz, off) + (cut > cell ? waves.x : 0.0) + (cut > cell + 1 ? waves.y : 0.0) + (cut > cell + 2 ? waves.z : 0.0)) / u;
+        float room = 1.2 * c + 0.75 + bands[b].left[clamp(min(cut, cell) + 1, 0, 31)] / u;
+        if (op == OP_CARVE) { low = max(low, -d - room); high = max(high, room - d); }
+        else { low = min(low, d - room); high = min(high, d + room); }
+        touched = touched || (kept[j] >= bands[b].hand.z && d < room);
+    }
+    if (low < 0.0 && high > 0.0) atomicOr(mask[i >> 5], 1u << (i & 31u));
+    barrier();
+
+    // How near can it be, and does it need children?
+    float nearest = max(length(to) - 3.5 * c - pc.reach * exp2(float(-8 * number)), 0.0), pixel = cameras[pc.now].ahead.w * pc.fine * nearest;
+    if (i == 0u) {
+        uint many = uint(bitCount(mask[0]) + bitCount(mask[1])), state = LAST;
+        bool more = many > 0u && cell > 0 && (c - 1.0 >= pixel || (how & (AGAIN | MOVED)) != 0u && was.z >= ROOTS);
+        if (more) {
+            uint half_of = uint(nodes.length()) >> 1, h = node >= half_of ? 1u : 0u, first = atomicAdd(control.nodes_used[h], many);
+            if (first + many <= half_of * (h + 1u)) state = first;
+            else control.nodes_full |= 1u << h;
+        }
+        first_child = state;
+        vec3 n = normalize(to * bands[b].up.w + bands[b].up.xyz) * u - lean.xyz - whole.xyz;
+        nodes[node] = uvec4(mask[0], mask[1], state, pack_look(normalize(n), 0u) | (by_hand && kept_near > 0u ? BY_HAND : 0u) | (by_hand && glows != 0u ? HOT_NODE : 0u));
+        atomicAdd(control.made, 1u);
+    }
+    barrier();
+    uvec4 now = uvec4(mask[0], mask[1], 0u, 0u);
+    if (first_child < ROOTS || !holds(now, i)) return;
+    uint mine = first_child + rank(now, i);
+    uvec4 to_be = uvec4(0u, 0u, NEW, 0u);
+    uint order = 0u;
+    if ((how & (AGAIN | MOVED)) != 0u && was.z >= ROOTS) {                       // its old children stay, as far as they are still right
+        ivec3 old = ivec3(which) + ((how & MOVED) != 0u ? bands[b].work.xyz : ivec3(0));
+        uint bit = uint(old.x | old.y << 2 | old.z << 4);
+        if (all(greaterThanEqual(old, ivec3(0))) && all(lessThan(old, ivec3(4))) && holds(was, bit)) {
+            to_be = nodes[was.z + rank(was, bit)];
+            if (to_be.z == ASKED || to_be.z == SPLIT) to_be.z -= 1u;
+            if (touched && to_be.z >= LAST && (how & AGAIN) != 0u) order = AGAIN | NOW;
+        }
+    }
+    if (to_be.z == NEW && (how & NOW) != 0u && touched && c > 4.0 * pixel) { order = NOW; }
+    if (order != 0u) {
+        uint k = atomicAdd(control.queue, 1u);
+        if (k < uint(pc.wishes) && k < QUEUE_AT) {
+            wish[QUEUE_AT + k] = pack_wish(corner + ivec3(which) * (1 << cell), slot, cell, mine, order);
+            if (order == NOW) to_be.z = ASKED;
+        } else to_be = uvec4(0u, 0u, NEW, 0u);                                   // too much for one picture: rays will ask for it
+    }
+    nodes[mine] = to_be;
+}

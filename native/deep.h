@@ -50,9 +50,12 @@ double k_log_far(int32_t what);                                     // log2 of h
 
 int32_t k_aim(int32_t camera);                                      // works out the bands of a picture and puts them into the buffer, part `camera` % 4: how many. 0: it did not work
 int32_t k_first_band(void);
+bool k_hand_here(void);                                             // new pieces of strokes are in the picture that was aimed last
+int32_t k_works(void);                                              // how many of its windows are new, moved, or have new pieces
 int32_t k_prepared(void);                                           // 1: a finer band than the first is there, too, because the eye comes close to needing it
 double k_log_clear(void);                                           // log2 of how far the eye is from the stone, in units of Stage 0. Inside the stone: -1e9
 double k_log_inside(void);                                          // how deep it is inside the stone. Outside: -1e9
+Vec3 k_moved(void);                                                 // how far the eye came since the last picture, in units of the first band
 Vec3 k_up(void);
 Vec3 k_away(void);                                                  // unit vector away from the nearest stone
 void k_forget_trees(void);                                          // every band begins with a new root in the next picture
