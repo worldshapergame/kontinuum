@@ -212,7 +212,7 @@ def wait(phone, words, seconds):
         said = phone.log()
         if words in said:
             return said
-        if 'FATAL' in said or 'Fatal signal' in said:
+        if re.search(r'Fatal signal.*kontinuum\)|FATAL EXCEPTION[\s\S]{0,300}kontinuum', said):        # not when only the Bluetooth of the virtual phone crashes
             raise RuntimeError(said[-6000:])
         time.sleep(1)
     raise RuntimeError(f'{words!r} did not come within {seconds} s\n{phone.log()[-3000:]}')
@@ -226,7 +226,7 @@ def check(folder):
         wait(phone, words, 400)
         time.sleep(6)
         phone.shot(folder / f'during-{i}.png')
-    wait(phone, 'finished with', 400)
+    wait(phone, 'finished with', 1200)                                          # since 0.1.8 there are three more ways to move
     time.sleep(2)
     phone.shot(folder / 'report.png')
     phone.tap('Copy report')
