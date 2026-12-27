@@ -49,6 +49,7 @@ struct Hold {
     colour: f64 = 0, best: f64 = 0,         // ms to colour a pixel, now and at best: the work is always the same, so this shows the clock of the chip
     fine: f64 = 1,                          // the largest voxel, in pixels
     calm: i64 = 0,                          // pictures in a row for which a larger one would have fitted
+    behind: i64 = 0,                        // and pictures in a row that were too late, in a kosmos
     since: i64 = 0, wait: i64 = 240,        // pictures since the last attempt with a larger picture, and how long to wait for the next one
     trial: i64 = 0,                         // pictures left of such an attempt
     second: f64 = 0.1, longer: f64 = 0.5,   // rays of the second round for each new pixel (fill.comp), and how much more than a usual ray one of them takes
@@ -78,6 +79,7 @@ fn learned(h: Hold&, ms: const f64[:], c: rays::Count, pixels: f64, room: f64) {
     var sum = 0.0;
     for x in ms { sum += x; }
     let up = if sum > goal * 1.1 { 0.7 } else { 0.3 };                           // too late already: believe it at once
+    h.behind = if endless && sum > 1.17 * goal { h.behind + 1 } else { 0 };
     if !h.known { h.pixel = pixel; h.ray = ray; h.last = ms[6]; h.colour = colour; h.best = colour; h.known = true; }
     let trust = if endless { clamp(work / (0.12 * pixels), 0.1, 1) } else { 1.0 };         // from a few rays one learns little about their price
     learn(h.pixel, pixel, up); if endless && ray < h.ray { h.ray += (ray - h.ray) * 0.15 * trust; } else { learn(h.ray, ray, if sum > goal * 1.1 { up } else { up * trust }); } learn(h.last, ms[6], up); learn(h.colour, colour, up);
@@ -169,8 +171,10 @@ fn choose(h: Hold&) -> rays::Share {
         if smallest < 12 && width == least_size() && least_ms(h, width) > LATE * hold::goal { width -= step; }      // one step more, and only when it would be late for certain
         h.calm = 0;
         if h.since < 120 { h.wait = min(h.wait * 2, 7680); }                   // the last attempt was one too many: wait longer next time
+    } else if h.behind > 2 && !guessed && width > least_size() {                // by the guess it fits, but by the clock it does not, only just. Without this a whole second was late
+        width -= step; h.calm = -120; h.behind = 0;
     } else if h.trial == 0 && !guessed && width < most {
-        h.calm = if least_ms(h, width + step) < 0.95 * goal { h.calm + 1 } else { 0 };
+        h.calm = if least_ms(h, width + step) < 0.95 * goal { h.calm + 1 } else { min(h.calm, 0) };
         if h.calm > (if width < usual_size() { 12 } else { 60 }) { width += step; h.calm = 0; }          // back to the usual size soon: a fast turn is over in a moment
         else if h.colour > 1.12 * h.best && h.since > h.wait && least_ms(h, width + step) < 1.2 * goal {
             width += step; h.since = 0; h.trial = 30;                           // the chip runs slowly because it has little to do. More work may wake it up
