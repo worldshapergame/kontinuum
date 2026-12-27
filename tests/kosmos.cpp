@@ -125,6 +125,28 @@ int main() {
     k_kosmos_home();
     for (int i = 0; i < 600; i++) k_kosmos_tick(1 / 120.);
     right(std::fabs(k_kosmos_tell(4) - 1.7) < 0.3 && std::fabs(k_kosmos_tell(6) - 1) < 1e-3, "the way home ends %.2f m over the ground", k_kosmos_tell(4));
+    // The body stays where it stood, however one zooms, also in many small steps. Only its own feet move it.
+    auto body = [] { k_kosmos_view(); return k_kosmos()->body; };
+    auto one_place = [](const Place &a, const Place &b) { return std::memcmp(&a, &b, sizeof a) == 0; };
+    auto wait = [](int n) { for (int i = 0; i < n; i++) k_kosmos_tick(1 / 120.); };
+    wait(60);
+    Place stood = body();
+    double saw = k_kosmos_cast(192, 420);
+    bool stays = true, back = true;
+    for (double step : { 1.3, 1.02, 0.8, 0.99 }) {
+        for (int pinch = 0; pinch < 12; pinch++) { for (int i = 0; i < 4; i++) { k_kosmos_zoom(192, 500, step, 0, 0, i == 0); wait(1); } k_kosmos_zoomed(); wait(5); }
+        k_kosmos_zoom(192, 500, 1, 0.1, 0.05, true); k_kosmos_zoomed(); wait(5);
+        stays = stays && one_place(body(), stood);
+        k_kosmos_home(); wait(600);
+        back = back && one_place(body(), stood) && one_place(k_kosmos()->eye, stood) && std::fabs(k_kosmos_cast(192, 420) / saw - 1) < 1e-9;
+    }
+    right(stays && back, "zooming in small steps and around does not move the body, and the way home ends exactly there");
+    k_kosmos_zoom(192, 500, 1.2, 0, 0, true); k_kosmos_zoomed(); wait(5);
+    for (int i = 0; i < 60; i++) { k_kosmos_move(0, 0.05, 0, 0, 0); k_kosmos_tick(1 / 120.); }
+    Place walked = body();
+    k_kosmos_zoom(192, 500, 3, 0, 0, true); k_kosmos_zoom(192, 500, 3, 0, 0, false); k_kosmos_zoomed(); wait(5);
+    k_kosmos_home(); wait(600);
+    right(!one_place(walked, stood) && one_place(body(), walked), "but walking does, and home is then the new place");
     // A stroke of the smallest things and one from space, in the same file
     for (int i = 0; i < 900; i++) { k_kosmos_zoom(192, 500, 0.95, 0, 0, i == 0); k_kosmos_tick(1 / 120.); }
     stroke(100, 500, 40, true); double small = k_kosmos_tell(4);

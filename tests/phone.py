@@ -187,8 +187,8 @@ class Device:
 
     def tap(self, words):
         """Taps a button by its words."""
-        self.shell('uiautomator dump /sdcard/ui.xml')
-        tree = self.shell('cat /sdcard/ui.xml')
+        self.shell('uiautomator dump /data/local/tmp/ui.xml')
+        tree = self.shell('cat /data/local/tmp/ui.xml')
         found = re.search(r'text="' + re.escape(words) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tree, re.I)
         if not found:
             raise RuntimeError(f'no button {words!r}: {re.findall(r"text=.([^" + chr(34) + "]+)", tree)[:20]}')
@@ -242,8 +242,8 @@ class Device:
         return wide, high, raw[-wide * high * 4:]
 
     def words(self):
-        self.shell('uiautomator dump /sdcard/ui.xml')
-        return [w.replace('&#10;', '\n') for w in re.findall(r'text="([^"]+)"', self.shell('cat /sdcard/ui.xml'))]
+        self.shell('uiautomator dump /data/local/tmp/ui.xml')
+        return [w.replace('&#10;', '\n') for w in re.findall(r'text="([^"]+)"', self.shell('cat /data/local/tmp/ui.xml'))]
 
 
 def device():
@@ -281,8 +281,8 @@ def check(folder):
     phone.shot(folder / 'copied.png')
     kept = phone.shell(f'run-as {APP} cat shared_prefs/CheckActivity.xml', check=False)
     if 'not debuggable' in kept or not kept.strip():                            # the app is not open for this: read it from the screen instead
-        phone.shell('uiautomator dump /sdcard/ui.xml')
-        kept = phone.shell('cat /sdcard/ui.xml')
+        phone.shell('uiautomator dump /data/local/tmp/ui.xml')
+        kept = phone.shell('cat /data/local/tmp/ui.xml')
     found = re.search(r'KONTINUUM CHECK.*?(?="|</string>)', kept, re.S)
     text = found.group(0).replace('&#10;', '\n').replace('&quot;', '"').replace('&amp;', '&') if found else phone.log()
     (folder / 'report.txt').write_text(text)
@@ -318,8 +318,11 @@ def kosmos(minutes, folder):
     def open_it():
         phone.shell(f'logcat -c; am start -W -n {APP}/.CheckActivity')
         time.sleep(1.5)
-        phone.tap('Open the kosmos')
-        time.sleep(9)
+        for _ in range(5):                                                      # just after its start Android is so busy that a touch may get lost
+            if any(w.lower() == 'open the kosmos' for w in phone.words()):
+                phone.tap('Open the kosmos')
+                time.sleep(3)
+        time.sleep(6)
 
     def said():
         """What stands at the top right: (how wide the picture is, strokes, bytes), and all of it."""

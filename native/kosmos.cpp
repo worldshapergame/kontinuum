@@ -261,6 +261,7 @@ double scale = 1;                                                  // of the vie
 Place focus; bool has_focus;                                       // the place that zooming goes to
 double focus_far = M;
 bool gliding; double glide_rate;                                   // on the way back to the body
+bool left_body;                                                    // two fingers took the view away from the body. The body stays where it stood until its own feet move it
 Place before_eye; Vec before_right, before_up, before_ahead; int before_base; double before_pixel; int before_wide, before_high;
 
 Vec turned(Vec v, Vec about, double angle) { double c = std::cos(angle), s = std::sin(angle); return v * c + cross(about, v) * s + about * (dot(about, v) * (1 - c)); }
@@ -345,7 +346,7 @@ void begin_all() {                                                 // a kosmos w
     lines.push_back({ middle() + sun_way() * SUN_FAR, { 1, 0, 0 }, 0, SUN_SIZE, 0, false });
     reach_all = STONE + HIGHEST;
     drawing = Drawing();
-    base = 147; nearest = M; scale = 1; gliding = false; has_focus = false;
+    base = 147; nearest = M; scale = 1; gliding = left_body = false; has_focus = false;
 }
 
 // ── For the graphics chip ───────────────────────────────────────────────────────────────
@@ -518,6 +519,7 @@ bool k_kosmos_open(const uint8_t *data, int64_t n) {               // gives back
     changed.clear();
     eye = kosmos.eye; ahead = kosmos.eye_ahead; up = kosmos.eye_up; right = cross(ahead, up); scale = kosmos.scale;
     tidy();
+    left_body = length(from_to(eye, kosmos.body)) > 0;
     nearest = 1.7 * scale * M;
     base = std::max(17, (int)std::floor(std::log2(nearest)) - 13);
     look_around();
@@ -545,6 +547,7 @@ void k_kosmos_move(double to_right, double to_ahead, double rise, double yaw, do
     double go = std::hypot(to_right, to_ahead) * scale * M, lift = rise * scale * M;
     if (go > 0 || lift != 0) {
         gliding = false;
+        if (scale == 1) left_body = false;                              // walking at one's own size: here one stands now
         look_around();
         int smooth = smooth_wave(go * 60);
         double held = over_waves(smooth);
@@ -597,6 +600,7 @@ void k_kosmos_zoom(double x, double y, double ratio, double dx, double dy, bool 
         back = turned(back, flat, -b); turn_all(flat, -b);
         tidy();
     }
+    if (ratio != 1 || dx != 0 || dy != 0) left_body = true;
     eye = focus + back;
     scale *= ratio;
     focus_far = far * ratio;
@@ -617,9 +621,9 @@ void k_kosmos_tick(double dt) {
         Vec to = kosmos.body_ahead, about = cross(ahead, to);
         double s = length(about), a = std::atan2(s, dot(ahead, to));
         if (s > 1e-9) turn_all(about * (1 / s), a * (1 - part)); else if (a > 1) turn_all(up, 0.1);
-        if (l < 0.002 * M) { eye = kosmos.body; ahead = kosmos.body_ahead; up = kosmos.body_up; right = cross(ahead, up); gliding = false; scale = 1; tidy(); look_around(); }
+        if (l < 0.002 * M) { eye = kosmos.body; ahead = kosmos.body_ahead; up = kosmos.body_up; right = cross(ahead, up); gliding = left_body = false; scale = 1; tidy(); look_around(); }
         else { eye = kosmos.body + o * part; scale = std::fmax(1, l * part / (20 * M)); tidy(); keep_out(); }
-    } else if (scale == 1 && !drawing.on) { kosmos.body = eye; kosmos.body_ahead = ahead; kosmos.body_up = up; }
+    } else if (!left_body && scale == 1 && !drawing.on) { kosmos.body = eye; kosmos.body_ahead = ahead; kosmos.body_up = up; }
     // The horizon gets level again, slowly.
     Vec s = sky();
     if (std::fabs(dot(ahead, s)) < 0.97 && over_ball() < 0.3 * STONE) {

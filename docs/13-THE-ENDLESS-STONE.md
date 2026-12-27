@@ -18,7 +18,7 @@ Stage 1, version 0.2.0. One bare ball of stone with a sun, 1,900 km wide. You ca
 | **Home** | Brings your view back to your body, in about two seconds, from anywhere |
 | **New** | Begins a new kosmos, after a question. The old one is put away on the phone until you do it once more |
 
-You chose "view and hand": zoom moves your view and your hand. Your body stays where you stood, and "Home" goes there.
+You chose "view and hand": zoom moves your view and your hand. Your body stays where you stood, and "Home" goes there. It only moves when you walk or fly with the stick and the arrows while your view has its normal size.
 
 **The words at the top right:** how wide the picture is and what is about as large, how many strokes there are and how many bytes the file has, how many pictures a second reach the screen and how many of them in time, and for how long you play.
 

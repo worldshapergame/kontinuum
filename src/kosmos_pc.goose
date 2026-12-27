@@ -70,8 +70,11 @@ fn say(name: const u8[:], c: Check) {
     print(text);
 }
 
-fn check(software: bool, only: i32, fine: f64) -> i32 {
+var speed: f64 = 1;                         // of the pretend chip, for the replays
+fn check(software: bool, only: i32, size: f64) -> i32 {
     var text: u8[>..] = [];
+    let fine = floor(size);                 // what stands behind the point is the speed of the chip: 2.65 is size 2 with 65 %
+    if size - fine > 0.01 { speed = size - fine; }
     // fine: how large. 1: 128 pixels wide, 2: 256, 3: 384, as much as the phone draws at least, with the memory of the phone.
     let w = &rays::world;
     w.most_width = 128 * max(fine, 1) as! i32; w.most_height = 280 * max(fine, 1) as! i32;
@@ -395,20 +398,22 @@ fn replay(way: i64, seconds: f64) -> i32 {
     var kinds: f64[10] = [0; 10]; var parts: f64[7] = [0; 7]; var here: f64[9] = [0; 9];
     var late = 0.0; var behind = 0.0; var missed = 0.0; var fine = 0.0; var width = 0.0; var rays_ = 0.0; var bounces = 0.0; var nodes = 0.0; var asked = 0.0; var least = 1.0;
     let many = (seconds * 120) as i64 + 1;
-    for i in many {
+    let warm = if speed < 1 && way != 7 { 360 } else { 0 };          // a hot chip has been hot for a while: three seconds of looking around first, until `hold` has found its size
+    for j in warm + many {
+        let i = j - warm;
         if told.len >= 4 { let n = told.len - 3; hold::learned(h, cost[n * 7..n * 7 + 7], kosmos::for_hold(told[n]), pixels[n], rooms[n]); }
         let s = hold::choose(h);
-        act(way, i);
+        if i < 0 { act(0, j); } else { act(way, i); }
         if !one(s, i == 0 && way == 7) { return 1; }
         let t = newest(); let n = rays::world.pixels as f64;
         kosmos::learn(t, 1.0 / 120);
         let ms = kosmos::on_phone(t, s.wishes, n);
         var sum = 0.0;
-        for x, j in ms { sum += x; cost.push(x); if i > 3 { parts[j] += x; } }
+        for x, j in ms { sum += x / speed; cost.push(x / speed); if i > 3 { parts[j] += x / speed; } }
         if loud && i > 3 && sum > 8.0 { print("   late ", i, ": ", sum, " parts ", ms, " holes ", t.count.holes, " poor ", t.count.poor, " rays ", t.count.rays, " load ", t.count.load, " suns ", t.count.suns, " searched ", t.searched, " bounces ", t.bounces, " wishes ", t.count.wishes, " may ", s.wishes, " room ", s.room, " light ", s.light, " ray ms ", h.ray, " edits ", t.changed); }
         told.push(t); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
-        { let c = t.count; let all = [c.holes, c.poor, c.cracks, c.fills, c.checks, c.suns, c.scouts, c.lent, c.missing, t.searched]; for x, j in all { kinds[j] += 100 * x / n; } }
-        for j in 9 { here[j] += phone::ms(j as! i32); }
+        { let c = t.count; let all = [c.holes, c.poor, c.cracks, c.fills, c.checks, c.suns, c.scouts, c.lent, c.missing, t.searched]; if i >= 0 { for x, j in all { kinds[j] += 100 * x / n; } } }
+        if i >= 0 { for j in 9 { here[j] += phone::ms(j as! i32); } }
         if i > 3 { sums.push(sum); if sum > 8.333 { late += 1; } behind = max(behind + sum - 8.333, 0); if behind > 8.333 { missed += 1; behind = 0; } fine += h.fine; width += rays::world.width; rays_ += t.count.rays / n; bounces += t.bounces; nodes += min(t.count.wishes as f64, s.wishes); asked += t.count.wishes; least = min(least, s.holes / 65536.0); }
     }
     let k = max(many - 4, 1) as f64;

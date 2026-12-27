@@ -12,8 +12,8 @@ not how fast they are. The last moving picture of each view is saved as build/te
                       the chip, 0.45 as slow as in run 3. Without it: it starts at its best and slows down when it has time to spare. Saves the picture, and beside it the right one, as .png
   run.py kosmos       Stage 1, the endless stone, small: the file and the exact places (tests/kosmos.cpp), pictures from the ground to space and down to the smallest things, zooming in and out,
                       carving. Every picture is compared with an exact ray of the processor. `newer`, `swift` and `checked` work here, too
-  run.py kosmos replay [N]    the endless stone as on the phone: `hold` decides, and the prices of the phone say how long that takes. 1200 looking around, 1300 turning fast, 1400 walking
-                      5 m/s, 1500 0.9 m/s, 1600 two fingers zoom in, 1700 out, 1800 carving, 1900 standing still from nothing, plus tenths of a second. Pictures as above
+  run.py kosmos replay [N] [clock]   the endless stone as on the phone: `hold` decides, and the prices of the phone say how long that takes. 1200 looking around, 1300 turning fast, 1400 walking
+                      5 m/s, 1500 0.9 m/s, 1600 two fingers zoom in, 1700 out, 1800 carving, 1900 standing still from nothing, plus tenths of a second. clock: 0.65 is a hot chip. Pictures as above
   run.py swift        small, with SwiftShader, which has a compiler of its own. In 0.1.2 one loop was right here and wrong on lavapipe: so all three have to agree
 """
 import concurrent.futures
@@ -79,7 +79,8 @@ def main():
     def one(job):
         if kosmos and job < 1000:
             return exact(out)
-        fine = [clock] if replay and not kosmos else [str(2 if replay or job == 1003 else 1)] if kosmos else []
+        speed = float(clock) if replay and 0 < float(clock) < 1 else 0
+        fine = [clock] if replay and not kosmos else [str((2 if replay or job == 1003 else 1) + speed)] if kosmos else []
         done = subprocess.run([program, 'large' if large else 'small', str(job), *fine], cwd=out, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
         return done.returncode, done.stdout
     bad = 0
