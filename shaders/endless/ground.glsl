@@ -10,7 +10,9 @@ bool plain_ground(int w, vec3 at, float cell) {
     if (HERE.windows[w].base != 0u || HERE.scale.y - 16 * w < 1) return false;
     uint clusters = HERE.windows[w].count, from = HERE.windows[w].first;
     for (uint k = from; k < from + clusters; k++) {
-        vec4 q = HERE.clusters[k];
+        vec4 q = HERE.groups[k];
+        if ((k - from & 7u) == 0u && q.w < 1e29 && distance(q.xyz, at) > q.w + 4.0 * cell) { k += 7u; continue; }      // none of the next eight sixteens
+        q = HERE.clusters[k];
         if (q.w < 1e29 && distance(q.xyz, at) > q.w + 4.0 * cell) continue;
         for (uint e = k * 16u; e < k * 16u + 16u; e++) {
             uint info = HERE.prims[e].info;

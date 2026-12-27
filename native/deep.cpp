@@ -27,7 +27,7 @@ struct WindowG { u32 eye[3], first; float part[3]; u32 count; u32 up[3]; u32 bas
 struct WaveG { u32 cell[3]; float rest; float part[3]; float tone; float lean[3]; float spare; };
 struct PrimG { float n[3], curve, along[3]; u32 info; float a, side, b, per; };
 struct ClusterG { float middle[3], far; };
-struct WorldG { float ground[4]; int32_t scale[4]; float sun[4], touch_a[4], touch_b[4]; int32_t touch[4]; WindowG windows[64]; WaveG waves[WAVES]; ClusterG clusters[CLUSTERS]; PrimG prims[PRIMS]; };
+struct WorldG { float ground[4]; int32_t scale[4]; float sun[4], touch_a[4], touch_b[4]; int32_t touch[4]; WindowG windows[64]; WaveG waves[WAVES]; ClusterG clusters[CLUSTERS], groups[CLUSTERS]; PrimG prims[PRIMS]; };
 
 Place middle_of_planet() {                                         // 0101... in binary: at a third of every cell that is larger than it, so it never lies on the border of large cells
     const Big m = big(366503875924.0, METRE);
@@ -156,40 +156,57 @@ static double exact_field(const Num &square, int radius, int grid, const Num &wa
     return real((carve ? -m : m) - waves);
 }
 
+static int log2_of(double v) { int e; frexp(v, &e); return e - 1; }
+
+// Each point, from the first one of its stroke, in steps of the grid. Those are whole numbers and never change, so they are worked out once. Without this list 62 strokes with
+// 1,900 points took 2 ms for each question, and there are several in each picture.
+static List<Vec> from_first;
+static void know_points() {
+    for (int i = from_first.len; i < points.len; i++) {
+        const Stroke &t = strokes[points[i].stroke];
+        from_first.push(real(points[i].at - points[t.first].at, t.grid));
+    }
+    from_first.len = points.len;
+}
+
 static void see_strokes(const Waves &w, const Place &from_middle, int exact) {
     seen_strokes.clear();
+    know_points();
+    const Num more_waves = w.sum[w.most];
     for (int s = 0; s < strokes.len; s++) {
         const Stroke &t = strokes[s];
         const int parts = t.count > 1 ? t.count - 1 : 1;
         const double step = ldexp(1, t.grid - METRE), radius = t.radius * step;
+        const Vec to_first = real(from_middle - points[t.first].at, t.grid);
+        const double far2 = dot(to_first, to_first);
+        int longest = LONGEST - log2_of(radius) + 1;                // the longest wave on its surface
+        if (longest < 0) longest = 0;
+        if (longest > w.most) longest = w.most;
+        const double waves = ldexp(w.rest[longest], LONGEST - longest);
         for (int i = 0; i < parts; i++) {
-            const Place &a = points[t.first + i].at, &b = points[t.first + (t.count > 1 ? i + 1 : i)].at;
+            const Vec &first = from_first[t.first + i], v = to_first - first, l = from_first[t.first + (t.count > 1 ? i + 1 : i)] - first;
             Seen e;
             e.stroke = s;
-            const Place to = from_middle - a;
-            const Vec v = real(to, t.grid), l = real(b - a, t.grid);
             const double r = t.radius, long2 = dot(l, l);
             e.n = v * (1 / r); e.along = l * (1 / r); e.radius = radius; e.carve = t.carve;
             e.per = long2 > 0 ? r * r / long2 : 0;
-            e.j = LONGEST - ((int)floor(log2(radius)) - 1);
-            if (e.j < 0) e.j = 0;
-            if (e.j > w.most) e.j = w.most;
+            e.j = longest;
             const double h = long2 > 0 ? dot(v, l) / long2 : 0;
             const Vec from_b = v - l, flat = v - l * h;
             const double here = h <= 0 ? size_of(v) : h >= 1 ? size_of(from_b) : size_of(flat);
             e.off = (here - r) * step;
-            const double waves = ldexp(w.rest[e.j], LONGEST - e.j);
             // With 53 digits a field is right to about square / radius * 2^-50. That is enough unless the eye is very close to a large stroke. From farther away than its size it is always
             // enough; and the long numbers must not be used there, because the square of the way, counted in steps of a tiny stroke, does not fit into them.
-            if (here > 2 * r || (dot(v, v) + long2) / r * step * 0x1p-49 < ldexp(1, exact + 6)) {
+            if (here > 2 * r || (dot(v, v) + far2 + long2) / r * step * 0x1p-49 < ldexp(1, exact + 6)) {
                 const double sign = e.carve ? -1 : 1, by = step / (2 * r);
                 e.a = sign * (dot(v, v) - r * r) * by - waves;
                 e.b = sign * (dot(from_b, from_b) - r * r) * by - waves;
                 e.side = sign * (dot(flat, flat) - r * r) * by - waves;
             } else {
+                const Place to = from_middle - points[t.first + i].at;
                 const int n = limbs_for(t.grid - METRE - exact + 24);
                 const Num x = num(to.x, t.grid, n), y = num(to.y, t.grid, n), z = num(to.z, t.grid, n);
-                const Num more = w.sum[w.most] - w.sum[e.j];
+                const Num more = more_waves - w.sum[e.j];
                 const i64 lx = (i64)l.x, ly = (i64)l.y, lz = (i64)l.z;
                 const Num square = x * x + y * y + z * z, on = times(x, lx) + times(y, ly) + times(z, lz);
                 e.a = exact_field(square, t.radius, t.grid, more, e.carve);
@@ -266,7 +283,6 @@ void set_touch(const Place &a, const Place &b, double radius, bool carve) {     
     touch_at = { a, b, radius, carve ? 1 : 2 };
 }
 
-static int log2_of(double v) { int e; frexp(v, &e); return e - 1; }
 
 // The eye of picture `index` is where it is now, and looks along these three axes; a pixel is `size` wide. Gives back how near the nearest stone may be, metres.
 extern "C" double k_deep_look(int32_t index, int32_t slot, const Vec *right, const Vec *up, const Vec *ahead, double size) {
@@ -402,9 +418,12 @@ extern "C" double k_deep_look(int32_t index, int32_t slot, const Vec *right, con
         const int skip = all > need * IN_CLUSTER ? all - need * IN_CLUSTER : 0;
         w.first = (u32)cluster;
         w.count = (u32)need;
+        Vec low8, high8;                                           // around eight times sixteen
+        bool always8 = false;
         for (int c = 0; c < need; c++) {
             Vec low = { 1e300, 1e300, 1e300 }, high = low * -1;
             bool always = false;
+            if (!(c & 7)) { low8 = low; high8 = high; always8 = false; }
             for (int k = 0; k < IN_CLUSTER; k++) {
                 PrimG &t = g->prims[(cluster + c) * IN_CLUSTER + k];
                 const int which = skip + c * IN_CLUSTER + k;
@@ -432,9 +451,15 @@ extern "C" double k_deep_look(int32_t index, int32_t slot, const Vec *right, con
                     low = { fmin(low.x, l.x), fmin(low.y, l.y), fmin(low.z, l.z) }; high = { fmax(high.x, h.x), fmax(high.y, h.y), fmax(high.z, h.z) };
                 }
             }
-            ClusterG &q = g->clusters[cluster + c];
-            if (always) q = { { 0, 0, 0 }, 1e30f };
-            else { const Vec m = (low + high) * 0.5; q = { { (float)m.x, (float)m.y, (float)m.z }, (float)(size_of(high - low) * 0.5) }; }
+            const auto ball = [](bool always, Vec low, Vec high) -> ClusterG {
+                if (always) return { { 0, 0, 0 }, 1e30f };
+                const Vec m = (low + high) * 0.5;
+                return { { (float)m.x, (float)m.y, (float)m.z }, (float)(size_of(high - low) * 0.5) };
+            };
+            g->clusters[cluster + c] = ball(always, low, high);
+            low8 = { fmin(low8.x, low.x), fmin(low8.y, low.y), fmin(low8.z, low.z) }; high8 = { fmax(high8.x, high.x), fmax(high8.y, high.y), fmax(high8.z, high.z) };
+            always8 = always8 || always;
+            g->groups[cluster + (c & ~7)] = ball(always8, low8, high8);
         }
         cluster += need;
     }
@@ -531,6 +556,6 @@ extern "C" double k_field_from_eye(const Vec *by, double near) {
     const Field f = field_at(elsewhere, named[EYE] + place(*by, METRE));
     return f.value;
 }
-void places_changed() { last_near = 1; }
+void places_changed() { last_near = 1; from_first.clear(); }
 extern "C" int32_t k_world_bytes(void) { return (int32_t)(sizeof(WorldG) * RING); }
 extern "C" void k_seed(uint32_t s) { seed = s; }
