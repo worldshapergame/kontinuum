@@ -179,6 +179,9 @@ static void files(const char *folder) {
     check(k_kosmos_open(name, got) == -1, "a damaged file");
     k_kosmos_save(); k_kosmos_saved();
     f = fopen(path.c_str(), "rb"); fseek(f, 700, SEEK_SET); check(fgetc(f) == (c ^ 4), "the damaged file is still there"); fclose(f);
+    // And what was made after that must still be there the next time: it is in the file beside it.
+    k_piece_add(80, 80, 40, 1, 1); k_kosmos_save(); k_kosmos_saved();
+    check(k_kosmos_open(name, got) == 1 && world::pieces() == 1, "the kosmos beside the damaged one", (double)world::pieces(), 1);
     remove(path.c_str()); remove((path + ".beside").c_str());
 }
 

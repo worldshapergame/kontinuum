@@ -2,6 +2,23 @@
 
 Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). Newest first. Each run says what counts and what does not.
 
+## Version 0.2.0, the endless stone: not measured on your phone yet
+
+Stage 1 is in the app since 0.2.0. All its numbers so far come from a computer without a graphics chip and stand in [13](13-ENDLESS-STONE.md#what-was-measured). What only your phone can say:
+
+- **Does 120 hold for ten minutes?** Play for ten minutes in your kosmos, then Menu, **Copy report**. It has one line for each minute.
+- **Does it stay cool?** The same line says how warm the phone was, and if the app had to do less because of it.
+- **Are the times right that I calculated?** They use what your phone needed for the same work in run 3. Bounced light is new, and I could only estimate its time.
+
+**The check of Stage 0 is still in the app** (Menu, The check). It still measures the same views, but the stone is now one tree for the whole planet, and a ray gets through it in fewer steps. So its times are not quite the same as in the older runs below:
+
+| Steps for each ray, large picture | 0.1.8 | 0.2.0 |
+| --- | --- | --- |
+| An arm's length away | 15.4 | 15.4 |
+| Standing, turning fast | 105.5 | 94.5 |
+| On a hill, 30 m a second | 88.4 | 73.5 |
+| Standing, walking fast | 102.4 | 92.6 |
+
 ## Version 0.1.8, blotches while walking
 
 You wrote about 0.1.6: *"there still are blotchy artifacts but more related to movement than camera rotation."* You were right, and my check had not seen it.

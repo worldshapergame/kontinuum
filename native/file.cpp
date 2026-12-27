@@ -227,7 +227,10 @@ int32_t k_kosmos_open(Text path, double look[9]) {
     uint32_t sum = 0;
     uint16_t head = 0;
     if (d.size() >= 10) { memcpy(&sum, d.data() + d.size() - 4, 4); memcpy(&head, d.data() + 4, 2); }
-    if (d.size() < 10 || memcmp(d.data(), MARK, 4) || sum != sum_of(d.data(), d.size() - 4) || (size_t)head + 10 > d.size()) { open_one.path += ".beside"; return -1; }
+    if (d.size() < 10 || memcmp(d.data(), MARK, 4) || sum != sum_of(d.data(), d.size() - 4) || (size_t)head + 10 > d.size()) {       // the damaged one stays as it is, and the one beside it takes over: a new one, or the one that began there the last time
+        std::string beside = open_one.path + ".beside";
+        return k_kosmos_open(Text{(const uint8_t *)beside.data(), (int64_t)beside.size()}, look) == 1 ? 1 : -1;
+    }
     const uint8_t *from = d.data() + 6, *end = d.data() + d.size() - 4;
     Unpack first(from, from + head);
     view(first, look);
