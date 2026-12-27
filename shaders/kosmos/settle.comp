@@ -9,6 +9,7 @@
 #define CONTROL_W
 #define LIST_W
 #include "common.glsl"
+#include "line.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 shared uint many, load, lent, holes, poor, cracks, checks, first, light[2], mine[64], fills, first_fill, mine_fill[64];
 
@@ -35,18 +36,6 @@ bool other_light(ivec2 old, uint than) {      // does this old pixel see stone w
     if (any(lessThan(old, ivec2(0))) || old.x >= pc.was_width || old.y >= pc.was_height) return false;
     uint o = seen[pc.at_before + place_in(old, pc.was_width)].y;
     return (o & (EMPTY | GUESS)) == 0u && ((o ^ than) & LIT) != 0u;
-}
-
-// How near does the ray from r along d (length 1), up to `far`, come to the axis of a line? In sizes of the line.
-float beside(Line l, vec3 r, vec3 d, float far) {
-    float s = abs(l.to.w), run = min(far / s, 1e6);
-    if (any(greaterThan(abs(l.to.xyz + r), vec3(1e6 * s)))) return 1e6;          // smaller than any pixel
-    vec3 v = (l.to.xyz + r) / s, a = l.along.xyz;                                // from the place on the line that is nearest to the eye
-    float low = l.how.z / s, most = l.how.w / s, along_it = dot(a, d), across = max(1.0 - along_it * along_it, 1e-6);
-    float t = clamp((along_it * dot(v, a) - dot(v, d)) / across, 0.0, run), on = clamp(dot(v + d * t, a), low, most);
-    t = clamp(dot(a * on - v, d), 0.0, run);
-    on = clamp(dot(v + d * t, a), low, most);
-    return length(v + d * t - a * on);
 }
 
 // Where the last picture saw the sky, is it still there? In Stage 0 it always was. But an eye that rises sees farther: there is land now where the sky was. A ray that misses everything
@@ -117,7 +106,11 @@ void main() {
             if (l.to.w == 0.0) continue;
             float size = 1.12 + 3.0 * pc.fine * cameras[pc.now].ahead.w * (length(l.to.xyz) + abs(l.to.w)) / abs(l.to.w);
             if (beside(l, vec3(0.0), d, far + 0.1 * abs(l.to.w)) < size) hole = true;
-            else if ((s.y & EMPTY) == 0u && beside(l, d * far, world.sun.xyz, 1e36) < size) other_light = true;
+            else if ((s.y & EMPTY) == 0u) {
+                float off = beside(l, d * far, world.sun.xyz, 1e36);
+                if (off < size) other_light = true;
+                if (l.to.w > 0.0 && (j & 1u) == 1u && off < IN_IT) s.y &= ~LIT;   // the new stone is in the way: that needs no ray. Its cells may not be made yet
+            }
         }
         if (hole) { fill = crack = false; s.y |= GUESS | UNLIT; }
         else if (other_light && dot(direction(s.y), world.sun.xyz) > 0.0) s.y |= UNLIT;
@@ -127,10 +120,13 @@ void main() {
     uint h = mixed(uvec3(pixel, pc.turn)), dice = h & 0xffffu;
     bool not_yet = !hole && (s.y & (POOR | UNLIT)) != 0u, ray = false;
     uint how = 0u;
-    if (fill) mine_fill[atomicAdd(fills, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | across << 21;
+    // When there is no time for all new pixels, whole tiles take turns: a finished tile and one that waits look better than two with every fourth pixel. And no tile waits longer than the others.
+    bool turn = (mixed(uvec3(pixel >> 3, 9)) + uint(pc.turn) * uint(pc.holes) & 0xffffu) < uint(pc.holes);
+    if (fill && hole && !turn) ;                                                // the half that gets no ray waits, too
+    else if (fill) mine_fill[atomicAdd(fills, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | across << 21;
     else if (hole) {
         atomicAdd(holes, 1u);
-        ray = dice < uint(pc.holes);
+        ray = turn;
         how = 3u << 22;                                                         // it lights its neighbours, too
     } else if (not_yet) {
         atomicAdd(poor, 1u);

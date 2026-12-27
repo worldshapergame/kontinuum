@@ -31,7 +31,7 @@ void k_trouble(Out out) { out_text(out, trouble_text); trouble_text[0] = 0; }
 #define OF_DEVICE(F) F(DestroyDevice) F(GetDeviceQueue) F(DeviceWaitIdle) F(CreateBuffer) F(DestroyBuffer) F(GetBufferMemoryRequirements) F(AllocateMemory) F(FreeMemory) F(BindBufferMemory) \
     F(MapMemory) F(CreateImage) F(DestroyImage) F(GetImageMemoryRequirements) F(BindImageMemory) F(CreateImageView) F(DestroyImageView) F(CreateSampler) F(DestroySampler) \
     F(CreateDescriptorSetLayout) F(DestroyDescriptorSetLayout) F(CreateDescriptorPool) F(DestroyDescriptorPool) F(AllocateDescriptorSets) F(UpdateDescriptorSets) F(CreatePipelineLayout) \
-    F(DestroyPipelineLayout) F(CreateShaderModule) F(DestroyShaderModule) F(CreateComputePipelines) F(CreateGraphicsPipelines) F(DestroyPipeline) F(CreateRenderPass) F(DestroyRenderPass) \
+    F(DestroyPipelineLayout) F(CreateShaderModule) F(DestroyShaderModule) F(CreateComputePipelines) F(CreatePipelineCache) F(DestroyPipelineCache) F(GetPipelineCacheData) F(CreateGraphicsPipelines) F(DestroyPipeline) F(CreateRenderPass) F(DestroyRenderPass) \
     F(CreateFramebuffer) F(DestroyFramebuffer) F(CreateCommandPool) F(DestroyCommandPool) F(AllocateCommandBuffers) F(BeginCommandBuffer) F(EndCommandBuffer) F(ResetCommandBuffer) \
     F(CmdBindPipeline) F(CmdBindDescriptorSets) F(CmdPushConstants) F(CmdDispatch) F(CmdDispatchIndirect) F(CmdPipelineBarrier) F(CmdFillBuffer) F(CmdUpdateBuffer) F(CmdBeginRenderPass) F(CmdEndRenderPass) \
     F(CmdDraw) F(CmdSetViewport) F(CmdSetScissor) F(CmdResetQueryPool) F(CmdWriteTimestamp) F(CmdCopyImageToBuffer) F(CreateQueryPool) F(DestroyQueryPool) \
@@ -65,6 +65,7 @@ static struct {
     VkSampler smooth;
     VkCommandPool commands;
     VkQueryPool stamps;
+    VkPipelineCache cache; char cache_path[600]; size_t cache_had;
     struct { VkCommandBuffer cmd; VkFence done; VkSemaphore ready; uint32_t stamps; bool busy, timed, shown; double start, cpu; } slot[SLOTS];
     int now;                                                       // the slot that is being filled
     double ms[STAMPS];
@@ -363,6 +364,42 @@ bool k_pictures(int32_t width, int32_t height, int32_t last_width, int32_t last_
     return true;
 }
 
+// What the driver made of the shaders is kept in a file, so that only the first start takes that time. The driver checks by itself if it still fits. Our own sum in front of it finds a
+// damaged file. An empty path, or a file that is not there: everything is made anew.
+static uint64_t sum_of(const uint8_t *d, size_t n) { uint64_t h = 14695981039346656037ull; for (size_t i = 0; i < n; i++) h = (h ^ d[i]) * 1099511628211ull; return h; }
+void k_gpu_cache(Bytes path) {
+    snprintf(g.cache_path, sizeof g.cache_path, "%.*s", (int)path.len, (const char *)path.data);
+    VkPipelineCacheCreateInfo info = { VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO };
+    uint8_t *data = NULL;
+    FILE *f = fopen(g.cache_path, "rb");
+    if (f) {
+        long n = !fseek(f, 0, SEEK_END) ? ftell(f) : 0;
+        if (n > 8 && n < 64 << 20 && (data = malloc((size_t)n)) && !fseek(f, 0, SEEK_SET) && fread(data, 1, (size_t)n, f) == (size_t)n) {
+            uint64_t sum;
+            memcpy(&sum, data, 8);
+            if (sum == sum_of(data + 8, (size_t)n - 8)) { info.initialDataSize = (size_t)n - 8; info.pInitialData = data + 8; }
+        }
+        fclose(f);
+    }
+    g.cache_had = info.initialDataSize;
+    if (vkCreatePipelineCache(g.device, &info, NULL, &g.cache) != VK_SUCCESS) g.cache = VK_NULL_HANDLE;
+    free(data);
+}
+void k_gpu_keep(void) {                                             // when all pipelines are there
+    size_t n = 0;
+    if (!g.cache || !g.cache_path[0] || vkGetPipelineCacheData(g.device, g.cache, &n, NULL) != VK_SUCCESS || !n || n == g.cache_had) return;
+    uint8_t *data = malloc(n + 8);
+    if (data && vkGetPipelineCacheData(g.device, g.cache, &n, data + 8) == VK_SUCCESS) {
+        uint64_t sum = sum_of(data + 8, n);
+        memcpy(data, &sum, 8);
+        char fresh[sizeof g.cache_path + 8];
+        snprintf(fresh, sizeof fresh, "%s.new", g.cache_path);
+        FILE *f = fopen(fresh, "wb");
+        if (f) { bool fine = fwrite(data, 1, n + 8, f) == n + 8; fine = !fclose(f) && fine; if (!fine || rename(fresh, g.cache_path)) remove(fresh); else g.cache_had = n; }
+    }
+    free(data);
+}
+
 int32_t k_pipe(Bytes name) {
     char text[24];
     int n = (int)(name.len < 23 ? name.len : 23);
@@ -377,7 +414,7 @@ int32_t k_pipe(Bytes name) {
     if (!code) return -1;
     VkComputePipelineCreateInfo info = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, .layout = g.layout,
         .stage = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = code, .pName = "main" } };
-    bool fine = ok(vkCreateComputePipelines(g.device, VK_NULL_HANDLE, 1, &info, NULL, &g.pipes[i].pipe), text);
+    bool fine = ok(vkCreateComputePipelines(g.device, g.cache, 1, &info, NULL, &g.pipes[i].pipe), text);
     vkDestroyShaderModule(g.device, code, NULL);
     if (!fine) return -1;
     strcpy(g.pipes[i].name, text);
@@ -614,6 +651,7 @@ void k_gpu_close(void) {
         for (int i = 0; i < SLOTS; i++) { vkDestroyFence(g.device, g.slot[i].done, NULL); vkDestroySemaphore(g.device, g.slot[i].ready, NULL); }
         vkDestroyQueryPool(g.device, g.stamps, NULL); vkDestroyCommandPool(g.device, g.commands, NULL);
         vkDestroySampler(g.device, g.smooth, NULL);
+        if (g.cache) vkDestroyPipelineCache(g.device, g.cache, NULL);
         vkDestroyDescriptorPool(g.device, g.pool, NULL); vkDestroyPipelineLayout(g.device, g.layout, NULL); vkDestroyDescriptorSetLayout(g.device, g.set_layout, NULL);
         vkDestroyDevice(g.device, NULL);
     }

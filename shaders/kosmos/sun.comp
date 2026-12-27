@@ -13,6 +13,7 @@
 #define GUESSES
 #include "common.glsl"
 #include "walk.glsl"
+#include "line.glsl"
 layout(local_size_x = 64) in;
 void main() {
     uint job = gl_GlobalInvocationID.x;
@@ -37,8 +38,12 @@ void main() {
 #endif
     Found f = Found(SKY, 0u, false, 0, 0, 0, 0, 0u);
     if (some) f = walk(g, world.windows[g].eye.xyz + uvec3(ivec3(floor(from))), fract(from), sun, 0.0, 4.0 * size, wide, leaves);
-    // Detail was missing: as before, and ask again. But what a coarse pixel knew before is worth nothing: it takes the best guess.
-    uint lit = f.missing && (s.y & POOR) == 0u ? s.y & LIT : f.t > 1e29 ? LIT : 0u;
+    // Detail was missing: as before, and ask again. But what a coarse or a new pixel knew before is worth nothing: it takes the best guess.
+    uint lit = f.missing && (s.y & POOR) == 0u && (e >> 23 & 1u) == 0u ? s.y & LIT : f.t > 1e29 ? LIT : 0u;
+    if (f.missing && lit != 0u && world.base.w < 480) {                         // the newest strokes may not be made yet: ask them themselves
+        vec3 r = at * far_unit(g);
+        for (uint j = world.count.x; j > max(world.count.x, 18u) - 16u; j--) if (world.lines[j - 1u].to.w > 0.0 && beside(world.lines[j - 1u], r, sun, 1e36) < IN_IT) { lit = 0u; break; }
+    }
     if (f.missing) atomicAdd(control.missing, 1u);
     seen[i].y = s.y & ~(LIT | UNLIT | LENT) | lit | (f.missing ? UNLIT : 0u);
     if ((e >> 23 & 1u) != 0u) {

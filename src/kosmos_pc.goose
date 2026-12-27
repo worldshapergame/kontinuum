@@ -79,18 +79,17 @@ fn check(software: bool, only: i32, fine: f64) -> i32 {
     peek = phone::pipe("k_peek");
     var wrong: i32 = 0;
     kosmos::fresh_kosmos();
-    if only == 9 {
-        if !kosmos::start_stone() { return 1; }
-        kosmos::move(0, 0, 1.5, 0, -0.35);
-        for i in 300 { one(all_rays(), i == 0); kosmos::learn(newest(), 0.1); if i % 20 == 19 { say(str(i + 1), against_cast(8)); if i < 200 { save(str("n", 100 + i, ".rgba")); } } }
-    }
+    if only == 9 { wrong += ready(); }
+    if only == 8 { if !kosmos::start_stone() { return 1; } for i in 60 { if !one(rays::Share { check: 1024, wishes: rays::world.room / 158, fine: 2, light: rays::world.room / 100, .. }, i == 0) { return 1; } kosmos::learn(newest(), 0.1); if i == 1 || i == 3 || i == 7 || i == 15 || i == 59 { save(str("start", 100 + i, ".rgba")); say(str(i + 1), against_cast(8)); } } }
+    if only == 7 { wrong += quick_strokes(); }
+    if only >= 200 { wrong += replay(only / 100 - 2, (only % 100) / 10.0); }
     if only == 0 { wrong += look_around(); }
     if only >= 10 && only < 20 { wrong += from_height(only - 10); }
     if only >= 20 && only < 60 { wrong += from_depth(only - 20); }
     if only >= 100 && only < 200 { wrong += portrait(only - 100); }
     if only == 3 { wrong += carving(); }
-    if only == 1 { wrong += zooming(0.8, 90, 14); }
-    if only == 2 { wrong += zooming(1.25, 60, 5); }
+    if only == 1 { wrong += zooming(0.62, 40, 11, 0); }
+    if only == 2 { wrong += zooming(1.5, 40, 8, 0); }
     phone::trouble(text);
     if text.len > 0 { print("WRONG: ", text); wrong += 1; }
     phone::gpu_close();
@@ -123,13 +122,14 @@ fn column() {                               // some pixels of the middle column:
     }
 }
 // Closer and closer to one place, or farther and farther from it, as two fingers do it. Now and then: is the picture right?
-fn zooming(ratio: f64, most: i64, stops: i64) -> i32 {
+fn zooming(ratio: f64, most: i64, stops: i64, start: f64) -> i32 {
+    if start > 0 { kosmos::pose(start, 0, -89.0, 0); }
     if !kosmos::start_stone() { return 1; }
     settle(30);
     var worst = 0.0;
     var last = 0.0;
     for stop in stops {
-        for i in 12 {
+        for i in 20 {
             kosmos::zoom(rays::world.width * 0.5, rays::world.height * 0.6, ratio, 0, 0, stop == 0 && i == 0);
             kosmos::tick(1.0 / 120);
             if !one(all_rays(), false) { return 1; }
@@ -238,4 +238,140 @@ fn carving() -> i32 {
     say("the same, everything made anew", c);
     save("anew.rgba");
     return wrong;
+}
+
+// How long is it from nothing to a good picture? The game never shows a loading screen.
+fn ready() -> i32 {
+    if !kosmos::start_stone() { return 1; }
+    kosmos::move(0, 0, 1.5, 0, -0.35);
+    var wrong: i32 = 1;
+    for i in 60 {
+        if !one(all_rays(), i == 0) { return 1; }
+        kosmos::learn(newest(), 0.1);
+        if i % 10 == 9 { let c = against_cast(8); say(str("after ", i + 1, " pictures"), c); if i == 39 && c.far < 1.5 && c.lit > 90 { wrong = 0; } }
+    }
+    save("ready.rgba");
+    return wrong;
+}
+
+// Quick strokes, a few pictures long, as a finger really makes them: the line grows far from one picture to the next. Then from above, when all stone is made: is there a slot in them?
+fn quick_strokes() -> i32 {
+    if !kosmos::start_stone() { return 1; }
+    kosmos::move(0, 0, 0.5, 0, -0.35);
+    let w = rays::world.width as f64; let h = rays::world.height as f64;
+    settle(40);
+    var wrong: i32 = 0;
+    for n in 3 {
+        let pictures = [11, 4, 6][n];
+        for i in pictures + 2 { let u = min(i as f64 / pictures, 1); kosmos::brush(if i == 0 { 0 } else if i > pictures { 2 } else { 1 }, (0.25 + 0.45 * u) * w, ([0.62, 0.8, 0.5][n] + 0.05 * u) * h, 0.13 * w, n == 1); kosmos::tick(0.01); if !one(all_rays(), false) { return 1; } }
+        settle_on(20);
+    }
+    save("quick0.rgba");
+    kosmos::move(0, 1.0, 2.0, 0, -0.55);
+    for i in 12 { settle_on(20); if newest().count.missing < 30 { break; } }
+    let c = against_cast(4);
+    say("quick strokes from above", c);
+    save("quick1.rgba");
+    if c.far > 0.25 || c.shape > 1 { wrong += 1; }
+    return wrong;
+}
+
+// The game as on the phone: `hold` decides how much each picture may do, and the prices of the phone say how long that would take. Is the picture good while it moves, and is it in time?
+// Tenths of a second. 200: looking around, 300: turning fast, 400: walking 5 m/s, 500: 0.9 m/s, 600: coming closer with two fingers, 5.6 times in half a second, then a quarter of a second to set them down anew, 700: going away as fast, 800: a stroke of the brush, 900: standing still.
+let NAMES: const u8[:][8] = ["looking around", "turning fast", "walking fast", "walking slowly", "zoom in", "zoom out", "carving", "standing still"];
+fn act(way: i64, i: i64) {                  // what the fingers do before picture i
+    let t = i / 120.0; let dt = 1.0 / 120;
+    let w = rays::world.width as f64; let h = rays::world.height as f64;
+    let deg = PI / 180;
+    if way == 0 { kosmos::move(cos(t * 0.9) * 0.45 * dt, 0, 0, 10 * cos(t * 0.5) * dt * deg, 1.48 * cos(t * 0.37) * dt * deg); }
+    if way == 1 { kosmos::move(0, 0, 0, 90 * dt * deg * (if (t * 0.75) % 2 < 1 { 1.0 } else { -1.0 }), 0); }
+    if way == 2 { kosmos::move(0, 5 * dt, 0, 4.8 * cos(t * 0.6) * dt * deg, 2.4 * cos(t * 0.8) * dt * deg); }
+    if way == 3 { kosmos::move(0, 0.9 * dt, 0, 0, 0); }
+    if (way == 4 || way == 5) && i % 90 < 60 { kosmos::zoom(w * 0.5, h * 0.6, pow(1000.0, (if way == 4 { -0.5 } else { 0.5 }) * dt), 0, 0, i == 0); }
+    if way == 6 {
+        let u = min(t / 1.5, 1);
+        if i <= 180 { kosmos::brush(if i == 0 { 0 } else { 1 }, (0.25 + 0.5 * u + 0.08 * sin(u * 9)) * w, (0.8 - 0.3 * u) * h, w / 9, true); }
+        if i == 180 { kosmos::brush(2, 0, 0, 0, true); }
+    }
+    kosmos::tick(dt);
+}
+fn picture_now(to: f64[>..]&) {             // how bright each pixel is, 0 to 255
+    if phone::begin() { phone::copy_picture(false, phone::TOLD); phone::end(); }
+    let all = rays::world.width as i64; let row = rays::world.most_width as i64;
+    to.clear();
+    for y in rays::world.height as i64 { for x in all { let c = phone::word(phone::TOLD, y * row + x); to.push(0.3 * (c & 255) + 0.59 * (c >> 8 & 255) + 0.11 * (c >> 16 & 255)); } }
+}
+struct Seen { visible: f64, blotches: f64, small: f64, middle: f64 }
+// Per cent: pixels that nobody would find in the right picture, there or beside there; patches of 8 x 8 and 4 x 4 pixels that are too bright or too dark; and how far off the mean is.
+fn differ(a: const f64[:], b: const f64[:]) -> Seen {
+    let w = rays::world.width as i64; let h = rays::world.height as i64;
+    var s = Seen { 0, 0, 0, 0 };
+    for y in h { for x in w {
+        let v = a[y * w + x];
+        var off = 999.0;
+        for dy in 3 { for dx in 3 { off = min(off, abs(b[clamp(y + dy - 1, 0, h - 1) * w + clamp(x + dx - 1, 0, w - 1)] - v)); } }
+        if off > 12 { s.visible += 1; }
+        s.middle += v - b[y * w + x];
+    } }
+    for size in 2 {
+        let n = 8 >> size;
+        for ty in h / n { for tx in w / n {
+            var sum = 0.0;
+            for y in n { for x in n { let i = (ty * n + y) * w + tx * n + x; sum += a[i] - b[i]; } }
+            if size == 0 && abs(sum) > 8 * n * n { s.blotches += n * n; }
+            if size == 1 && abs(sum) > 16 * n * n { s.small += n * n; }
+        } }
+    }
+    let all = 100.0 / (w * h);
+    return Seen { s.visible * all, s.blotches * all, s.small * all, s.middle * all / 100 };
+}
+fn replay(way: i64, seconds: f64) -> i32 {
+    hold::for_light = kosmos::FOR_LIGHT;
+    if !kosmos::start_stone() { return 1; }
+    if way == 4 || way == 6 { kosmos::move(0, 0, 1.5, 0, -0.35); }
+    if way == 5 { for i in 240 { kosmos::zoom(rays::world.width * 0.5, rays::world.height * 0.6, pow(1000.0, -0.5 / 120), 0, 0, i == 0); kosmos::tick(1.0 / 120); } kosmos::start_stone(); }
+    rays::set_size(hold::least_size());
+    if way != 7 { for i in 60 { if !one(rays::Share { check: 1024, wishes: rays::world.room / 20, light: rays::world.room / 40, .. }, i == 0) { return 1; } kosmos::learn(newest(), 0.1); } }
+    var h = hold::Hold { .. };
+    var cost: f64[>..] = []; var pixels: f64[>..] = []; var told: kosmos::Told[>..] = []; var rooms: f64[>..] = []; var sums: f64[>..] = [];
+    var kinds: f64[10] = [0; 10]; var parts: f64[7] = [0; 7]; var here: f64[9] = [0; 9];
+    var late = 0.0; var behind = 0.0; var missed = 0.0; var fine = 0.0; var width = 0.0; var rays_ = 0.0; var bounces = 0.0; var nodes = 0.0; var asked = 0.0; var least = 1.0;
+    let many = (seconds * 120) as i64 + 1;
+    for i in many {
+        if told.len >= 4 { let n = told.len - 3; hold::learned(h, cost[n * 7..n * 7 + 7], kosmos::for_hold(told[n]), pixels[n], rooms[n]); }
+        let s = hold::choose(h);
+        act(way, i);
+        if !one(s, i == 0 && way == 7) { return 1; }
+        let t = newest(); let n = rays::world.pixels as f64;
+        kosmos::learn(t, 1.0 / 120);
+        let ms = kosmos::on_phone(t, s.wishes, n);
+        var sum = 0.0;
+        for x, j in ms { sum += x; cost.push(x); if i > 3 { parts[j] += x; } }
+        told.push(t); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
+        { let c = t.count; let all = [c.holes, c.poor, c.cracks, c.fills, c.checks, c.suns, c.scouts, c.lent, c.missing, t.searched]; for x, j in all { kinds[j] += 100 * x / n; } }
+        for j in 9 { here[j] += phone::ms(j as! i32); }
+        if i > 3 { sums.push(sum); if sum > 8.333 { late += 1; } behind = max(behind + sum - 8.333, 0); if behind > 8.333 { missed += 1; behind = 0; } fine += h.fine; width += rays::world.width; rays_ += t.count.rays / n; bounces += t.bounces; nodes += min(t.count.wishes as f64, s.wishes); asked += t.count.wishes; least = min(least, s.holes / 65536.0); }
+    }
+    let k = max(many - 4, 1) as f64;
+    var a: f64[>..] = []; var b: f64[>..] = [];
+    picture_now(a);
+    save(str("replay", way, "_", rays::world.width, "_new.rgba"));
+    let used = hold::used(); let eye = kosmos::bright;
+    for i in 40 { if !one(rays::Share { light: rays::world.room / 16, .. }, true) { return 1; } kosmos::bright = eye; }
+    picture_now(b);
+    save(str("replay", way, "_", rays::world.width, "_right.rgba"));
+    let d = differ(a[..], b[..]);
+    var text: u8[>..] = [];
+    text.append(NAMES[way]);
+    let v = [seconds, numbers::middle(sums), numbers::at_share(sums, 0.99), 100 * late / k, 100 * missed / k, width / k, fine / k, 100 * rays_ / k, bounces / k, nodes / k, asked / k, 100 * used, 100 * least, d.visible, d.blotches, d.small, d.middle];
+    let t: const u8[:][17] = [" ", " s: ms ", " slowest ", " late % ", " missed % ", " | width ", " voxel ", " rays % ", " bounces ", " nodes ", " of ", " memory % ", " holes done, least % ", " | VISIBLY WRONG % ", " BLOTCHES ", " SMALL ", " brighter by "];
+    for x, j in v { text.append(t[j]); numbers::put(text, x, 2); }
+    text.append(str(" | turns ", kosmos::memory.turns, "\n    ms on the phone:"));
+    for x in parts { text.append(" "); numbers::put(text, x / k, 2); }
+    let names: const u8[:][10] = [" | % of the pixels: holes ", " coarse ", " cracks ", " filled ", " checks ", " light rays ", " ahead ", " borrowed ", " missing ", " searched "];
+    for x, j in kinds { text.append(names[j]); numbers::put(text, x / many, 2); }
+    text.append(", here:");
+    for x in here { text.append(" "); numbers::put(text, x / many, 2); }
+    print(text);
+    return if missed > 0 || late / k > 0.08 { 1 } else { 0 };       // one picture is always ready before it is shown: a late one is only missed when the time that was saved up is gone, too
 }

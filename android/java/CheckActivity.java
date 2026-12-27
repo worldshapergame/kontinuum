@@ -46,7 +46,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     static native int state();
     private static native int wanted();
     static native String text(int which);
-    private static native void numbers(double[] values);
+    static native void numbers(double[] values);
 
     private static final int RUNNING = 1, FINISHED = 2, FAILED = 3;
     private final Handler clock = new Handler(Looper.getMainLooper());
@@ -72,7 +72,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
             report = crash;
             last.edit().putString("report", report).apply();
         }
-        if (report.isEmpty()) showStart("Kontinuum check", "The check takes about three minutes and has to run in one go. In walk mode you only look around.", "Start the check"); else showReport(true);
+        if (report.isEmpty()) showStart("Kontinuum check", "The check takes about three minutes and has to run in one go. The kosmos and walk mode need no check.", "Start the check"); else showReport(true);
     }
 
     // Did the last check end in a crash? The C layer keeps its last step and the report so far in a small file, and empties it when all went well.
@@ -249,6 +249,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
             copy.setText("Copied. Now paste it in the chat");
         });
         page.addView(copy, new LinearLayout.LayoutParams(-1, dp(60)));
+        page.addView(kosmos(), new LinearLayout.LayoutParams(-1, dp(60)));
         page.addView(walk(), new LinearLayout.LayoutParams(-1, dp(60)));
         LinearLayout row = new LinearLayout(this);
         Button share = new Button(this), again = new Button(this);
@@ -269,6 +270,14 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         ScrollView scroll = new ScrollView(this);
         scroll.addView(page);
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private Button kosmos() {                                    // Stage 1 (KosmosActivity.java)
+        Button kosmos = new Button(this);
+        kosmos.setText("Open the kosmos");
+        kosmos.setTextSize(18);
+        kosmos.setOnClickListener(v -> startActivity(new Intent(this, KosmosActivity.class)));
+        return kosmos;
     }
 
     private Button walk() {                                      // walk mode, without any test (WalkActivity.java)
@@ -303,6 +312,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         page.addView(head);
         page.addView(then);
         page.addView(again, new LinearLayout.LayoutParams(-1, dp(60)));
+        page.addView(kosmos(), new LinearLayout.LayoutParams(-1, dp(60)));
         page.addView(walk(), new LinearLayout.LayoutParams(-1, dp(60)));
         root.addView(page, new FrameLayout.LayoutParams(-1, -1));
     }

@@ -38,8 +38,10 @@ int common_with(int g, uvec3 home, uvec3 p) {                                   
 // in its way, its t is SKY: probably the way is free.
 #ifdef GUESSES
 #define GUESSED first.t = SKY;
+#define MAY_ASK more > 4                                                         // only for the first two
 #else
 #define GUESSED
+#define MAY_ASK true
 #endif
 #ifdef GOES_ON
 #define STOP(what) { if (!first.missing) { first = what; most = t + 8.0 * float(low); last_g = g; } if (--more == 0 || t > most || g != last_g) { GUESSED first.steps = steps; first.reads = reads; return first; } }
@@ -89,7 +91,7 @@ Found walk(int g, uvec3 from, vec3 part, vec3 d, float t, float size0, float siz
                 if (n.z == TABLE) next = control.table[64u * uint(g) + bit + (high ? 32u : 0u)];
                 if (next == 0u || (next & GAP) != 0u) {
 #ifdef ASKS
-                    if (n.z == LAST) ask(node, LAST, SPLIT, p, g, shift + 2, float(low) > 8.0 * fine);
+                    if (n.z == LAST && MAY_ASK) ask(node, LAST, SPLIT, p, g, shift + 2, float(low) > 8.0 * fine);
 #endif
                     STOP(Found(t, n.w, true, steps, reads, shift, g, node))
                     passed = true;
@@ -105,7 +107,7 @@ Found walk(int g, uvec3 from, vec3 part, vec3 d, float t, float size0, float siz
                 reads++;
                 if (m.z < LAST) {
 #ifdef ASKS
-                    ask(next, NEW, ASKED, p, g, shift, float(low) > 8.0 * fine);
+                    if (MAY_ASK) ask(next, NEW, ASKED, p, g, shift, float(low) > 8.0 * fine);
 #endif
                     STOP(Found(t, n.w, true, steps, reads, shift, g, node))
                     passed = true;

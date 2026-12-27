@@ -24,7 +24,7 @@ void main() {
         control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = 1u;
         control.bounce_y = control.bounce_z = control.copy_y = control.copy_z = control.edit_y = control.edit_z = 1u;
         control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = 0u;
-        control.bounces = control.copies = control.edit_from = control.edit_to = control.edit_end = control.edited = control.glow = control.glows = control.tiles_new = 0u;
+        control.bounces = control.copies = control.edit_from = control.edit_to = control.edit_end = control.edited = control.glow = control.glows = control.tiles_new = control.searched = 0u;
     }
     if ((pc.flags & 32) != 0) {                                                 // what the last pass put on the list is done next
         uint n = min(control.edit_to, uint(pc.wishes));
@@ -45,6 +45,6 @@ void main() {
         told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
         told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked + control.edit_end; told[at + 7u] = control.missing;
         told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 12u] = control.fills;
-        told[at + 13u] = min(control.bounces, MOST_BOUNCES); told[at + 14u] = control.edit_end; told[at + 15u] = control.copies; told[at + 18u] = control.tiles_new; told[at + 19u] = control.nodes_used;
+        told[at + 13u] = min(control.bounces, MOST_BOUNCES); told[at + 14u] = control.edit_end; told[at + 15u] = control.copies; told[at + 18u] = control.tiles_new; told[at + 19u] = control.nodes_used; told[at + 20u] = control.searched;
     }
 }

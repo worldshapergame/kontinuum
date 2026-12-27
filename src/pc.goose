@@ -185,6 +185,7 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
     var cost: f64[>..] = []; var pixels: f64[>..] = []; var counts: rays::Count[>..] = []; var rooms: f64[>..] = [];
     var sums: f64[>..] = [];
     var speed = if clock > 0 { clock } else { 1.0 };
+    var here: f64[6] = [0; 6];
     var halves = 0; var share = 0.0; var least = 1.0; var fine = 0.0; var asked = 0.0; var width = 0.0; var late = 0.0; var drawn = 0.0; var scouts = 0.0; var unready = 0.0;
     let many = (seconds * 120) as i64 + 1;
     for i in many {
@@ -197,6 +198,7 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
         if !phone::end() { return 1; }
         let c = rays::count_of(rays::world.turn - 1);
         let n = rays::world.pixels as f64;
+        for j in 6 { here[j] += phone::ms(j as! i32); }
         let one = hold::on_phone(c, s.wishes, n);
         var sum = 0.0;
         for x in one { sum += x / speed; cost.push(x / speed); }
@@ -219,6 +221,8 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
                                " | last: holes ", " poor ", " | shape ", " light ", " unseen ", " coarse ", " | SEEN ", " light ", " coarse ", " BLOTCHES ", " SMALL ", " | off: waiting ", " others ", " cracks ", " filled ", " checks ", " | light rays ", " borrowed ", " rays ", " half % ", " missing % "];
     text.append(names[way]);
     for x, j in v { text.append(t[j]); numbers::put(text, x, if j == 0 { 1 } else { 2 }); }
+    text.append("; ms on this computer");
+    for x in here { text.append(" "); numbers::put(text, x / many, 1); }
     print(text);
     if phone::begin() { rays::picture(rays::Share { all: false, .. }, true, false); phone::copy_picture(false, phone::TOLD); phone::end(); }
     phone::save(phone::TOLD, rays::world.room as i64 * 4, str("replay", way, "_", rays::world.width, "_right.rgba"));

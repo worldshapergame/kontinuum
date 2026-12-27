@@ -51,9 +51,9 @@ fn growth(out: f64) -> f64 {
     return if out < 1 { GENTLE * out + (all - GENTLE) * pow(out, LATE) } else { all + log(FARTHEST / AT_RING) * (1 - 1 / out) };
 }
 
-fn move(dt: f64) {
-    yaw = (yaw + finger(4)) % (2 * PI);
-    pitch = clamp(pitch + finger(5), -1.55, 1.55);
+// What the stick and the arrows want now: m/s over the ground, where `right` and `ahead` point, and up. The kosmos moves the same way (src/play.goose).
+struct Pace { flat: f64, lift: f64 }
+fn pace(dt: f64) -> Pace {
     let x = finger(0); let y = finger(1);
     let out = sqrt(x * x + y * y);
     let soft = min(1.0, 16 * dt);
@@ -69,7 +69,13 @@ fn move(dt: f64) {
     let speed = exp(quick);
     let lift = max(min(CLIMB * exp(min(climbing / CLIMB_TWICE * log(2.0), MOST - 2)), 1e300), if out > 0 { speed } else { 0.0 }) * rise;
     let push = sqrt(right * right + ahead * ahead);
-    let flat = if push > 0.001 { speed * min(push, 1) } else { 0.0 };
+    return Pace { if push > 0.001 { speed * min(push, 1) } else { 0.0 }, lift };
+}
+fn begin() { right = 0; ahead = 0; rise = 0; quick = log(SLOWEST); more = 0; climbing = 0; step = 0; finger(4); finger(5); }        // and forget what was turned before
+fn move(dt: f64) {
+    yaw = (yaw + finger(4)) % (2 * PI);
+    pitch = clamp(pitch + finger(5), -1.55, 1.55);
+    let go = pace(dt); let flat = go.flat; let lift = go.lift;
     // The stick is turned with the camera of this very picture, as in Trivox: forward is where one looks, and turning bends the way at once.
     let c = cos(yaw); let s = sin(yaw);
     if flat > 0 { over_the_ball(flat * dt, right * c + ahead * s, ahead * c - right * s); }
@@ -117,8 +123,7 @@ fn run() -> i32 {
     if software { hold::goal = 250; }
     phone::wish(2);
     height = 1.7; yaw = 0; pitch = -0.1;
-    right = 0; ahead = 0; rise = 0; quick = log(SLOWEST); more = 0; climbing = 0; step = 0;
-    finger(4); finger(5);                          // forget what was turned before
+    begin();
     var h = hold::Hold { .. };
     rays::set_size(hold::least_size());      // it grows by itself where the chip is fast enough
     let here = [place()];

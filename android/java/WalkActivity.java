@@ -38,9 +38,19 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
 
     private static final int FAILED = 3;
     private final Handler clock = new Handler(Looper.getMainLooper());
-    private Pad controls;
+    Pad controls;
     private TextView words;
     private boolean visible;
+
+    // What KosmosActivity does in its own way: it has the same stick, arrows and drag.
+    void begin() { want(); }
+    void pushed(double right, double ahead, boolean up, boolean down) { pad(right, ahead, up, down); }
+    void turned(double right, double up) { turn(right, up); }
+    String fast() { return speedWords(speed()); }
+    String name() { return "Walk mode"; }
+    void more(Pad pad) {}                                        // more buttons
+    void look() {}                                               // ten times a second
+    boolean world(MotionEvent e, Map<Integer, Finger> fingers) { return false; }     // the fingers that hold nothing. True: that was all
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -80,7 +90,7 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
         if (width != 960 || visible) return;                     // it also comes once before the size is right
         visible = true;
-        want();
+        begin();
         CheckActivity.begin(holder.getSurface(), getApplicationInfo().nativeLibraryDir, getFilesDir().getPath());
         clock.post(tick);
     }
@@ -99,13 +109,14 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
         public void run() {
             String said = CheckActivity.text(1);
             boolean failed = CheckActivity.state() == FAILED;
-            String now = failed ? "Walk mode did not work. " + said : said.isEmpty() ? speedWords(speed()) : said;
+            String now = failed ? name() + " did not work. " + said : said.isEmpty() ? fast() : said;
             if (!now.contentEquals(words.getText())) words.setText(now);
+            look();
             if (!failed) clock.postDelayed(this, 100);
         }
     };
 
-    private static String speedWords(double v) {
+    static String speedWords(double v) {
         if (v < 0.05) return "0 m/s";
         if (v < 10) return String.format(Locale.ROOT, "%.1f m/s", v);
         if (v < 1000) return String.format(Locale.ROOT, "%.0f m/s", v);
@@ -120,11 +131,12 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
     // ── The controls ────────────────────────────────────────────────────────────────────
 
     // Lengths are in the units of Trivox: a 360th of the shorter side of the screen. Only the small parts are drawn anew, so the chip stays free for the stone.
-    private class Pad extends FrameLayout {
-        private final float u;
+    class Pad extends FrameLayout {
+        final float u;
         private final Stick stick;
         private final Arrow up, down;
         private final Map<Integer, Finger> fingers = new HashMap<>();
+        private boolean own;                                     // `world` does what the free fingers want
 
         Pad(Context context, float unit) {
             super(context);
@@ -152,9 +164,10 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
             where.leftMargin = Math.round(u * 12);
             where.topMargin = Math.round(u * 40);
             addView(back, where);
+            more(this);
         }
 
-        private FrameLayout.LayoutParams at(int side, float w, float h, float fromRight, float fromBelow) {
+        FrameLayout.LayoutParams at(int side, float w, float h, float fromRight, float fromBelow) {
             FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(Math.round(u * w), Math.round(u * h), side);
             p.rightMargin = Math.round(u * fromRight);
             p.bottomMargin = Math.round(u * fromBelow);
@@ -169,6 +182,7 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
 
         void letGo() {
             fingers.clear();
+            own = world(null, fingers);
             tell();
         }
 
@@ -191,7 +205,7 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
                         f.x += dx;
                         f.y += dy;
                         if (Math.hypot(f.x - f.fromX, f.y - f.fromY) > 5 * u) f.moved = true;
-                        if (f.owner == null && f.moved) turn(dx * sens, -dy * sens);
+                        if (f.owner == null && f.moved && !own) turned(dx * sens, -dy * sens);
                     }
                     break;
                 case MotionEvent.ACTION_POINTER_UP:
@@ -202,11 +216,12 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
                     fingers.clear();
                     break;
             }
+            own = world(e, fingers);
             tell();
             return true;
         }
 
-        private View owner(float x, float y) {                   // what a finger took hold of. null: the world, it looks around
+        View owner(float x, float y) {                   // what a finger took hold of. null: the world, it looks around
             if (x < 150 * u && y > getHeight() - 140 * u) return stick;
             for (Arrow a : new Arrow[] { up, down })
                 if (x >= a.getLeft() && x < a.getRight() && y >= a.getTop() && y < a.getBottom()) return a;
@@ -228,7 +243,7 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
             stick.set(x, y, f != null);
             up.set(on(up) != null);
             down.set(on(down) != null);
-            pad(x, y, up.held, down.held);
+            pushed(x, y, up.held, down.held);
         }
 
         private class Stick extends View {
@@ -307,11 +322,11 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
         }
     }
 
-    private static class Finger {
+    static class Finger {
         final float fromX, fromY;
         final View owner;
         float x, y;
-        boolean moved;
+        boolean moved, over;                                     // over: it had its part, what it does until it leaves does not count
 
         Finger(float x, float y, View owner) {
             this.x = fromX = x;

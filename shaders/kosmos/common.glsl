@@ -63,7 +63,7 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
     uint lent, late, make_first, make_most;
     uint fill_x, fill_y, fill_z, fills;
     uint scouts, scouts_missing, glow, glows;                                   // glow / glows: how bright the picture is
-    uint tiles_new, asked_light, make_light, take_first, take_light, take_late, spare[2];      // tiles_new: places that know little about their light yet. asked_light: wishes of the light rays. take_*: so many of each kind are made
+    uint tiles_new, asked_light, make_light, take_first, take_light, take_late, searched, spare;      // tiles_new: places that know little about their light yet. asked_light: wishes of the light rays. take_*: so many of each kind are made. searched: how often a ray looked for the ground by the rule
     uint path[256];                                                             // the nodes around the eye: path[16 g + k] has cells of 2^2k steps of window g
     uint path_low[16];                                                          // down to 2^this
     uint table[1024];                                                           // table[64 g + cell]: the node in each of the 64 largest cells of window g. 0: nothing there, GAP: not made yet

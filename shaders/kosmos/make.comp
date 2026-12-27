@@ -62,6 +62,11 @@ float height_at(vec3 r, vec3 off, vec3 w, bool strokes, out vec3 n) {
     return d;
 }
 
+#ifdef EDIT
+vec3 place_on(Line l, vec3 r, float more) { return l.along.xyz * clamp(dot(r, l.along.xyz) + l.how.y + more, l.how.z, l.how.w) - l.to.xyz; }     // from the eye
+float moved(Line a, Line b, vec3 r, float more) { return length(place_on(a, r, more) - place_on(b, r, more)); }
+#endif
+
 void main() {
     uint job = gl_WorkGroupID.y * 1024u + gl_WorkGroupID.x, i = gl_LocalInvocationIndex;
 #ifdef EDIT
@@ -210,11 +215,13 @@ void main() {
         }
     }
     if (here) for (uint j = 0u; j + 1u < min(world.count.w + 1u, 9u); j += 2u) {
-        // Only where the line is now another one than before: most of a stroke is there already while the hand draws its end.
+        // Only where the line is now another one than before: most of a stroke is there already while the hand draws its end. The whole cell counts, not only its middle: which places on the
+        // line belong to its two ends, and did those move?
         Line was_line = world.changed[j], is_line = world.changed[j + 1u];
         vec3 way;
-        float after = beyond(is_line, r, way) + is_line.along.w, then_ = was_line.to.w == 0.0 ? 1e30 : beyond(was_line, r, way) + was_line.along.w;
-        if (min(after, then_) > 0.12 * abs(is_line.to.w) + 1.3 * c * unit || abs(after - then_) < 0.02 * c * unit) continue;
+        float half_cell = 0.9 * c * unit, after = beyond(is_line, r, way) + is_line.along.w, then_ = was_line.to.w == 0.0 ? 1e30 : beyond(was_line, r, way) + was_line.along.w;
+        if (min(after, then_) > 0.12 * abs(is_line.to.w) + 1.3 * c * unit) continue;
+        if (was_line.to.w == is_line.to.w && moved(was_line, is_line, r, half_cell) < 0.02 * c * unit && moved(was_line, is_line, r, -half_cell) < 0.02 * c * unit) continue;
         uint at = atomicAdd(control.edit_to, 1u);
         if (at < uint(pc.wishes)) wish[AT_EDIT + at] = uvec4(corner + (which << uint(cell)), pack_node(me, g, cell));
         else nodes[me] = uvec4(0u);                                             // the list is full: a ray will ask for it

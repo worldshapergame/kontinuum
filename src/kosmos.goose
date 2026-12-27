@@ -55,9 +55,9 @@ let COPIES = 1200.0;                        // blocks that move in one picture, 
 
 fn open(software: bool) -> bool {
     let w = &rays::world;
-    w.most_width = if software { 128 } else { 512 };
-    w.most_height = if software { 280 } else { 1112 };
-    return open_as(software, if software { 1048576 } else { 8388608 }, if software { 16777216 } else { 1048576 });
+    w.most_width = if software { 256 } else { 512 };
+    w.most_height = if software { 560 } else { 1112 };
+    return open_as(software, if software { 4194304 } else { 8388608 }, if software { 16777216 } else { 1048576 });
 }
 fn open_as(software: bool, nodes: i64, told: i64) -> bool {
     let w = &rays::world;
@@ -121,8 +121,11 @@ fn start_stone() -> bool {
     return true;
 }
 
-let PARTS = 6;                              // what `picture` measures: move and changes of the stone, settle, rays, light, make, colour
+let PARTS = 8;                              // what `picture` measures: move and changes of the stone, settle, rays, sun, what the tiles know about their light, bounces, make, colour
+// The same in the seven parts that `hold` knows: the tiles are the same work in every picture, as the colours are.
+fn times() -> f64[7] { return [phone::ms(0), phone::ms(1), phone::ms(2), phone::ms(3) + phone::ms(5), phone::ms(6), phone::ms(4) + phone::ms(7), phone::ms(8)]; }
 let PASSES = 12;                            // so many levels of the tree a change may go down in one picture
+let FOR_LIGHT = 0.13;                      // so much of the work for rays goes to the light from stone to stone (hold::for_light)
 let CHANGED = 4096;                         // so many nodes may be made anew in each picture while the stone is changed
 
 fn step_eye() { let w = &rays::world; w.eye = if w.eye == 63 { rays::RING } else { w.eye + 1 }; }
@@ -175,10 +178,10 @@ fn picture(share: rays::Share, fresh: bool, telling: bool) {
     phone::run_counted(if telling { q.thick_tell } else { q.thick }, p, phone::CONTROL, 160); phone::then();
     phone::run_counted(if telling { q.ray_tell } else { q.ray }, p, phone::CONTROL, 32); phone::then();
     phone::run_counted(q.fill, p, phone::CONTROL, rays::FILL_AT); phone::then(); phone::stamp();
-    phone::run_counted(if telling { q.sun_tell } else { q.sun }, p, phone::CONTROL, 48);
+    phone::run_counted(if telling { q.sun_tell } else { q.sun }, p, phone::CONTROL, 48); phone::then(); phone::stamp();
     s = p;
     s.reach = (clamp(share.light / max(for_tiles, 1), 0, 1) * 65536) as f32;
-    phone::run(q.light, s, (w.width / 4 + 7) / 8, (w.height / 4 + 7) / 8); phone::then();
+    phone::run(q.light, s, (w.width / 4 + 7) / 8, (w.height / 4 + 7) / 8); phone::then(); phone::stamp();
     if share.light > 0 { phone::run_counted(if telling { q.bounce_tell } else { q.bounce }, p, phone::CONTROL, 96); phone::then(); }
     phone::stamp();
     s = p;
@@ -219,12 +222,27 @@ fn next_phase() {
     }
 }
 
-struct Told { count: rays::Count, bounces: i64, changed: i64, copied: i64, tiles: i64, used: i64 }
+// What this much work would take on the owner's phone, as hold::on_phone: the prices of Stage 0 where the work is the same, and for the new work its price here, on a chip made of software,
+// times what the phone was faster than that chip in Stage 0 (docs/11). flat: ms for what every picture does whatever happens: tables, seven small steps.
+let TILE_NS = 18.0; let SHADE_NS = 2.2; let NODE_NS = 480.0; let WINDOW = 1.1; let SEARCH_NS = 150.0;      // a search by the rule: five times about twelve waves, and the way through the tree once more
+fn on_phone(t: Told, wishes: f64, pixels: f64) -> f64[7] {
+    var c = t.count;
+    let ns = 0.000001 * 569344 / rays::world.room;
+    var out = hold::on_phone(c, wishes, pixels);
+    out[0] += 0.08 + (if t.changed > 0 { 0.2 + t.changed * NODE_NS * ns } else { 0.0 });
+    out[2] = (out[2] + t.searched * SEARCH_NS * ns) * WINDOW;
+    out[3] = (out[3] + t.bounces * BOUNCE * 137.0 * ns) * WINDOW;
+    out[4] += min(c.wishes as f64, wishes) * (NODE_NS - 390) * ns + (if memory.phase == 1 { 0.05 + t.copied * 60.0 * ns } else if memory.phase == 2 { 0.1 } else { 0.0 });
+    out[5] = (SHADE_NS + TILE_NS / 16) * pixels * ns;
+    return out;
+}
+
+struct Told { count: rays::Count, bounces: i64, changed: i64, copied: i64, tiles: i64, used: i64, searched: i64 }
 fn told_of(turn: i32) -> Told {             // of a finished picture, at most seven ago
     let at = 512 + (turn & 7) as i64 * 32;
     let w = phone::TOLD;
     let c = rays::Count { phone::word(w, at), phone::word(w, at + 1), phone::word(w, at + 2), phone::word(w, at + 3), phone::word(w, at + 4), phone::word(w, at + 5), phone::word(w, at + 6), phone::word(w, at + 7), phone::word(w, at + 8), phone::word(w, at + 9), phone::word(w, at + 10), phone::word(w, at + 11), phone::word(w, at + 12) };
-    return Told { c, phone::word(w, at + 13), phone::word(w, at + 14), phone::word(w, at + 15), phone::word(w, at + 18), phone::word(w, at + 19) };
+    return Told { c, phone::word(w, at + 13), phone::word(w, at + 14), phone::word(w, at + 15), phone::word(w, at + 18), phone::word(w, at + 19), phone::word(w, at + 20) };
 }
 let BOUNCE = 1.6;                           // the work of a ray for the light around, with the ray to the sun that it often needs, in rays
 fn for_hold(t: Told) -> rays::Count { var c = t.count; c.load += (t.bounces * BOUNCE) as i64; return c; }

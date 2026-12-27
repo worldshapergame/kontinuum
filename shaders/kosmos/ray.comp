@@ -14,11 +14,12 @@
 #include "walk.glsl"
 #include "rule.glsl"
 layout(local_size_x = 64) in;
-shared uint many, first, missing, mine[64];
+shared uint many, first, missing, searched, mine[64];
 
 void main() {
     uint job = gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
-    if (me == 0u) many = missing = 0u;
+    if (me == 0u) many = missing = searched = 0u;
+    uint goes = 0u;
     barrier();
     if (job < control.rays) {
         uint e = list[job];
@@ -39,17 +40,35 @@ void main() {
             if (n >= 5 && world.count.w == 0u) start = near_of(near) + log2(len * (0.999 - 4.0 * size));
             else start = uintBitsToFloat(list[AT_START + uint((pixel.y >> 3) * (pc.width >> 3) + (pixel.x >> 3))]);
         }
+        bool ground = false, over = false;                                      // the rule found it; it went over all stone that is not made yet
         Found f = Found(SKY, 0u, false, 0, 0, 0, 0, 0u);
         float enters, leaves, t;
         if (start < 1e29 && through_all(world.lines[0].to.xyz, d, enters, leaves)) {
             int g = window_at(max(start, max(log2(max(max(enters, world.start.y * 0.5), 1e-37)) + float(128 - world.base.x), -40.0)), t);
             f = walk(g, world.windows[g].eye.xyz, world.windows[g].part.xyz, d, t, 0.0, size * pc.fine, leaves);
+            // The stone here is not made yet. As a block it would stand high before the sky. But the rule says where the ground is, and up to this cell the way is free: so from here on the ray
+            // looks for the ground itself, and only asks the tree again where it could have come out of the hills. That is right from the first picture on, but costs more than a ray through made stone.
+            for (int go = 0; go < 5 && f.missing && exp2(float(f.shift)) >= 4.0 * size * f.t; go++) {
+                float cell = exp2(float(f.shift)), at = f.t, off;
+                uint look = on_ground(f.g, d, at, f.t, f.t + 16.0 * cell, 24.0 * cell, 2.0 * size, 5, off);
+                goes++;
+                ground = off < 1.0 || (go == 4 && off < 5.0);
+                if (ground) { f.t = at; f.look = look; break; }
+                if (go == 4) { over = true; break; }                            // still well above the ground after all that: rather sky than a dot of stone in the sky
+                t = max(at, f.t + 0.02 * cell);
+                g = f.g;
+                if (t >= WINDOW_END && g < LAST_WINDOW) { t *= 1.0 / 65536.0; g++; }
+                f = walk(g, world.windows[g].eye.xyz, world.windows[g].part.xyz, d, t, 0.0, size * pc.fine, leaves);
+                if (f.t > 1e29) { over = true; break; }
+                f.missing = true;                                              // whatever comes now: this is not sure yet
+            }
         }
         int i = pc.at_now + place(pixel);
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);
-        if (f.t < 1e29) {
+        if (f.t < 1e29 && !over) {
             float cell = exp2(float(f.shift)), off;
-            if (cell < 8.0 * size * f.t) f.look = on_ground(f.g, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
+            if (ground) ;
+            else if (cell < 8.0 * size * f.t) f.look = on_ground(f.g, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
             else f.look = fine_look(f.g, world.windows[f.g].eye.xyz + uvec3(ivec3(floor(world.windows[f.g].part.xyz + d * f.t))), f.look, f.shift, 2.0 * size * f.t);        // still very coarse
             float z = log_of(f.g, f.t) - log2(len);
             bool hole = (e >> 23 & 1u) != 0u, asks = (e >> 22 & 1u) != 0u;
@@ -63,13 +82,16 @@ void main() {
             else if (asks || fine_now) mine[atomicAdd(many, 1u)] = e;
             else if (hole || !same) s.y |= UNLIT;
         }
+        if (over) { s.y |= POOR; atomicAdd(missing, 1u); }                      // the sky, but look again soon
         seen[i] = s;
 #ifdef TELL
         atomicAdd(told[0], uint(f.steps)); atomicAdd(told[1], uint(f.reads)); atomicAdd(told[2], 1u); atomicAdd(told[3], start < -1e8 ? 1u : 0u);
 #endif
     }
+    if (goes > 0u) atomicAdd(searched, goes);
     barrier();
     if (me == 0u && missing > 0u) atomicAdd(control.missing, missing);
+    if (me == 0u && searched > 0u) atomicAdd(control.searched, searched);
     if (me == 0u && many > 0u) {
         first = atomicAdd(control.suns, many);
         uint from = first + 63u >> 6, to = first + many + 63u >> 6;

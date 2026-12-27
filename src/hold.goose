@@ -25,6 +25,7 @@ let MOST_AGAIN = 0.04;
 let FOR_SCOUTS = 0.18;                       // so much of the work for rays may look ahead, to land that will soon come into view
 let FOR_NODES = 0.2;                        // so much of the time may new detail take: 1.4 ms of 7. When rays for new places need the time, as little as this:
 let LEAST_NODES = 0.1;
+let NODES_OF_KOSMOS = 0.4;                  // after a zoom everything is new, and without its stone a ray can only guess
 // When more than half of the memory for the stone is used, new detail gets less time, down to a third when 85 % are used: larger voxels for a while are better than a full memory.
 var for_light: f64 = 0;                     // the kosmos: so much of the work for rays goes to the light that comes from stone to stone. 0: there is none
 fn sparing() -> f64 { return clamp(1 - (used() - 0.5) / 0.35 * 0.67, 0.33, 1); }
@@ -127,7 +128,7 @@ fn choose(h: Hold&) -> rays::Share {
     }
 
     let need = h.last + rays::world.pixels * (h.pixel + h.ray * least_work(h));
-    h.for_nodes = clamp((goal - need) / goal, LEAST_NODES, FOR_NODES);
+    h.for_nodes = clamp((goal - need) / goal, LEAST_NODES, if for_light > 0 { NODES_OF_KOSMOS } else { FOR_NODES });
     let nodes = limit(h);
     h.fine = finer(h.fine, h.asked, nodes);
 
@@ -136,16 +137,18 @@ fn choose(h: Hold&) -> rays::Share {
     let good = least_work(h) * n;
     var can = max((goal - others) / h.ray, good);                                 // work for rays
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
-    let late = LATE * hold::goal;
-    if others + can * h.ray > late { can = max((late - others) / h.ray, 0.6 * good); }
+    let late = (if for_light > 0 { LATE - 0.1 } else { LATE }) * hold::goal;
+    // Zooming tears the picture far more than walking does. There it is better that some new pixels wait a little longer: every picture is in time, however fast the fingers are.
+    let kosmos = for_light > 0;
+    if others + can * h.ray > late { can = max((late - others) / h.ray, (if kosmos { 0.2 } else { 0.6 }) * good); }
     can = max(can - FILL * h.fills * n, 0.5 * can);                               // the cracks are filled whatever happens
-    let light = for_light * can;                                                  // rays for the light around: a steady part, it may never stop
+    let light = for_light * can * clamp(can / good, 0.3, 1);                      // rays for the light around: a steady part, it may never stop. But new places come first
     can -= light;
     let scouts = clamp(FOR_SCOUTS * can / 100, 2, 64) as i64;                     // looking ahead comes first. A group is 64 rays, and light rays from half of them
-    let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), 0.25, 1);   // then new places: they show nothing right yet
+    let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), if kosmos { 0.06 } else { 0.25 }, 1);   // then new places: they show nothing right yet
     var left = max(can - 100 * scouts - 2 * holes * h.holes * n, 0.05 * can);
     let poor = clamp(0.7 * left / max(h.poor * n, 1), 0.02, 1);
     left = max(left - poor * h.poor * n, 0);
     let again = clamp(left / n / (1 + 4 * h.lent), 0.5 * AGAIN, MOST_AGAIN);
-    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (can * 1.2) as! i32, light: light as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING, .. };
+    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (can * 1.2) as! i32, light: light as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING || (kosmos && (holes < 1 || h.asked > 1.3 * nodes)), .. };
 }

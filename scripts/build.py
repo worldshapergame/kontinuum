@@ -146,7 +146,7 @@ def libraries(abi):
     tcc, maker = source / 'third_party/tinycc', maker_parts()
     aim = [f'--target={CPU[abi]}-linux-android{LEAST}', '-fPIC', '-O2']
     pages = ['-Wl,-z,max-page-size=16384', '-Wl,--no-undefined', '-Wl,--build-id=none', '-s']
-    code = [native / f for f in ('phone.c', 'walk.c', 'hurry.c', 'gpu.c', 'make.c')]
+    code = [native / f for f in ('phone.c', 'walk.c', 'play.c', 'hurry.c', 'gpu.c', 'make.c')]
     cpp = many([(compiled, out / f'{f.stem}.o', [tools / 'clang++', *aim, '-std=c++20', '-ffp-contract=off', '-fvisibility=hidden', '-ffunction-sections', '-fdata-sections', '-w', '-c', f],
                  [f, *native.glob('*.h')]) for f in KOSMOS])
     of_goose = [f for f in files_in(source / 'src') if f.suffix in ('.h', '.c')]
