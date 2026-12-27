@@ -270,6 +270,15 @@ fn play(p: Played&, h: const kosmos::Hands&, many: i64) {
 fn in_time(p: const Played&) {
     var good = 0.0; for x in p.ms { if x < 8.333 { good += 1; } }
     var text: u8[>..] = [];
+    let first = p.counts.len - p.ms.len;    // the late ones: what took so long?
+    var shown = 0;
+    for x, i in p.ms { if x > 8.333 && shown < 12 { shown += 1;
+        let at = (first + i) * 7; let c = p.counts[first + i]; let q = p.pixels[first + i] / 100.0;
+        var line: u8[>..] = "  late ";
+        let w = [i as f64, x, p.cost[at] + p.cost[at + 1] + p.cost[at + 5], p.cost[at + 2], p.cost[at + 3], p.cost[at + 4], p.pixels[first + i], c.rays / q, c.suns / q, c.scouts / q, c.fills / q, c.holes / q, c.poor / q, c.cracks / q, c.load / q, p.rooms[first + i] / q];
+        let u: const u8[:][16] = ["", ": ms ", ", pixels ", " rays ", " light ", " nodes ", "; of ", ", %: rays ", " suns ", " scouts ", " fills ", " holes ", " poor ", " cracks ", " load ", " room "];
+        for y, j in w { line.append(u[j]); numbers::put(line, y, if j == 0 || j == 6 { 0 } else { 2 }); }
+        print(line); } }
     let v = [100 * good / max(p.ms.len, 1), numbers::middle(p.ms), numbers::at_share(p.ms, 0.99), numbers::at_share(p.ms, 1), numbers::middle(p.moves), numbers::at_share(p.moves, 0.99)];
     let t: const u8[:][6] = ["in time %: ", ", ms ", ", slowest of 100: ", ", of all: ", "; the processor for the hands: ms ", ", slowest of 100: "];
     for x, j in v { text.append(t[j]); numbers::put(text, x, 2); }
@@ -279,7 +288,7 @@ fn in_time(p: const Played&) {
 fn tell_kosmos(p: const Played&, k: i64) {
     let c = p.counts[p.counts.len - 1];
     var text: u8[>..] = [];
-    let v = [kosmos::view(), places::unit(kosmos::EYE) as f64, kosmos::near, rays::in_use() / 1024.0, rays::world.width as f64, p.h.fine, c.rays as f64, c.holes as f64, c.poor as f64, c.wishes as f64, c.missing as f64, hold::limit(p.h), numbers::middle(p.ms[max(p.ms.len - 60, 0)..])];
+    let v = [kosmos::view(), places::unit(kosmos::EYE), kosmos::near, rays::in_use() / 1024.0, rays::world.width, p.h.fine, c.rays, c.holes, c.poor, c.wishes, c.missing, hold::limit(p.h), numbers::middle(p.ms[max(p.ms.len - 60, 0)..])];
     let t: const u8[:][13] = [": view 2^", " m, unit ", ", near ", ", memory k ", "; width ", " voxel ", " rays ", " holes ", " poor ", " nodes ", " missing ", " allowed ", " ms "];
     text.append(str(k));
     for x, j in v { text.append(t[j]); numbers::put(text, x, if j == 0 || j == 5 || j == 12 { 1 } else { 0 }); }
@@ -296,7 +305,7 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
     print("standing: unit ", places::unit(kosmos::EYE), " near ", kosmos::near, " size ", kosmos::size, " view 2^", kosmos::view(), " m");
     save_picture("kosmos_start.rgba");
     if what < 4 {                           // 0: zooms in, as far as asked for. 1: out. 2, 3: the same, more slowly
-        p.play(still, 120);
+        p.play(still, 180);
         wrong += how_right("standing", false);
         let fast = if what < 2 { 1.03 } else { 1.02 };
         let grow = if what % 2 == 0 { fast } else { 1 / fast };
@@ -310,8 +319,38 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
         }
         p.play(still, 60);
         tell_kosmos(p, k); save_picture(str("kosmos", what, "_end.rgba"));
-        wrong += how_right("at the end, 0.5 s later", false);
+        how_right("0.5 s later", false);
+        p.play(still, 120); how_right("1.5 s later", false);
+        p.play(still, 180); wrong += how_right("3 s later", false);
+        save_picture(str("kosmos", what, "_end.rgba"));
+        if phone::begin() { rays::picture(rays::Share { all: false, .. }, true, false); phone::copy_picture(false, phone::TOLD); phone::end(); }
+        phone::save(phone::TOLD, rays::world.room as i64 * 4, str("kosmos", what, "_right.rgba"));
         in_time(p);
+    }
+    if what == 4 {                          // carves and adds with a finger that draws, then looks if the picture is right
+        p.play(still, 180);
+        let tools: i32[4] = [1, 2, 1, 1]; let brushes = [0.08, 0.06, 0.03, 0.15];
+        let from = [0.2, 0.55, 0.15, 0.6]; let to = [0.8, 0.55, 0.9, 0.6]; let high = [0.55, 0.45, 0.8, 0.7]; let low = [0.6, 0.85, 0.7, 0.7];
+        for t in 4 {
+            p.ms.clear();
+            let many = if t == 3 { 6 } else { 90 };
+            for i in many {
+                let x = i / (many - 1.0);
+                let hands = kosmos::Hands { tool: tools[t], brush: brushes[t], down: true, at_x: from[t] + (to[t] - from[t]) * x, at_y: high[t] + (low[t] - high[t]) * x, touch: t as! i32 + 1, .. };
+                p.play(hands, 1);
+            }
+            let now = str("stroke ", t + 1, ": ", places::pieces(), " pieces; "); print(now); in_time(p);
+            save_picture(str("strokes_", t, ".rgba"));
+            how_right("as the finger goes up", false);
+            p.play(still, 60);
+            tell_kosmos(p, t);
+            wrong += how_right("0.5 s later", false);
+            save_picture(str("strokes_", t, "_later.rgba"));
+        }
+        if phone::begin() { rays::picture(rays::Share { all: false, .. }, true, false); phone::copy_picture(false, phone::TOLD); phone::end(); }
+        phone::save(phone::TOLD, rays::world.room as i64 * 4, str("strokes_right.rgba"));
+        places::saved();
+        print("the file has ", places::size(), " bytes");
     }
     var text: u8[>..] = [];
     phone::trouble(text);

@@ -155,7 +155,7 @@ void main() {
     if (ray && how == 3u << 22) atomicOr(light[me >> 5], 1u << (me & 31u));
     barrier();
     if (ray) {
-        if (how == 3u << 22) {                                                  // one light ray for 2 x 2 new pixels
+        if (how == 3u << 22 && (pc.flags & 80) != 80) {                         // one light ray for 2 x 2 new pixels. The yardstick asks for each one
             uint corner = me & ~9u, quad = light[me >> 5] >> (corner & 31u) & 0x303u;
             if (uint(findLSB(quad)) != me - corner) how = 1u << 23;
         }

@@ -135,8 +135,8 @@ fn choose(h: Hold&) -> rays::Share {
     let good = least_work(h) * n;
     var can = max((goal - others) / h.ray, good);                                 // work for rays
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
-    let late = LATE * hold::goal;
-    if others + can * h.ray > late { can = max((late - others) / h.ray, 0.6 * good); }
+    let late = (if rays::world.kosmos { 1.09 } else { LATE }) * hold::goal;
+    if others + can * h.ray > late { can = max((late - others) / h.ray, (if rays::world.kosmos { 0.25 } else { 0.6 }) * good); }     // while you zoom out, all four edges are new at once
     can = max(can - FILL * h.fills * n, 0.5 * can);                               // the cracks are filled whatever happens
     let scouts = clamp(FOR_SCOUTS * can / 100, 2, 64) as i64;                     // looking ahead comes first. A group is 64 rays, and light rays from half of them
     let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), 0.25, 1);   // then new places: they show nothing right yet
@@ -144,5 +144,5 @@ fn choose(h: Hold&) -> rays::Share {
     let poor = clamp(0.7 * left / max(h.poor * n, 1), 0.02, 1);
     left = max(left - poor * h.poor * n, 0);
     let again = clamp(left / n / (1 + 4 * h.lent), 0.5 * AGAIN, MOST_AGAIN);
-    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (can * 1.2) as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING, .. };
+    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (if rays::world.kosmos { max(can - 100 * scouts, 0.3 * can) } else { can * 1.2 }) as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING, .. };
 }
