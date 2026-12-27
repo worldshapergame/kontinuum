@@ -11,7 +11,7 @@ Stage 1. **No number in this part is from your phone.** All of them come from th
 | What Stage 1 has to do | Result |
 | --- | --- |
 | No end to the zoom | From 10^-38 m to 5 x 10^27 m without a stop: 65 steps of ten. There the numbers of 256 bits end |
-| Is the place of the ground right? | Compared with exact rays of the processor at every stop. By far off, more than 3 %: at most @FAR@ of 100 points while zooming, in very flat views. After a rest 0 to 3 |
+| Is the place of the ground right? | Compared with exact rays of the processor at every stop. By far off, more than 3 %: at most 8 of 100 points while zooming, in very flat views. After a rest 0 to 3 |
 | Carve and add | One stroke and the next picture shows it. After a stroke at most 0.4 of 100 points are by far off |
 | The file | New: 125 bytes. 40 long strokes: 1,156 bytes. 3,192 of 3,192 files that I damaged on purpose were noticed |
 | No loading | The first picture is a whole one. On the virtual phone there is no loading screen either |
@@ -28,12 +28,36 @@ One program plays without a stop, always the same minute: look around, walk, zoo
 
 ### Each movement alone
 
-Half a second each, @REPSIZE@. "Visibly wrong" compares it with a picture where every pixel had its own rays from zero.
+Half a second each, in pictures of a quarter of the size on your phone (carving: the full size). "Visibly wrong" compares it with a picture where every pixel had its own rays from zero.
 
-@REP@
+| | Middle | Slowest | Too late | Visibly wrong |
+| --- | --- | --- | --- | --- |
+| Looking around | 6.75 ms | 8.30 ms | 1.2 % | 4.1 % |
+| Walking slowly, 0.9 m/s | 6.66 ms | 7.99 ms | 0 % | 1.5 % |
+| Walking fast, 5 m/s | 6.65 ms | 7.85 ms | 0 % | 3.2 % |
+| Turning fast, 90 degrees a second | 7.64 ms | 8.30 ms | 0 % | 8.2 % |
+| Zoom in, 30 times closer each second | 7.01 ms | 7.40 ms | 0 % | 2.7 % |
+| Zoom out, as fast | 7.35 ms | 8.31 ms | 0 % | 10.5 % |
+| Carving | 6.16 ms | 6.87 ms | 0 % | 0.7 % |
+| Standing still, from nothing | 6.50 ms | 7.13 ms | 0 % | 2.3 % |
 
 - **Standing still from nothing** counts from the very first picture.
 - **Turning fast and zooming out** are the hard ones. New places come in as stripes at the edge or as large grains, and get sharp in a moment. I chose that over late pictures.
+
+### The app itself, on the virtual phone
+
+A program plays the real app on an Android 16 in this computer, with real touches of one and two fingers (`python3 tests/phone.py kosmos 5`). Its chip is made of software and draws 4 to 12 pictures a second, so the speed there says nothing.
+
+| | |
+| --- | --- |
+| Two fingers apart, three times, then nine times more | 7.5 m wide, 16 cm, 118 nm |
+| Home | back to the same 7.5 m |
+| Carved once, added once | 2 strokes, 184 bytes |
+| Killed the app at once after a third stroke, opened it again | 3 strokes are there. The picture is the same: 2.9 of 100 points differ, that is grain |
+| Two fingers together, nine times, then eight times more | 1,243 km, 101 million km. The ball is a point of light there |
+| Five minutes of play, 68 movements | No stop, no crash. 27 MB of memory for the app, without the graphics chip |
+| Closed and opened again | 84 strokes, 889 bytes |
+| Walk mode and the check of Stage 0 | Still work |
 
 ### What went wrong on the way
 
@@ -43,6 +67,7 @@ Half a second each, @REPSIZE@. "Visibly wrong" compares it with a picture where 
 - **Squares on the ball from space.** The shade of the stone was one number for each small cube. From 600 km up, where the ground looks nearly flat, one saw 8-pixel squares. No test had seen it, only my eyes: the tests compare places, not shades. Now it is a soft grain that fades from size to size while you zoom.
 - **One dab too many.** Each stroke of the finger left a second small one where the finger went up. So the file grew twice as fast as it had to.
 - **My price list was wrong.** Moving old stone to the other half of the memory was counted for all pieces that asked, not for those that moved. That showed pictures of 45 ms that would never have been there.
+- **A hot chip missed pictures.** With the chip at 65 % of its speed, 14 to 19 of 100 pictures were late and up to 7 a minute missed the screen: the work that every pixel needs left no time for rays. Now the picture gets smaller, from 384 to 320 pixels wide there, but only when pictures really come late for half a second. Your phone ran at 51 to 69 % in run 3, so this counts.
 - **Less work alone was not the answer.** When I let the app send as few rays as it liked, no picture was late, but 15 of 100 pixels were visibly wrong in a fast turn. Now it has a least amount of work and a latest time, and both hold.
 
 ### What your phone has to tell

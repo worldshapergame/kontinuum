@@ -63,6 +63,7 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 - new places may wait as long as it takes, whole tiles of 8 x 8 pixels in turn, so that none waits longer than the others
 - 13 % of the work for rays goes to the light from stone to stone, less when much is new
 - new detail may take up to 40 % of the time after a zoom, because a ray without stone can only guess. Where stone is missing, the ray asks the rule itself where the ground is. That costs more than a ray through made stone, but the place is right from the first picture on
+- if pictures still come late for half a second and more, because the chip got hot, the picture gets smaller: from 384 down to 288 pixels wide, one step at a time. With the chip at 65 % of its speed that turned 17 late pictures of 100 into less than one. It grows back when there is time again
 - when the phone gets warm, the goal of 7.0 ms goes down by up to 14 %, long before Android makes the chip slower
 
 **3. Least noticed first.** (Not built yet.) Fast-moving areas, dark areas, far things and the edge of the screen lose detail first. What you hold or look at loses it last.
@@ -74,7 +75,7 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 | Part | Best | Lowest |
 | --- | --- | --- |
 | Voxel size on screen | 1 pixel | 4 pixels |
-| Picture size before enlarging | 0.4 of the screen's width | 0.3. It was 0.2 until 0.1.3 |
+| Picture size before enlarging | 0.4 of the screen's width | 0.3. It was 0.2 until 0.1.3. In the kosmos 0.23, only on a hot chip |
 | Old pixels that are looked at again in each picture | 4 of 100 | 4 of 1,000 |
 | Light blocks | 1 pixel | 16 pixels |
 | Fully worked out solids | as many as fit | about 100 nearest you |

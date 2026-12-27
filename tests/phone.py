@@ -393,11 +393,12 @@ def kosmos(minutes, folder):
     right(len({home[0], far[0], farther[0]}) == 3, f'and out: {far[0]}, {farther[0]}')
     phone.tap('Home')
     time.sleep(9)
+    home, text = said()
+    right(home[0] == begin[0], f'home again: {home[0]}')
     phone.tap('Look')
     phone.shell('input swipe 500 900 250 850 600')
     time.sleep(3)
     phone.shot(folder / 'kosmos-7-home.png')
-    right(said()[0][0] == begin[0], 'home again')
 
     pid, begun, k, most = phone.shell(f'pidof {APP}').strip(), time.time(), 0, 0
     while time.time() - begun < minutes * 60:

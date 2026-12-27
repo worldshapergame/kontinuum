@@ -57,6 +57,7 @@ It is not truly without an end: there the numbers of 256 bits stop ([01](01-WORL
 ## What you may see
 
 - **When you turn or zoom very fast,** new places come in rough, as stripes at the edge or as larger grains, and get sharp within a moment. The app would rather show them rough than show a picture too late.
+- **When the phone is hot for a while,** the whole picture gets a little softer. That keeps the 120.
 - **After a jump** (Home, a very fast zoom) light and small shadows need about a second to settle.
 - **In a shadow, light may be a little patchy** at first.
 - **If you zoom into a dark place, it stays dark,** because the place itself lies in a shadow. Go around it with two fingers, or carve it open.
