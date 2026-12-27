@@ -9,6 +9,7 @@
 #define LIST_W
 #include "common.glsl"
 #include "relief.glsl"
+#include "cuts.glsl"
 layout(local_size_x = 64) in;
 shared uint many, first, mine[64];
 
@@ -24,14 +25,17 @@ void main() {
         uint one = a.y | b.y, both = a.y & b.y;
         if ((both & EMPTY) != 0u && (one & GUESS) == 0u) seen[i] = uvec2(0u, EMPTY);
         else if ((one & GUESS) == 0u) {
-            float near = deep_of(a.x), far = deep_of(b.x), apart = max(near, far) / min(near, far);
+            float near = deep_of(a.x), far = deep_of(b.x), apart = exp2(min(abs(near - far), 9.0));
             bool found = false;
             if ((one & EMPTY) == 0u && apart < 1.7) {                           // not one hill behind the other
                 Camera c = cameras[pc.now];
                 vec3 d = along(c, vec2(pixel) + 0.5);
-                float len = length(d), t = 2.0 * len / (1.0 / near + 1.0 / far), off;
+                int f = cube_at(max(near, far) + 1.0);
+                go_into(f);
+                float len = length(d), t = 2.0 * len / (1.0 / in_cube(near, f) + 1.0 / in_cube(far, f)), off;
                 d /= len;
-                uint look = on_ground(uvec3(c.eye.xyz), pc.reach, d, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, off);
+                uint look = on_ground(d, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, off);
+                if (CUBE(0).more.y > 0 && touches_cuts(d * t, 4.0 * c.ahead.w * t)) look = on_cuts(d, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, RAY_TRIES, off);
                 vec3 n = direction(look);
                 found = abs(off) < 2.0 && dot(n, d) < 0.0;
                 if (found) {
@@ -40,7 +44,7 @@ void main() {
                     uint light = LENT | one & POOR | (away_a && !away_b ? b.y : away_b && !away_a ? a.y : both) & LIT | one & UNLIT;
                     if (dot(n, sun) <= 0.0) light = one & POOR;
                     else if ((away_a && away_b || !away_a && !away_b && ((a.y ^ b.y) & LIT) != 0u) && (one & UNLIT) == 0u) { light = UNLIT | one & POOR; mine[atomicAdd(many, 1u)] = e & 0x1fffffu; }     // one is in the light, the other is not
-                    seen[i] = uvec2(pack_where(t / len, vec2(0.5)), look | light | (abs(off) > 0.25 ? POOR : 0u));      // half a pixel off: a ray has to look
+                    seen[i] = uvec2(pack_where(log2(t / len) + 16.0 * float(f), vec2(0.5)), look | light | (abs(off) > 0.25 ? POOR : 0u));      // half a pixel off: a ray has to look
                 }
             }
             if (!found) {                                                       // the farther of the two: what comes into sight was behind. And a ray has to look

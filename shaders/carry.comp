@@ -24,7 +24,7 @@ void main() {
         near = min(near, t); most = max(most, t);
     }
     Camera was = cameras[pc.before], is = cameras[pc.now];
-    vec3 d = look_along(was, vec2(block << BLOCK) + float(1 << BLOCK >> 1)), moved = vec3(was.eye.xyz - is.eye.xyz);
+    vec3 d = look_along(was, vec2(block << BLOCK) + float(1 << BLOCK >> 1)), moved = vec3(ivec3((cubes[pc.before * 64].low.xyz - CUBE(0).low.xyz << 30) + cubes[pc.before * 64].eye.xyz - CUBE(0).eye.xyz));
     bool a, b;
     vec3 p = near > 1e29 ? d : d * near + moved;
     ivec2 one = lands(p, is, a), two = lands(most > 1e29 ? d : d * most + moved, is, b);

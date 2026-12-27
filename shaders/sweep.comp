@@ -1,0 +1,43 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Forgets stone that nobody looks at. Nothing is lost: the rule and the strokes make it again when somebody comes back. In each picture this looks at a part of the memory:
+// a node whose children have no children themselves, and whom nobody has seen for a while, gives their places back. So the memory never fills up, and nothing ever has to stop
+// for it. (Up to 0.1.8 all stone was made anew when the memory was full, and the picture stood still for a quarter of a second.)
+// TRASH_ONLY: what strokes threw away, with everything below it.
+#define NODES_W
+#define CONTROL_W
+#define FREES_W
+#include "common.glsl"
+#define GIVES
+#include "memory.glsl"
+layout(local_size_x = 64) in;
+void main() {
+#ifdef TRASH_ONLY
+    uint job = gl_GlobalInvocationID.x;
+    if (job >= control.sweeps) return;
+    uint e = frees[trash_at(control.trash_from + job)], first = e >> 7, many = e & 127u;
+    for (uint i = first; i < first + many; i++) {
+        uvec4 n = nodes[i];
+        if (n.z >= FIRST_CHILD) frees[trash_at(atomicAdd(control.trash_to, 1u))] = n.z << 7 | uint(bitCount(n.x) + bitCount(n.y));
+        nodes[i].z = NEW;
+    }
+    give_block(first, many);
+#else
+    uint all = min(control.nodes_used, most_nodes()) - FIRST_FREE, i = FIRST_FREE + (uint(pc.sweep) + gl_GlobalInvocationID.x) % max(all, 1u);
+    if (all < 64u) return;
+    uvec4 n = nodes[i];
+    if (n.z < FIRST_CHILD) return;
+    uint many = uint(bitCount(n.x) + bitCount(n.y)), now = uint(pc.stamp);
+    uint least = 63u;
+    for (uint k = 0u; k < many; k++) {
+        uvec4 m = nodes[n.z + k];
+        if (m.z >= FIRST_CHILD || m.z == ASKED || m.z == SPLIT) return;
+        uint age = (now + 63u - STAMP_OF(m.w)) % 63u;                            // half seconds
+        least = min(least, age);
+        if (age > 40u) nodes[n.z + k].w = m.w & 0x1ffffffu | (now + 62u - 40u) % 63u + 1u << 25;      // the clock goes round after 31 seconds: what is old stays old
+    }
+    if (least < uint(pc.age)) return;
+    nodes[i].z = LAST;
+    give_block(n.z, many);
+#endif
+}

@@ -207,7 +207,7 @@ fn live(way: i64, w: const Way&, h: hold::Hold&) -> Live {
         let now = phone::now() - start;
         if now > w.seconds || phone::stopped() { break; }
         // A full tree cannot make the ground before the eye any more: a gray block would cover the view. So this way ends before that.
-        if phone::word(phone::CONTROL, 0) > 0.9 * rays::world.most { out.early = true; break; }
+        if rays::in_use() > 0.9 * rays::world.most { out.early = true; break; }
         if !phone::frame() { break; }                                            // last: a picture of the screen that is taken has to be shown, too
         if now as i64 / 3 != told { told = now as i64 / 3; phone::say(str("5 of 5: ", w.name), str(w.what, " Look for: jumps, smears, gray or black holes.\n", (w.seconds - now) as i64 + 1, " seconds left")); }
         if k >= 3 {                          // the picture three before this one is finished now

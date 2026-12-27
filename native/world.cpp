@@ -257,7 +257,7 @@ static Big off_exact(const Place &p, const Cut &c, bool flat, bool at_b, int U) 
 // ── For the graphics chip ───────────────────────────────────────────────────────────────
 
 const int CUBES = 64, ROWS = 46, NEARS = 32, STEP = 16, BLOCK = 64;
-struct Cube { uint32_t eye[4], low[4], high[4]; float up[4], to_sun[4], sun[4], cuts[4]; int32_t more[4], other[4]; float rows[ROWS][4], sizes[ROWS][4]; };
+struct Cube { uint32_t eye[4], low[4], high[4]; float up[4], to_sun[4], sky[4], cuts[4]; int32_t more[4], other[4]; float rows[ROWS][4], sizes[ROWS][4]; };
 struct Near { float n[4], axis[4]; float round; int32_t off_2, round_2, id; };       // n[3]: how far away its surface is, times 2^off_2
 struct GpuCut { float a[4], b[3]; int32_t how; };                   // all in units of 2^(part of how)
 static_assert(sizeof(Cube) == 1616 && sizeof(Near) == 48 && sizeof(GpuCut) == 32, "the same layout as in shaders/common.glsl and shaders/cuts.glsl");
@@ -357,7 +357,7 @@ static void table(int eye) {
         c.eye[3] = (uint32_t)U; c.low[3] = c.high[3] = 0;
         c.up[3] = (float)std::ldexp(1 / h.planet.far, STEP * f);
         c.to_sun[3] = (float)std::min(1.0, std::ldexp(SUN_RADIUS, -s.U) / h.sun.far);
-        c.sun[0] = (float)std::min(1.0, std::ldexp(RADIUS, -s.U) / h.planet.far); c.sun[1] = (float)shell; c.sun[2] = c.sun[3] = 0;
+        c.sky[0] = (float)std::min(1.0, std::ldexp(RADIUS, -s.U) / h.planet.far); c.sky[1] = (float)shell; c.sky[2] = (float)((R + H) / far * ((R + H) / far)); c.sky[3] = 0;
         c.cuts[3] = (float)(near_by.U - U);
         c.more[0] = (int32_t)((int64_t)near_by.slot * (cut_room() / BLOCK * (BLOCK + 1))); c.more[1] = (int32_t)near_by.sent; c.more[2] = count; c.more[3] = std::min(LONGEST - U, ROWS - 1);
         c.other[0] = (int32_t)cut_room(); c.other[1] = c.other[2] = c.other[3] = 0;
@@ -469,6 +469,19 @@ void k_place_on_ball(int32_t i, const double up[3], double high) {
 void k_place_from_middle(int32_t i, const double v[3]) { for (int k = 0; k < 3; k++) slot(i).at.x[k] = Big::whole(MIDDLE + (int64_t)std::floor(v[k])); set_unit(i, 0); }
 void k_place_copy(int32_t to, int32_t from) { Slot &t = slot(to); t.at = slot(from).at; t.U = slot(from).U; t.is = slot(from).is; }
 void k_place_move(int32_t i, const double v[3]) { Slot &s = slot(i); for (int k = 0; k < 3; k++) s.at.x[k] = (s.at.x[k] + Big::of(v[k], s.U)).cut(s.U - 24); s.is = ++changes; }     // v in its unit
+// Along the line `up`, up or down, to the ground without strokes. Gives back how far that was, in its unit.
+double k_place_to_ground(int32_t i, const double up[3]) {
+    double all = 0, way = 0, was = 0, grows = 1;                    // grows: how the height above the ground changes on the way
+    for (int go = 0; go < 60; go++) {
+        double high = know(i).above;
+        if (std::fabs(high) < 0.01) break;
+        if (way != 0 && (high - was) / way > 0.1) grows = (high - was) / way;
+        way = -high / grows; was = high; all += way;
+        double v[3] = { up[0] * way, up[1] * way, up[2] * way };
+        k_place_move(i, v);
+    }
+    return all;
+}
 int32_t k_place_unit(int32_t i) { return slot(i).U; }
 void k_place_set_unit(int32_t i, int32_t U) { set_unit(i, U); }
 void k_place_whole(int32_t i) { Slot &s = slot(i); for (int k = 0; k < 3; k++) s.at.x[k] = s.at.x[k].cut(s.U); s.is = ++changes; }

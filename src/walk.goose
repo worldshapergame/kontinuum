@@ -79,7 +79,7 @@ fn move(dt: f64) {
     tell_speed(max(flat, abs(lift)));
 }
 
-fn used() -> f64 { phone::word(phone::CONTROL, 0) as f64 / rays::world.most }
+fn used() -> f64 { rays::in_use() as f64 / rays::world.most }
 // The stone must leave room for walking, or it would have to be made anew again and again. If this view needs too much, its voxels get larger.
 fn make_stone(here: const rays::Pose[:], most: f64, fine: f64) {
     var f = fine;

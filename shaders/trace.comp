@@ -15,6 +15,7 @@
 #define TOLD_W
 #include "walk.glsl"
 #include "relief.glsl"
+#include "cuts.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 
 void main() {
@@ -33,12 +34,13 @@ void main() {
     }
 #endif
     int i = place(pixel);
-    Found f = Found(SKY, 0u, false, 0, 0, 0);
-    if (!sky) f = walk(uvec3(c.eye.xyz), d, start, 0.0, size * pc.fine, 30);
-    if ((pc.flags & 128) != 0 && f.t < 1e29) {
-        float cell = float(1u << f.shift), off;
-        if (cell < 8.0 * size * f.t) f.look = on_ground(uvec3(c.eye.xyz), pc.reach, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
+    Found f = Found(SKY, 0u, false, 0, 0, 0, 0);
+    if (!sky) {
+        int f0 = start > 0.0 ? cube_at(log2(start)) : 0;
+        f = walk(CUBE(f0).eye.xyz, f0, d, start * exp2(-16.0 * float(f0)), 0.0, size * pc.fine, 30);
     }
+    if ((pc.flags & 128) != 0 && f.t < 1e29) f.look = true_look(f, d, 2.0 * size);
+    f.t = f.t < 1e29 ? f.t * exp2(16.0 * float(f.cube)) : SKY;
     far[pc.at_now + i] = f.t;
     look[pc.at_now + i] = f.look;
 #ifdef TELL

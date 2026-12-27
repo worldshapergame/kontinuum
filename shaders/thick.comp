@@ -18,9 +18,9 @@ void main() {
         vec2 corner = vec2(uvec2(t % uint(pc.width >> 3), t / uint(pc.width >> 3)) * 8u) + vec2(me & 1u, me >> 1 & 1u) * 11.0 - 1.5;
         vec3 d = along(c, corner);
         float len = length(d);
-        uvec3 eye = uvec3(c.eye.xyz);
-        Found f = walk(eye, d / len, 0.0, 0.0, 88.0 * c.ahead.w * len, common_with(eye, eye));
-        float start = f.t < 1e29 ? max(f.t - 1.8 * float(1u << f.shift), 0.0) : SKY;
+        uvec3 eye = CUBE(0).eye.xyz;
+        Found f = walk(eye, 0, d / len, 0.0, 0.0, 88.0 * c.ahead.w * len, common_with(0, eye));
+        float start = f.t < 1e29 ? max(log2(max(f.t - 1.8 * float(1u << f.shift), 1.0)) + 16.0 * float(f.cube), 0.0) : SKY;       // a logarithm
         atomicMin(least[me >> 2], floatBitsToUint(start));
 #ifdef TELL
         atomicAdd(told[8], uint(f.steps)); atomicAdd(told[9], uint(f.reads)); atomicAdd(told[10], 1u);

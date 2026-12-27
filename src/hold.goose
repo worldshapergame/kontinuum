@@ -27,7 +27,7 @@ let FOR_NODES = 0.2;                        // so much of the time may new detai
 let LEAST_NODES = 0.1;
 // When more than half of the memory for the stone is used, new detail gets less time, down to a third when 85 % are used: larger voxels for a while are better than a full memory.
 fn sparing() -> f64 { return clamp(1 - (used() - 0.5) / 0.35 * 0.67, 0.33, 1); }
-fn used() -> f64 { phone::word(phone::CONTROL, 0) as f64 / rays::world.most }
+fn used() -> f64 { rays::in_use() as f64 / rays::world.most }
 
 struct Hold {
     known: bool = false,
@@ -81,7 +81,7 @@ fn on_phone(c: rays::Count, wishes: f64, pixels: f64) -> f64[7] {
 }
 // Nodes for one picture: what fits into its time, and into the memory that is left. A node takes 2 to 3 places there, and three pictures are on their way at once.
 fn limit(h: const Hold&) -> f64 {
-    let left = max((0.95 * rays::world.most - phone::word(phone::CONTROL, 0)) / 9, 0);
+    let left = max((0.95 * rays::world.most - rays::in_use()) / 9, 0);
     if h.node == 0 { return min(rays::world.room / 280.0, left); }
     return min(clamp(h.for_nodes * sparing() * goal / max(h.node, 0.000001), rays::world.room / 2800.0, 100000), left);
 }

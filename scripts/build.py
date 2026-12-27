@@ -24,12 +24,14 @@ import key
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / 'build'
 PACKAGE, LEAST, TARGET = 'com.brainiac.kontinuum', 29, 36
+CPP = [ROOT / 'native/world.cpp']                                           # what is written in C++ of our own
 CPU = {'arm64-v8a': 'aarch64', 'x86_64': 'x86_64'}
 SHADERS = {                                    # name in the app: file and switches
     'trace_zero': ('trace.comp', 'WAY=1'), 'trace_zero_ask': ('trace.comp', 'WAY=1', 'ASKS'), 'trace_zero_tell': ('trace.comp', 'WAY=1', 'TELL'),
     'trace_last': ('trace.comp', 'WAY=2'), 'trace_last_tell': ('trace.comp', 'WAY=2', 'TELL'),
     'ray': ('ray.comp', 'ASKS'), 'ray_tell': ('ray.comp', 'ASKS', 'TELL'), 'thick': ('thick.comp',), 'thick_tell': ('thick.comp', 'TELL'), 'sun': ('sun.comp', 'ASKS'), 'sun_tell': ('sun.comp', 'ASKS', 'TELL'), 'scout': ('scout.comp', 'ASKS'), 'scout_tell': ('scout.comp', 'ASKS', 'TELL'),
-    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'fill', 'shade', 'compare', 'ground', 'peek')},
+    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'fill', 'shade', 'compare', 'peek', 'begin', 'sweep', 'cut')},
+    'trash': ('sweep.comp', 'TRASH_ONLY'), 'cut_step': ('make.comp', 'CUT_STEP'),
     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
 }
@@ -97,7 +99,9 @@ def pc():
     out = BUILD / 'pc'
     out.mkdir(parents=True, exist_ok=True)
     include = ['-I', BUILD / 'gen', '-I', part('vulkan-headers') / 'include', '-I', ROOT / 'native']
-    run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', code, '-ldl', '-lm', '-lpthread'], 'the ray tests')
+    parts = [(out / f'{f.stem}.o', f) for f in (ROOT / 'native/pc.c', ROOT / 'native/gpu.c', code, *CPP)]
+    many([(compiled, o, ['g++', '-std=c++17', '-O2', '-Wall', '-c', f] if f.suffix == '.cpp' else ['cc', '-std=gnu11', '-O2', '-w', *include, '-c', f], [f, *files_in(ROOT / 'native'), *files_in(BUILD / 'gen')]) for o, f in parts])
+    run(['g++', '-o', out / 'check', *(o for o, _ in parts), '-ldl', '-lm', '-lpthread'], 'the ray tests')
     return out / 'check'
 
 

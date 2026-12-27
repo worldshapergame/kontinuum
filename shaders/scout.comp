@@ -13,6 +13,7 @@
 #define GOES_ON
 #include "walk.glsl"
 #include "relief.glsl"
+#include "cuts.glsl"
 layout(local_size_x = 64) in;
 #define HORIZON 8               // groups for the horizon. The same number is in rays.goose
 shared uint suns, skyline;
@@ -52,19 +53,19 @@ void main() {
 
     Camera c = cameras[pc.now];
     vec3 d = normalize(along(c, at)), sun = vec3(pc.a, pc.b, pc.c);
-    uvec3 eye = uvec3(c.eye.xyz);
     float pixel = c.ahead.w;
-    Found f = walk(eye, d, 0.0, 0.0, pixel * pc.fine, common_with(eye, eye));
+    Found f = walk(CUBE(0).eye.xyz, 0, d, 0.0, 0.0, pixel * pc.fine, common_with(0, CUBE(0).eye.xyz));
 #ifdef TELL
     atomicAdd(told[11], uint(f.steps)); atomicAdd(told[12], uint(f.reads)); atomicAdd(told[13], 1u);
 #endif
     if (f.missing) atomicAdd(control.scouts_missing, 1u);
-    vec3 n = f.t < 1e29 && !f.missing ? direction(fine_look(eye + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * pixel * f.t)) : -sun;
+    vec3 n = -sun;
+    if (f.t < 1e29 && !f.missing) { go_into(f.cube); n = direction(fine_look(CUBE(f.cube).eye.xyz + uvec3(ivec3(floor(d * f.t))), d * f.t, f.look, f.shift, 2.0 * pixel * f.t)); }
     if (dot(n, sun) > 0.0) {                            // the same light ray as in sun.comp
         atomicAdd(suns, 1u);
         float size = pixel * f.t;
-        uvec3 start = eye + uvec3(ivec3(floor(d * f.t + n * (8.0 * size + 3.0))));
-        Found s = walk(start, sun, 0.0, 4.0 * size, max(4.0 * pixel, 0.0093), common_with(eye, start));
+        uvec3 start = CUBE(f.cube).eye.xyz + uvec3(ivec3(floor(d * f.t + n * (8.0 * size + 3.0))));
+        Found s = walk(start, f.cube, sun, 0.0, 4.0 * size, max(4.0 * pixel, 0.0093), common_with(f.cube, start));
         if (s.missing) atomicAdd(control.scouts_missing, 1u);
 #ifdef TELL
         atomicAdd(told[11], uint(s.steps)); atomicAdd(told[12], uint(s.reads)); atomicAdd(told[14], 1u);

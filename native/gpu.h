@@ -20,6 +20,7 @@ static inline void out_text(Out out, const char *text) { out_bytes(out, text, (i
 // Everything that is written on a line of the report when something does not work.
 void trouble(const char *how, ...) __attribute__((format(printf, 1, 2)));
 extern char trouble_text[2048];
+void *gpu_shared(int32_t at, int64_t *size);
 
 // What the starter gives: the window of the phone, or nothing when it runs without one.
 extern void *gpu_window;

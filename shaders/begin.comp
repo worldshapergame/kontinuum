@@ -1,0 +1,85 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// The beginning of a picture: where in the tree is the chain of cubes around the eye? From the largest cube down, each one finds the 64 nodes that fill its cells, by going
+// down from the cube before. That is all that changes when the eye moves or zooms. The stone itself stays, so there is nothing to load.
+#define ASKS
+#define NODES_W
+#define CONTROL_W
+#define WISH_W
+#define WAYS_W
+#include "walk.glsl"
+layout(local_size_x = 64) in;
+shared uint links[64], full[2], before[2];
+
+// From the node of cube f down to the child that holds p and is 2^size units wide. known: that cell holds something. Gives back 0 if its parent is not worked out.
+uint down_to(int f, uvec3 p, int size, out bool known) {
+    uvec4 n = uvec4(before[0], before[1], FIRST_CHILD, 0u);
+    uint node = uint(f);
+    known = false;
+    for (int shift = 30; ; shift -= 2) {
+        uvec3 c = p >> shift & 3u;
+        bool high = c.z > 1u;
+        uint bit = c.x | c.y << 2 | (c.z & 1u) << 4;
+        if (((high ? n.y : n.x) >> bit & 1u) == 0u) return 0u;
+        if (n.z < FIRST_CHILD) {
+            known = true;
+            if (n.z == LAST && (pc.flags & 512) == 0) ask(node, LAST, SPLIT, p, f, shift + 2, true);
+            return 0u;
+        }
+        uint next = node < TOPS ? links[bit + (high ? 32u : 0u)] : child(node, n, high, bit);
+        if (next == 0u) { known = true; return 0u; }
+        if (shift == size) { known = true; return next; }
+        n = nodes[next];
+        if (n.z < LAST) {
+            known = true;
+            if ((pc.flags & 512) == 0) ask(next, NEW, ASKED, p, f, shift, true);
+            return 0u;
+        }
+        node = next;
+    }
+}
+
+void main() {
+    uint me = gl_LocalInvocationIndex;
+    uvec3 cell = uvec3(me & 3u, me >> 2 & 3u, me >> 4);
+    int last = CUBE(0).more.z - 1;
+    for (int f = last; f >= 0; f--) {
+        uint found = 0u;
+        bool known = false;
+        uvec3 low = CUBE(f).low.xyz + cell, high = CUBE(f).high.xyz + uvec3(lessThan(low, cell));
+        if (f == last) {                                                        // in the largest one the whole tree lies in one cell
+            int k = (int(CUBE(f).eye.w) + 30 - WHOLE) / 2;
+            known = low == uvec3(0u) && high == uvec3(0u) && k >= 0 && k < 64;
+            if (known) found = ABOVE_ALL + uint(k);
+        } else found = down_to(f + 1, (low << 14) - (CUBE(f + 1).low.xyz << 30), 14, known);
+        barrier();                                                              // everybody has read what the cube before wrote
+        if (me < 2u) full[me] = 0u;
+        barrier();
+        links[me] = found;
+        if (known) atomicOr(full[me >> 5], 1u << (me & 31u));
+        ways.link[uint(f) * 64u + me] = found;
+        barrier();
+        if (me < 2u) before[me] = full[me];
+        barrier();
+        if (me == 0u) {                                                         // and the nodes around the eye itself, down to where the next cube begins
+            uint node = uint(f);
+            uvec4 n = uvec4(full[0], full[1], FIRST_CHILD, pack_look(CUBE(f).up.xyz, 0u));
+            nodes[node] = n;
+            uvec3 p = CUBE(f).eye.xyz;
+            int shift = 30, until = f == 0 ? 0 : 14;
+            for (; ; shift -= 2) {
+                ways.path[f * 16 + (shift >> 1)] = node;
+                uvec3 c = p >> shift & 3u;
+                bool upper = c.z > 1u;
+                uint bit = c.x | c.y << 2 | (c.z & 1u) << 4;
+                if (shift == until || n.z < FIRST_CHILD || ((upper ? n.y : n.x) >> bit & 1u) == 0u) break;
+                node = node < TOPS ? links[bit + (upper ? 32u : 0u)] : child(node, n, upper, bit);
+                if (node == 0u) break;
+                n = nodes[node];
+                if (n.z < LAST) break;
+            }
+            ways.path_low[f] = uint(shift);
+        }
+        barrier();
+    }
+}

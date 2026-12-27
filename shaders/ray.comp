@@ -12,6 +12,7 @@
 #define TOLD_W
 #include "walk.glsl"
 #include "relief.glsl"
+#include "cuts.glsl"
 layout(local_size_x = 64) in;
 shared uint many, first, missing, mine[64];
 
@@ -24,9 +25,10 @@ void main() {
         ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u);
         Camera c = cameras[pc.now];
         vec3 d = along(c, vec2(pixel) + 0.5);
-        float size = c.ahead.w, len = length(d), start = 0.0;
+        float size = c.ahead.w, len = length(d), start = 0.0;                    // start: logarithm, as everywhere where the way may be long (common.glsl)
         d /= len;
-        if ((e >> 21 & 1u) == 0u) {
+        bool fresh = (e >> 25 & 1u) != 0u;                                      // a new stroke is in front of it, or took away what was here
+        if ((e >> 21 & 1u) == 0u || fresh) {
             uint near = NOBODY;
             int n = 0;
             if ((pc.flags & 16) == 0) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
@@ -35,21 +37,19 @@ void main() {
                 uint w = blocks[place(p)];
                 if (w != NOBODY) { n++; near = min(near, w); }
             }
-            if (n >= 5) start = exp2(float(near >> 16) / 1024.0) * len * (0.999 - 4.0 * size);
+            if (n >= 5) start = of_code(float((near >> 16) * 4u)) + log2(len * (0.999 - 4.0 * size));
             else start = uintBitsToFloat(list[AT_START + uint((pixel.y >> 3) * (pc.width >> 3) + (pixel.x >> 3))]);
+            if (fresh) start = min(start, before_fresh_cuts(d, 2.0 * size));
         }
-        uvec3 eye = uvec3(c.eye.xyz);
-        Found f = Found(SKY, 0u, false, 0, 0, 0);
-        if (start < 1e29) f = walk(eye, d, start, 0.0, size * pc.fine, common_with(eye, eye + uvec3(ivec3(floor(d * start)))));
+        Found f = Found(SKY, 0u, false, 0, 0, 0, 0);
+        if (start < 1e29 && (pc.flags & 2048) == 0) f = walk_from_eye(d, start, size * pc.fine);
         int i = pc.at_now + place(pixel);
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);
         if (f.t < 1e29) {
-            float cell = float(1u << f.shift), off;
-            if (cell < 8.0 * size * f.t) f.look = on_ground(eye, pc.reach, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
-            else f.look = fine_look(eye + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * size * f.t);        // still very coarse: the true ground is too far away to be found from here
-            float z = f.t / len;
+            f.look = true_look(f, d, 2.0 * size);
+            float z = deep_in(f) - log2(len);
             bool hole = (e >> 23 & 1u) != 0u, asks = (e >> 22 & 1u) != 0u;
-            bool same = !hole && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - z) < 0.02 * z;
+            bool same = !hole && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - z) < 0.03;
             s = uvec2(pack_where(z, vec2(0.5)), f.look | was.y & (LIT | LENT));
             if (f.missing) { s.y |= POOR; atomicAdd(missing, 1u); }
             // Light is never copied along from old pixels: in 0.1.2 a new pixel took it from the one beside it, and shadows were pulled over the screen. Now each group of

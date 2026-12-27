@@ -10,11 +10,12 @@ void main() {
     if (pixel.x >= pc.was_width || pixel.y >= pc.was_height) return;
     uvec2 s = seen[pc.at_before + place_in(pixel, pc.was_width)];
     if ((s.y & (EMPTY | GUESS)) != 0u) return;
-    vec3 p = carry(cameras[pc.now], pixel, s.x);
+    float more;
+    vec3 p = carry(cameras[pc.now], pixel, s.x, more);
     if (p.z < 2.0) return;
     vec2 at = p.xy / p.z;
     if (any(lessThan(at, vec2(0.0))) || any(greaterThanEqual(at, vec2(pc.width, pc.height)))) return;
     ivec2 to = ivec2(at), from = pixel - usual(to) + 128;
     if (any(lessThan(from, ivec2(0))) || any(greaterThan(from, ivec2(255)))) return;        // moved more than 127 pixels against the rest: a new ray finds it
-    atomicMin(blocks[place(to)], uint(clamp(log2(p.z) * 1024.0, 0.0, 32766.0)) << 16 | uint(from.y) << 8 | uint(from.x));
+    atomicMin(blocks[place(to)], min(code_of(log2(p.z) + more) >> 2, 32766u) << 16 | uint(from.y) << 8 | uint(from.x));
 }

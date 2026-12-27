@@ -94,11 +94,11 @@ fn fits(way: i64) -> i32 {
         let c = rays::count_of(rays::world.turn - 1);
         all += min(c.wishes, four); finest += fine;
         for again in 4 { fine = hold::finer(fine, c.wishes, four); }
-        if i % 60 == 59 { print("  after ", (i + 1) / 30, " s: ", phone::word(phone::CONTROL, 0) * 16 / 1048576, " MB, ", all as i64, " new nodes, voxels ", floor(100 * finest / (i + 1)) / 100, " pixels"); }
+        if i % 60 == 59 { print("  after ", (i + 1) / 30, " s: ", rays::in_use() * 16 / 1048576, " MB, ", all as i64, " new nodes, voxels ", floor(100 * finest / (i + 1)) / 100, " pixels"); }
     }
     if phone::word(phone::CONTROL, 2) != 0 { print("  WRONG: the memory is full"); return 1; }
     let m = rays::compared(fine, true, 10000);     // as the app does at the end
-    print("  its last picture, wrong %: shape ", m.far_shape, " light ", m.far_light, ", not seen yet ", m.guess, "; the check took ", rays::world.rounds, " rounds and ", phone::word(phone::CONTROL, 0) * 16 / 1048576, " MB");
+    print("  its last picture, wrong %: shape ", m.far_shape, " light ", m.far_light, ", not seen yet ", m.guess, "; the check took ", rays::world.rounds, " rounds and ", rays::in_use() * 16 / 1048576, " MB");
     if rays::world.unsure || m.guess > 0.5 { print("  WRONG"); return 1; }
     return 0;
 }
@@ -206,7 +206,7 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
     let k = max(many - 4, 1) as f64;
     phone::begin(); phone::copy_picture(false, phone::TOLD); phone::end();
     phone::save(phone::TOLD, rays::world.room as i64 * 4, str("replay", way, "_", rays::world.width, "_new.rgba"));
-    let used = phone::word(phone::CONTROL, 0) * 16.0 / 1048576;
+    let used = rays::in_use() * 16.0 / 1048576;
     let last = counts[counts.len - 1];
     let n = rays::world.pixels / 100.0;
     let m = rays::compared(1, true, 10000);

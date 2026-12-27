@@ -1,0 +1,24 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// The first step of a new stroke: which nodes of the outermost cubes does it touch? make.comp (CUT_STEP) goes on from there.
+#define CONTROL_W
+#define WISH_W
+#include "common.glsl"
+#define PLAIN_RELIEF
+#include "relief.glsl"
+#include "cuts.glsl"
+layout(local_size_x = 64) in;
+void main() {
+    uint i = gl_LocalInvocationIndex;
+    int f = min(CUBE(0).more.z - 1, 2);                                         // the cubes beyond are so much larger than anything one can carve here, that it changes nothing in them
+    uint node = ways.link[uint(f) * 64u + i];
+    if (node == 0u) return;
+    go_into(f);
+    uvec3 which = uvec3(i & 3u, i >> 2 & 3u, i >> 4), p = which << 30;
+    vec3 x = (vec3(which) + 0.5) * exp2(30.0) - vec3(CUBE(f).eye.xyz);
+    for (int j = CUBE(f).other.y; j < CUBE(f).other.z; j++) if (cut_near(first_cut() + j, x, 1.5e9)) {
+        uint k = atomicAdd(control.cut_groups[0], 1u);
+        if (k < WISH_PART) wish[WISH_PART + k] = in_wish(p, f, node, 30);
+        break;
+    }
+}
