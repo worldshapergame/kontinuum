@@ -1,0 +1,230 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: makes one node that a ray asked for, or gives children to one that was fine enough until now (as shaders/make.comp). Which of its 64 cells touch the ground?
+// Long waves are nearly straight inside one node: the 64 threads work them out once, together, half a wave each. Only the three shortest are asked for each cell.
+// Then the strokes of the brush that reach this node, in their order.
+// EDIT: the stone was changed. The node is made anew, but children that still have stone stay, and those that the change reaches are put on the list for the next pass.
+#define NODES_W
+#define KNOWN_W
+#define CONTROL_W
+#ifdef EDIT
+#define WISH_W
+#endif
+#include "common.glsl"
+#include "rule.glsl"
+layout(local_size_x = 64) in;
+#define MANY 24                                                                   // long waves, at most
+#define MOST_GROUPS 32
+shared vec4 part[48], upto[MANY], corners[4];
+shared uint mask[2], near_supers[2], near_groups[128], near_lines[2 * MOST_GROUPS], chosen[MOST_GROUPS], many_groups, first, many, state;
+
+vec4 four(uvec3 c, uint k) { return vec4(chance(c, k), chance(c + uvec3(1, 0, 0), k), chance(c + uvec3(0, 1, 0), k), chance(c + uvec3(1, 1, 0), k)); }
+float between(vec4 low, vec4 high, vec3 u) {                                     // the corners of a cube, and a place in it
+    vec4 v = mix(low, high, u.z);
+    vec2 w = mix(v.xz, v.yw, u.x);
+    return mix(w.x, w.y, u.y);
+}
+vec3 soft(vec3 f) { return f * f * (3.0 - 2.0 * f); }
+vec4 half_wave(int g, uvec3 p, int k, uint upper) {                               // the lower or upper half of one wave: both together are wave() in rule.glsl
+    uvec3 c; vec3 f;
+    lattice(g, p, vec3(0.0), k, c, f);
+    vec3 u = soft(f), du = 6.0 * f * (1.0 - f);
+    vec4 v = four(c + uvec3(0, 0, upper), number_of(g, k));
+    vec2 w = mix(v.xz, v.yw, u.x);
+    float here = mix(w.x, w.y, u.y), part_of = upper == 1u ? u.z : 1.0 - u.z, more = upper == 1u ? du.z : -du.z, size = height_of(g, k);
+    return vec4(vec3(du.x * mix(v.y - v.x, v.w - v.z, u.y) * part_of, du.y * (w.y - w.x) * part_of, here * more) * exp2(float(-k)), here * part_of) * size;
+}
+
+// What one place of the node knows: r, off: from the eye and from the middle of the node. w: the three short waves there, up to each of them.
+int g, cell, cut;
+float unit;
+float height_at(vec3 r, vec3 off, vec3 w, bool strokes, out vec3 n) {
+    vec4 all = upto[clamp(cut - cell - 4, 0, MANY - 1)];
+    if (cut < cell + 4) all = vec4(0.0);
+    vec3 m;
+    float d = over_line(world.lines[0], true, r, LONGEST, cut + 16 * g, vec4(all.xyz, (all.w + dot(all.xyz, off) + w.z) * unit), n);
+    if (!strokes) return d;
+    for (uint j = 0u; j < many_groups; j++) for (uint half_of = 0u; half_of < 2u; half_of++) {
+        uint left = near_lines[2u * j + half_of];
+        while (left != 0u) {
+            uint bit = uint(findLSB(left));
+            left &= left - 1u;
+            Line l = world.lines[chosen[j] * 64u + half_of * 32u + bit];
+            int most = waves_of(l), here = min(most - 16 * g, cut);
+            vec4 s = vec4(0.0);
+            if (here >= cell + 4) { s = upto[min(here - cell - 4, MANY - 1)]; s.w += dot(s.xyz, off) + w.z; }
+            else if (here > cell) s.w = here == cell + 1 ? w.x : here == cell + 2 ? w.y : w.z;
+            s.w *= unit;
+            float f = over_line(l, most > cut + 16 * g, r, most, cut + 16 * g, s, m);
+            if (l.to.w < 0.0) { if (-f > d) { d = -f; n = -m; } } else if (f < d) { d = f; n = m; }
+        }
+    }
+    return d;
+}
+
+void main() {
+    uint job = gl_WorkGroupID.y * 1024u + gl_WorkGroupID.x, i = gl_LocalInvocationIndex;
+#ifdef EDIT
+    uvec4 w = wish[AT_EDIT + control.edit_from + job];
+#else
+    if (job >= control.make_count) return;
+    uint kind = job < control.make_first ? 0u : job < control.make_first + control.make_light ? 1u : 2u, nth = job - (kind == 0u ? 0u : kind == 1u ? control.make_first : control.make_first + control.make_light);
+    uvec4 w = wish[(kind == 0u ? 0u : kind == 1u ? AT_LIGHT : AT_LATE) + nth];
+#endif
+    uint node = node_of(w.w);
+#ifndef EDIT
+    if (nth >= (kind == 0u ? control.take_first : kind == 1u ? control.take_light : control.take_late)) { if (i == 0u) nodes[node].z -= 1u; return; }  // no time for it now: ASKED is NEW again, SPLIT is LAST again
+#endif
+    uvec4 old = nodes[node];
+#ifdef EDIT
+    if ((pc.flags & 64) != 0) { if (i == 0u) nodes[node] = uvec4(0u); return; }     // the last pass: whatever is left is made when a ray asks for it
+#endif
+    g = window_of(w.w);
+    int size = size_of(w.w), longest = LONGEST - 16 * g;                          // 2^size steps wide, its cells 2^cell
+    cell = size - 2;
+    unit = far_unit(g);
+    uvec3 corner = size == 32 ? uvec3(0u) : w.xyz >> uint(size) << uint(size);
+    uvec3 middle = corner + (1u << uint(size - 1)), eye = world.windows[g].eye.xyz;
+    vec3 to = (size > 24 ? vec3(middle) - vec3(eye) : vec3(ivec3(middle - eye))) - world.windows[g].part.xyz;
+    float c = exp2(float(cell)), far = length(to);
+    cut = min(straight_from(g, far + 3.5 * c), cell + 3 + MANY);
+    cut = max(cut, min(world.base.z - 16 * g, longest));                          // never fewer than are straight at the eye
+
+    // First the long waves, down to four times the size of the node, and the corners of the two waves around the size of the node.
+    if (i < 48u) {
+        int k = cell + 4 + int(i >> 1);
+        part[i] = k <= cut ? half_wave(g, middle, k, i & 1u) : vec4(0.0);
+    } else if (i < 52u) {
+        int k = cell + (i < 50u ? 2 : 3);
+        uvec3 at; vec3 f;
+        lattice(g, corner, vec3(0.0), max(k, 1), at, f);
+        corners[i - 48u] = k <= min(longest, cut) ? four(at + uvec3(0, 0, i & 1u), number_of(g, k)) : vec4(0.0);
+    }
+    if (i < 2u) mask[i] = near_supers[i] = 0u;
+    near_groups[i] = near_groups[64u + i] = near_lines[i] = 0u;
+    if (i == 0u) many_groups = 0u;
+    barrier();
+    if (i < uint(MANY)) {
+        vec4 sum = vec4(0.0);
+        for (uint j = 0u; j <= i; j++) sum += part[2u * j] + part[2u * j + 1u];
+        upto[i] = sum;
+    }
+    // Which strokes reach it? Balls around 4096 lines, then around 64, then the lines.
+    vec3 far_to = to * unit;
+    float around = 3.6 * c * unit;
+    bool strokes = world.count.x > 2u;
+    if (strokes && i < world.count.z && near_ball(world.supers[i], far_to, around)) atomicOr(near_supers[i >> 5], 1u << (i & 31u));
+    barrier();
+    if (strokes) for (uint half_of = 0u; half_of < 2u; half_of++) {
+        uint left = near_supers[half_of];
+        while (left != 0u) {
+            uint s = half_of * 32u + uint(findLSB(left));
+            left &= left - 1u;
+            uint group = s * 64u + i;
+            if (group < world.count.y && near_ball(world.groups[group], far_to, around)) atomicOr(near_groups[group >> 5], 1u << (group & 31u));
+        }
+    }
+    barrier();
+    if (i == 0u && strokes) {                                                   // in their order; if there are too many, the newest ones
+        uint all = 0u;
+        for (uint j = 0u; j < 128u; j++) all += uint(bitCount(near_groups[j]));
+        uint skip = all > uint(MOST_GROUPS) ? all - uint(MOST_GROUPS) : 0u, n = 0u;
+        for (uint j = 0u; j < 128u; j++) {
+            uint left = near_groups[j];
+            while (left != 0u) {
+                uint bit = uint(findLSB(left));
+                left &= left - 1u;
+                if (skip > 0u) skip--; else chosen[n++] = j * 32u + bit;
+            }
+        }
+        many_groups = n;
+    }
+    barrier();
+    for (uint j = 0u; j < many_groups; j++) {
+        uint line = chosen[j] * 64u + i;
+        if (line > 1u && line < world.count.x && near_line(world.lines[line], far_to, around)) atomicOr(near_lines[2u * j + (i >> 5)], 1u << (i & 31u));
+    }
+    barrier();
+
+    uvec3 which = uvec3(i & 3u, i >> 2 & 3u, i >> 4);
+    vec3 off = (vec3(which) - 1.5) * c, r = (to + off) * unit, w3 = vec3(0.0), n;
+    if (cell + 1 <= longest && cell + 1 >= 1) {                                   // the shortest wave: two cells long
+        uvec3 at; vec3 f;
+        lattice(g, corner, vec3(0.0), cell + 1, at, f);
+        at += which >> 1;
+        uint k = number_of(g, cell + 1);
+        w3.x = between(four(at, k), four(at + uvec3(0, 0, 1), k), soft((vec3(which & 1u) + 0.5) * 0.5)) * height_of(g, cell + 1);
+    }
+    w3.y = w3.x;
+    if (cell + 2 <= min(longest, cut)) w3.y += between(corners[0], corners[1], soft((vec3(which) + 0.5) * 0.25)) * height_of(g, cell + 2);
+    w3.z = w3.y;
+    if (cell + 3 <= min(longest, cut)) w3.z += between(corners[2], corners[3], soft((vec3((corner >> uint(cell) & 7u) + which) + 0.5) * 0.125)) * height_of(g, cell + 3);
+    int shortest = max(cell + 1, 1);
+    float left_over = height_left(g, min(shortest, max(longest, 0) + 1)) + 1.2 * c + 0.75;   // shorter waves, the corners of the cell, and rounding
+    float high = height_at(r, off, w3, strokes, n);
+    if (abs(high) < left_over * unit) atomicOr(mask[i >> 5], 1u << (i & 31u));
+    barrier();
+
+    if (i == 0u) {
+        many = uint(bitCount(mask[0]) + bitCount(mask[1]));
+        state = LAST;
+        float nearest = max(far - 4.0 * c - 1.0, 0.0);
+        bool wanted = many > 0u && cell > 0 && c - 1.0 >= cameras[pc.now].ahead.w * pc.fine * nearest;
+#ifdef EDIT
+        if (old.z >= FIRST_CHILD && mask[0] == old.x && mask[1] == old.y) { state = old.z; many = 0u; }        // the same cells: the children stay where they are
+        else
+#endif
+        if (wanted) {
+            uint at = atomicAdd(control.nodes_used, many);
+            if (at + many <= control.half_size) state = at + ((pc.flags & 512) != 0 ? control.half_size : 0u);
+            else { control.nodes_full = 1u; atomicAdd(control.nodes_used, 0u - many); }
+        }
+        if (state < FIRST_CHILD) many = 0u;
+        height_at(far_to, vec3(0.0), vec3(0.0), strokes, n);
+        nodes[node] = uvec4(mask[0], mask[1], state, pack_look(normalize(n), 0u));     // only waves that are long here: ray.comp adds the others
+#ifdef EDIT
+        atomicAdd(control.edited, 1u);
+#else
+        atomicAdd(control.made, 1u);
+#endif
+    }
+    barrier();
+    // The children. New ones begin with the light of this node.
+    if (state < FIRST_CHILD) return;
+    uint word = mask[i >> 5], bit = i & 31u, before = uint(bitCount(word & (1u << bit) - 1u)) + (i > 31u ? uint(bitCount(mask[0])) : 0u);
+    bool here = (word >> bit & 1u) != 0u;
+    uint me = (state & ~COPY) + before;
+#ifdef EDIT
+    if (many > 0u && here) {
+        uint was = i > 31u ? old.y : old.x;
+        if (old.z >= FIRST_CHILD && (was >> bit & 1u) != 0u) {
+            uint from = (old.z & ~COPY) + uint(bitCount(was & (1u << bit) - 1u)) + (i > 31u ? uint(bitCount(old.x)) : 0u);
+            uvec4 kept = nodes[from];
+            if ((pc.flags & 4096) != 0 && kept.z >= FIRST_CHILD && (kept.z & control.half_size) != ((pc.flags & 512) != 0 ? control.half_size : 0u)) kept.z = LAST;      // the old half is being cut off
+            nodes[me] = kept;
+            known[me] = known[from];
+        } else {
+            nodes[me] = uvec4(0u);
+            uvec2 k = known[node];
+            known[me] = uvec2(k.x & 0xffffu | min(k.x >> 16 & 63u, 4u) << 16, k.y);
+        }
+    }
+    if (here) for (uint j = 0u; j + 1u < min(world.count.w + 1u, 9u); j += 2u) {
+        // Only where the line is now another one than before: most of a stroke is there already while the hand draws its end.
+        Line was_line = world.changed[j], is_line = world.changed[j + 1u];
+        vec3 way;
+        float after = beyond(is_line, r, way) + is_line.along.w, then_ = was_line.to.w == 0.0 ? 1e30 : beyond(was_line, r, way) + was_line.along.w;
+        if (min(after, then_) > 0.12 * abs(is_line.to.w) + 1.3 * c * unit || abs(after - then_) < 0.02 * c * unit) continue;
+        uint at = atomicAdd(control.edit_to, 1u);
+        if (at < uint(pc.wishes)) wish[AT_EDIT + at] = uvec4(corner + (which << uint(cell)), pack_node(me, g, cell));
+        else nodes[me] = uvec4(0u);                                             // the list is full: a ray will ask for it
+        break;
+    }
+#else
+    if (i < many) {
+        nodes[(state & ~COPY) + i] = uvec4(0u);
+        uvec2 k = known[node];
+        known[(state & ~COPY) + i] = uvec2(k.x & 0xffffu | min(k.x >> 16 & 63u, 4u) << 16, k.y);
+    }
+#endif
+}

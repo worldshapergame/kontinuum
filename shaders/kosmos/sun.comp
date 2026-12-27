@@ -1,0 +1,57 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1, 4 of 4, as shaders/sun.comp: light rays, from the points on the second list to the sun. A new point also lights the new points beside it.
+#define FOR_LIGHT
+#ifdef ASKS
+#define NODES_W
+#define WISH_W
+#define CONTROL_W
+#endif
+#define SEEN_W
+#define TOLD_W
+#define GOES_ON
+#define GUESSES
+#include "common.glsl"
+#include "walk.glsl"
+layout(local_size_x = 64) in;
+void main() {
+    uint job = gl_GlobalInvocationID.x;
+    if (job >= control.suns) return;
+    uint e = list[AT_SUN + job];
+    ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u);
+    int i = pc.at_now + place(pixel);
+    uvec2 s = seen[i];
+    Camera c = cameras[pc.now];
+    vec3 n = direction(s.y), sun = world.sun.xyz, d = along(c, vec2(pixel) + inside_of(s.x));
+    float len = length(d), t, enters, leaves = 0.0;
+    int g = window_at(deep_of(s.x) + log2(len), t);
+    vec3 at = d / len * t;
+    float size = c.ahead.w * t;
+    // 4 pixels off the ground, so that the ray does not meet the cell it starts from. Its cells may be 4 pixels large.
+    vec3 from = world.windows[g].part.xyz + at + n * (11.0 * size + 3.0);
+    bool some = through_all(world.lines[0].to.xyz + at * far_unit(g), sun, enters, leaves);
+#ifdef THIN_SUN
+    float wide = 4.0 * c.ahead.w;
+#else
+    float wide = max(4.0 * c.ahead.w, 0.0093);                                   // the sun is a disc half a degree wide: far away, larger cells are fine enough
+#endif
+    Found f = Found(SKY, 0u, false, 0, 0, 0, 0, 0u);
+    if (some) f = walk(g, world.windows[g].eye.xyz + uvec3(ivec3(floor(from))), fract(from), sun, 0.0, 4.0 * size, wide, leaves);
+    // Detail was missing: as before, and ask again. But what a coarse pixel knew before is worth nothing: it takes the best guess.
+    uint lit = f.missing && (s.y & POOR) == 0u ? s.y & LIT : f.t > 1e29 ? LIT : 0u;
+    if (f.missing) atomicAdd(control.missing, 1u);
+    seen[i].y = s.y & ~(LIT | UNLIT | LENT) | lit | (f.missing ? UNLIT : 0u);
+    if ((e >> 23 & 1u) != 0u) {
+        ivec2 corner = pixel & ~1;
+        for (int k = 0; k < 4; k++) {
+            ivec2 p = corner + ivec2(k & 1, k >> 1);
+            if (p == pixel) continue;
+            int j = pc.at_now + place(p);
+            uint w = seen[j].y;
+            if ((w & (UNLIT | GUESS | EMPTY)) == UNLIT) seen[j].y = w & ~(LIT | UNLIT) | lit | LENT;
+        }
+    }
+#ifdef TELL
+    atomicAdd(told[4], uint(f.steps)); atomicAdd(told[5], uint(f.reads)); atomicAdd(told[6], 1u); atomicAdd(told[7], lit != 0u ? 1u : 0u);
+#endif
+}

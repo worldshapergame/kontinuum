@@ -1,0 +1,81 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1, as shaders/scout.comp: looks ahead. These rays go to land that is not on the screen yet, beside the edge that the eye turns to. They change no pixel. They only ask for the
+// stone that is missing there, and for the stone that its light needs. So a new pixel finds everything ready and needs one ray.
+// Beside the edge there are three bands, the nearest one the narrowest. A place comes from the far one, where rays are 16 pixels apart, through the middle one (8) to the near one
+// (4), and each time it is seen, its stone gets one step finer. The groups take turns: pc.scout_at counts them.
+#ifdef ASKS
+#define NODES_W
+#define WISH_W
+#endif
+#define CONTROL_W
+#define TOLD_W
+#define GOES_ON
+#include "common.glsl"
+#include "walk.glsl"
+#include "rule.glsl"
+layout(local_size_x = 64) in;
+#define HORIZON 8
+shared uint suns, skyline;
+void main() {
+    uint me = gl_LocalInvocationIndex, group = gl_WorkGroupID.x;
+    bool sideways = group < uint(pc.scouts_x);
+    if (me == 0u) { suns = 0u; skyline = uint(pc.was_height); }
+    barrier();
+    float wide = float(sideways ? pc.lead_x : pc.lead_y), beyond = abs(wide);       // of all three bands
+    int length_of = sideways ? pc.height : pc.width;                                // of the edge
+    int near = length_of + 31 >> 5, middle = length_of + 63 >> 6, far_off = length_of + 127 >> 7;
+    int horizon = sideways ? HORIZON : 0, k = (sideways ? int(group) + pc.scout_at : int(group) - pc.scouts_x + pc.scout_at) % (near + middle + far_off + horizon);
+    float from, over, apart;                                                        // of its band: where it begins, how wide it is, and pixels between two rays along the edge
+    bool sky = k < horizon;
+    k -= horizon;
+    if (sky) {
+        // Far hills stand one behind the other, and a ray along the horizon meets unfinished stone again and again. So some groups look only there, in all bands. Where the
+        // horizon is, the last picture knows: the highest stone in the column at this edge.
+        ivec2 p = ivec2(wide > 0.0 ? pc.was_width - 1 : 0, 0);
+        for (p.y = int(me); p.y < pc.was_height; p.y += 64) if ((seen[pc.at_before + place_in(p, pc.was_width)].y & EMPTY) == 0u) { atomicMin(skyline, uint(p.y)); break; }
+        from = 0.0; over = beyond; apart = 4.0;
+    }
+    else if (k < near) { from = 0.0; over = 0.1875 * beyond; apart = 4.0; }
+    else if (k < near + middle) { k -= near; from = 0.1875 * beyond; over = 0.3125 * beyond; apart = 8.0; }
+    else { k -= near + middle; from = 0.5 * beyond; over = 0.5 * beyond; apart = 16.0; }
+    vec2 shake = fract(float(pc.turn & 1023) * vec2(0.7548777, 0.5698403));       // every time a little beside the last one
+    float out_there = from + (float(me & 7u) + shake.x) * 0.125 * over, along_edge = (float(k * 8) + float(me >> 3) + shake.y) * apart;
+    barrier();
+    if (sky) {
+        shake = fract(shake + vec2(group * 0.6180340, group * 0.3819660));
+        out_there = (float(me & 7u) + shake.x) * 0.125 * over;
+        along_edge = float(skyline) * float(pc.height) / float(pc.was_height) + (float(me >> 3) - 3.0 + shake.y) * apart;
+    }
+    vec2 size = vec2(pc.width, pc.height), at;
+    if (sideways) at = vec2(wide > 0.0 ? size.x + out_there : -out_there, along_edge + float(pc.lead_y) * out_there / max(beyond, 1.0));
+    else at = vec2(along_edge + float(pc.lead_x) * out_there / max(beyond, 1.0), wide > 0.0 ? size.y + out_there : -out_there);
+
+    Camera c = cameras[pc.now];
+    vec3 d = normalize(along(c, at)), sun = world.sun.xyz;
+    float pixel = c.ahead.w;
+    Found f = Found(SKY, 0u, false, 0, 0, 0, 0, 0u);
+    float enters, leaves, t;
+    if (through_all(world.lines[0].to.xyz, d, enters, leaves)) {
+        int g = window_at(log2(max(enters, world.start.y * 0.5)) + float(128 - world.base.x), t);
+        f = walk(g, world.windows[g].eye.xyz, world.windows[g].part.xyz, d, t, 0.0, pixel * pc.fine, leaves);
+    }
+#ifdef TELL
+    atomicAdd(told[11], uint(f.steps)); atomicAdd(told[12], uint(f.reads)); atomicAdd(told[13], 1u);
+#endif
+    if (f.missing) atomicAdd(control.scouts_missing, 1u);
+    vec3 n = f.t < 1e29 && !f.missing ? direction(fine_look(f.g, world.windows[f.g].eye.xyz + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * pixel * f.t)) : -sun;
+    if (dot(n, sun) > 0.0) {                            // the same light ray as in sun.comp
+        atomicAdd(suns, 1u);
+        float size = pixel * f.t;
+        vec3 start = world.windows[f.g].part.xyz + d * f.t + n * (8.0 * size + 3.0);
+        through_all(world.lines[0].to.xyz + d * f.t * far_unit(f.g), sun, enters, leaves);
+        Found s = walk(f.g, world.windows[f.g].eye.xyz + uvec3(ivec3(floor(start))), fract(start), sun, 0.0, 4.0 * size, max(4.0 * pixel, 0.0093), leaves);
+        if (s.missing) atomicAdd(control.scouts_missing, 1u);
+#ifdef TELL
+        atomicAdd(told[11], uint(s.steps)); atomicAdd(told[12], uint(s.reads)); atomicAdd(told[14], 1u);
+#endif
+    }
+    barrier();
+    if (me == 0u) atomicAdd(control.scouts, 64u + suns);
+}

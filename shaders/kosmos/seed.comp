@@ -1,0 +1,67 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: the stone was changed. Where does edit.comp have to begin? The box around the change has eight corners. The smallest nodes that are at least as wide as the box and hold a
+// corner are at most eight, and they hold all of it.
+#define CONTROL_W
+#define WISH_W
+#include "common.glsl"
+#include "walk.glsl"
+layout(local_size_x = 8) in;
+shared uvec4 seeds[8];
+shared uint empty;
+void main() {
+    uint i = gl_LocalInvocationIndex;
+    bool found = false;
+    vec3 low = vec3(1e37), high = vec3(-1e37);
+    for (uint j = 0u; j < min(world.count.w, 8u); j++) {
+        Line l = world.changed[j];
+        if (l.to.w == 0.0) continue;
+        vec3 a = l.along.xyz * l.how.z - l.to.xyz, b = l.along.xyz * l.how.w - l.to.xyz;
+        low = min(low, min(a, b) - 1.15 * abs(l.to.w)); high = max(high, max(a, b) + 1.15 * abs(l.to.w));
+    }
+    vec3 box = high - low, most = max(abs(low), abs(high));
+    float side = max(box.x, max(box.y, box.z)), out_there = max(most.x, max(most.y, most.z));
+    float t;
+    int g = window_at(log2(out_there) + 128.0 - float(world.base.x), t);
+    uvec3 p; uint node; int shift, size; bool good = false;
+    for (int go = 0; go < 14; go++) {                                           // in a window whose largest cell is still empty there, there is no node to begin with: on to the next one
+        if (i == 0u) empty = 0u;
+        barrier();
+        if (!found) {
+            float unit = far_unit(g);
+            size = clamp((int(ceil(log2(max(side / unit, 1.0)))) + 1) & ~1, 2, 30);
+            uvec3 eye = world.windows[g].eye.xyz;
+            p = eye + uvec3(ivec3(floor(world.windows[g].part.xyz + mix(low, high, vec3(i & 1u, i >> 1 & 1u, i >> 2)) / unit)));
+            shift = min(common_with(g, eye, p), 30);
+            node = control.path[16 * g + (shift >> 1)];
+            for (; shift > size - 2; shift -= 2) {
+                uvec4 n = nodes[node];
+                uvec3 c = p >> uint(shift) & 3u;
+                bool above = c.z > 1u;
+                uint word = above ? n.y : n.x, bit = c.x | c.y << 2 | (c.z & 1u) << 4;
+                if ((word >> bit & 1u) == 0u) break;
+                uint next = 0u;
+                if (n.z == TABLE) next = control.table[64u * uint(g) + bit + (above ? 32u : 0u)];
+                else if (n.z >= FIRST_CHILD) next = child(n, above, bit);
+                if (next == 0u || (next & GAP) != 0u || nodes[next].z < LAST) break;
+                node = next;
+            }
+            good = nodes[node].z >= LAST && nodes[node].z != TABLE;
+            if (!good) atomicOr(empty, 1u);
+        }
+        barrier();
+        if (!found) { if (empty == 0u || g == LAST_WINDOW) found = true; else g++; }
+        barrier();
+    }
+    good = good && world.count.w > 0u;
+    seeds[i] = good ? uvec4(p, pack_node(node, g, shift + 2)) : uvec4(0u);
+    barrier();
+    if (!good) return;
+    for (uint j = 0u; j < 8u; j++) {                                            // once is enough, and not below another one
+        if (j == i || seeds[j].w == 0u) continue;
+        int other = size_of(seeds[j].w), mine = shift + 2;
+        if (other < mine || other == mine && j > i) continue;
+        if (other >= 32 || all(equal(p >> uint(other), seeds[j].xyz >> uint(other)))) return;
+    }
+    wish[AT_EDIT + atomicAdd(control.edit_to, 1u)] = seeds[i];
+}

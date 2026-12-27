@@ -23,6 +23,7 @@ import key
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / 'build'
+KOSMOS = [ROOT / 'native' / f for f in ('kosmos.cpp', 'file.cpp')]             # the C++ part: places with 256 bits, the strokes and their file
 PACKAGE, LEAST, TARGET = 'com.brainiac.kontinuum', 29, 36
 CPU = {'arm64-v8a': 'aarch64', 'x86_64': 'x86_64'}
 SHADERS = {                                    # name in the app: file and switches
@@ -32,6 +33,11 @@ SHADERS = {                                    # name in the app: file and switc
     **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'fill', 'shade', 'compare', 'ground', 'peek')},
     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
+    # Stage 1, the kosmos
+    **{f'k_{n}': (f'kosmos/{n}.comp',) for n in ('plan', 'make', 'seed', 'copy', 'cut', 'move', 'settle', 'fill', 'thick', 'light', 'shade', 'compare', 'peek')},
+    'k_edit': ('kosmos/make.comp', 'EDIT'), 'k_link': ('kosmos/copy.comp', 'LINK'), 'k_tables': ('kosmos/tables.comp',),
+    **{f'k_{n}': (f'kosmos/{n}.comp', 'ASKS') for n in ('ray', 'sun', 'scout', 'bounce')},
+    **{f'k_{n}_tell': (f'kosmos/{n}.comp', 'ASKS', 'TELL') for n in ('ray', 'sun', 'scout', 'bounce')}, 'k_thick_tell': ('kosmos/thick.comp', 'TELL'),
 }
 
 
@@ -97,7 +103,10 @@ def pc():
     out = BUILD / 'pc'
     out.mkdir(parents=True, exist_ok=True)
     include = ['-I', BUILD / 'gen', '-I', part('vulkan-headers') / 'include', '-I', ROOT / 'native']
-    run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', code, '-ldl', '-lm', '-lpthread'], 'the ray tests')
+    parts = [(run, ['cc', '-std=gnu11', '-O2', '-w', *include, '-c', f, '-o', out / f'{f.stem}.o'], f.name) for f in (ROOT / 'native/pc.c', ROOT / 'native/gpu.c', code)]
+    parts += [(run, ['c++', '-std=c++20', '-O2', '-ffp-contract=off', '-Wall', '-Wextra', '-Werror', *include, '-c', f, '-o', out / f'{f.stem}.o'], f.name) for f in KOSMOS]
+    many(parts)
+    run(['c++', '-o', out / 'check', *(out / f'{f.stem}.o' for f in (ROOT / 'native/pc.c', ROOT / 'native/gpu.c', code, *KOSMOS)), '-ldl', '-lm', '-lpthread'], 'the ray tests')
     return out / 'check'
 
 
@@ -138,11 +147,13 @@ def libraries(abi):
     aim = [f'--target={CPU[abi]}-linux-android{LEAST}', '-fPIC', '-O2']
     pages = ['-Wl,-z,max-page-size=16384', '-Wl,--no-undefined', '-Wl,--build-id=none', '-s']
     code = [native / f for f in ('phone.c', 'walk.c', 'hurry.c', 'gpu.c', 'make.c')]
+    cpp = many([(compiled, out / f'{f.stem}.o', [tools / 'clang++', *aim, '-std=c++20', '-ffp-contract=off', '-fvisibility=hidden', '-ffunction-sections', '-fdata-sections', '-w', '-c', f],
+                 [f, *native.glob('*.h')]) for f in KOSMOS])
     of_goose = [f for f in files_in(source / 'src') if f.suffix in ('.h', '.c')]
     return dict(zip(('libkontinuum.so', 'libmaker.so', 'libgoosec.so'), many([
-        (compiled, out / 'libkontinuum.so', [tools / 'clang', *aim, '-std=gnu11', '-ffp-contract=off', '-fvisibility=hidden', '-w', '-shared', '-Wl,-soname,libkontinuum.so', *pages,
-                                             '-I', gen, '-I', headers, *code, gen / 'check.c', '-landroid', '-llog', '-lm', '-ldl'],
-         [*code, native / 'gpu.h', native / 'make.h', gen / 'check.c', gen / 'check.h', gen / 'shaders.inc']),
+        (compiled, out / 'libkontinuum.so', [tools / 'clang++', *aim, '-ffp-contract=off', '-fvisibility=hidden', '-w', '-shared', '-static-libstdc++', '-Wl,-soname,libkontinuum.so', *pages,
+                                             '-Wl,--gc-sections', '-I', gen, '-I', headers, '-x', 'c', '-std=gnu11', *code, gen / 'check.c', '-x', 'none', *cpp, '-landroid', '-llog', '-lm', '-ldl'],
+         [*code, *cpp, gen / 'check.c', gen / 'check.h', gen / 'shaders.inc']),
         (compiled, out / 'libmaker.so', [tools / 'clang', *aim, '-std=gnu11', '-fvisibility=hidden', '-w', '-shared', '-Wl,-soname,libmaker.so', *pages, '-D_GNU_SOURCE', '-DONE_SOURCE=1',
                                          f'-DTCC_TARGET_{"ARM64" if abi == "arm64-v8a" else "X86_64"}', '-I', maker, '-I', source / 'src', '-I', tcc, native / 'maker.c', tcc / 'libtcc.c', '-lm', '-ldl'],
          [native / 'maker.c', native / 'make.h', maker / 'config.h', maker / 'jit_symbols.inc']),

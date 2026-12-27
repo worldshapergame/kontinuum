@@ -1,0 +1,50 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: small work for one thread, between the large ones. flags 1: start a new tree. 2048: the other half of the memory is filled from now on. 8: begin a picture: empty lists.
+// 32: groups for the next pass of edit.comp. 4: groups for the wishes, and the numbers of this picture for the processor.
+#define NODES_W
+#define CONTROL_W
+#define WISH_W
+#define TOLD_W
+#include "common.glsl"
+layout(local_size_x = 1) in;
+void main() {
+    if ((pc.flags & 1) != 0) {                                                  // node 0 is the whole world; it is the first wish
+        control.half_size = uint(nodes.length()) / 2u;
+        control.nodes_used = FIRST_CHILD; control.nodes_full = control.asked_lost = control.made = 0u;
+        nodes[0] = uvec4(0u, 0u, ASKED, 0u);
+        wish[0] = uvec4(0u, 0u, 0u, pack_node(0u, LAST_WINDOW, 32));
+        control.asked = 1u; control.late = control.asked_light = 0u;
+        for (int g = 0; g < 16; g++) control.path_low[g] = 30u;
+    }
+    if ((pc.flags & 2048) != 0) { control.nodes_used = FIRST_CHILD; control.nodes_full = 0u; }
+    if ((pc.flags & 8) != 0) {
+        told[900] = control.glow; told[901] = control.glows;                    // of the last picture
+        control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = control.bounce_x = control.copy_x = control.edit_x = 0u;
+        control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = 1u;
+        control.bounce_y = control.bounce_z = control.copy_y = control.copy_z = control.edit_y = control.edit_z = 1u;
+        control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = 0u;
+        control.bounces = control.copies = control.edit_from = control.edit_to = control.edit_end = control.edited = control.glow = control.glows = control.tiles_new = 0u;
+    }
+    if ((pc.flags & 32) != 0) {                                                 // what the last pass put on the list is done next
+        uint n = min(control.edit_to, uint(pc.wishes));
+        control.edit_from = control.edit_end; control.edit_end = n;
+        control.edit_x = n - control.edit_from;
+    }
+    if ((pc.flags & 4) != 0) {
+        // First what the eye needs, then the light, then whatever can wait. But a third is kept for the light: without the stone toward the sun, everything lies in a wrong shadow.
+        uint asked = control.asked + control.late + control.asked_light, all = uint(pc.wishes), first = min(control.asked, WISH_PART), light = min(control.asked_light, HALF_PART), late = min(control.late, HALF_PART), n = first + light + late;
+        control.make_count = n; control.make_first = first; control.make_light = light;
+        control.take_first = min(first, all - min(light, all / 3u));
+        control.take_light = min(light, all - control.take_first);
+        control.take_late = min(late, all - control.take_first - control.take_light);
+        control.make_x = min(n, 1024u); control.make_y = (n + 1023u) / 1024u; control.make_z = 1u;
+        control.copied = control.copy_x = min(control.copies, uint(pc.copies));
+        control.asked = control.late = control.asked_light = 0u;
+        uint at = 512u + uint(pc.turn & 7) * 32u;                               // the last eight pictures
+        told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
+        told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked + control.edit_end; told[at + 7u] = control.missing;
+        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 12u] = control.fills;
+        told[at + 13u] = min(control.bounces, MOST_BOUNCES); told[at + 14u] = control.edit_end; told[at + 15u] = control.copies; told[at + 18u] = control.tiles_new; told[at + 19u] = control.nodes_used;
+    }
+}

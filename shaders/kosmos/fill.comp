@@ -1,0 +1,61 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1, after 3 of 4, as shaders/fill.comp: pixels between two others that are known. When the eye walks, the ground in front of it spreads, and between two old pixels a new one
+// opens: 4 of 100 pixels in each picture. Up to 0.1.6 they showed a copy of the pixel beside them, at the wrong distance, until a ray had time for them. More of them came
+// than rays could mend, so a fifth of the picture was made of copies. Now the rule of the ground itself says what is between the two (relief.glsl), at once and without a
+// ray. Where everything is new, at the edge of a turning picture, every second pixel gets a ray and this finds the others.
+#define CONTROL_W
+#define SEEN_W
+#define LIST_W
+#include "common.glsl"
+#include "rule.glsl"
+layout(local_size_x = 64) in;
+shared uint many, first, mine[64];
+
+void main() {
+    uint job = gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
+    if (me == 0u) many = 0u;
+    barrier();
+    if (job < control.fills) {
+        uint e = list[AT_SUN - 1u - job];
+        ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u), side = (e >> 21 & 1u) != 0u ? ivec2(0, 1) : ivec2(1, 0);
+        int i = pc.at_now + place(pixel);
+        uvec2 a = seen[pc.at_now + place(pixel - side)], b = seen[pc.at_now + place(pixel + side)];
+        uint one = a.y | b.y, both = a.y & b.y;
+        if ((both & EMPTY) != 0u && (one & GUESS) == 0u) seen[i] = uvec2(0u, EMPTY);
+        else if ((one & GUESS) == 0u) {
+            float near = deep_of(a.x), far = deep_of(b.x), apart = exp2(min(abs(near - far), 9.0));
+            bool found = false;
+            if ((one & EMPTY) == 0u && apart < 1.7) {                           // not one hill behind the other
+                Camera c = cameras[pc.now];
+                vec3 d = along(c, vec2(pixel) + 0.5);
+                float len = length(d), t, off, between = max(near, far) - log2(0.5 + 0.5 * apart);        // the middle between the two, as the eye sees it
+                int g = window_at(between + log2(len), t);
+                d /= len;
+                uint look = on_ground(g, d, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, off);
+                vec3 n = direction(look);
+                found = abs(off) < 2.0 && dot(n, d) < 0.0;
+                if (found) {
+                    vec3 sun = world.sun.xyz;                          // a stone that faces away from the sun is dark, but that says nothing about shadow here
+                    bool away_a = dot(direction(a.y), sun) <= 0.0, away_b = dot(direction(b.y), sun) <= 0.0;
+                    uint light = LENT | one & POOR | (away_a && !away_b ? b.y : away_b && !away_a ? a.y : both) & LIT | one & UNLIT;
+                    if (dot(n, sun) <= 0.0) light = one & POOR;
+                    else if ((away_a && away_b || !away_a && !away_b && ((a.y ^ b.y) & LIT) != 0u) && (one & UNLIT) == 0u) { light = UNLIT | one & POOR; mine[atomicAdd(many, 1u)] = e & 0x1fffffu; }     // one is in the light, the other is not
+                    seen[i] = uvec2(pack_where(log_of(g, t) - log2(len), vec2(0.5)), look | light | (abs(off) > 0.25 ? POOR : 0u));      // half a pixel off: a ray has to look
+                }
+            }
+            if (!found) {                                                       // the farther of the two: what comes into sight was behind. And a ray has to look
+                uvec2 s = (a.y & EMPTY) != 0u || ((b.y & EMPTY) == 0u && far > near) ? b : a;
+                seen[i] = uvec2(pack_where(deep_of(s.x), vec2(0.5)), s.y | POOR | LENT);
+            }
+        }
+    }
+    barrier();
+    if (me == 0u && many > 0u) {
+        first = atomicAdd(control.suns, many);
+        uint from = first + 63u >> 6, to = first + many + 63u >> 6;
+        if (to > from) atomicAdd(control.sun_x, to - from);
+    }
+    barrier();
+    if (me < many) list[AT_SUN + first + me] = mine[me];
+}

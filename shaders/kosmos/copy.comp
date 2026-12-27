@@ -1,0 +1,42 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: a ray went into a block of children in the old half of the memory: it moves to the new half. So all that is still seen has moved after a while, and the old half can be used again.
+// First every block on the list moves, and leaves a note where each of its nodes went. Then (LINK) each parent learns where its children are now. It may have moved itself in this picture: the
+// note says where to. So a whole branch of the tree can move at once.
+#define NODES_W
+#define KNOWN_W
+#define CONTROL_W
+#define WISH_W
+#include "common.glsl"
+#ifdef LINK
+layout(local_size_x = 64) in;
+void main() {
+    uint job = gl_GlobalInvocationID.x;
+    if (job >= control.copied) return;
+    uvec4 w = wish[AT_COPY + job], n = nodes[w.x];
+    uint node = n.z == MOVED ? n.w : w.x;
+    nodes[node].z = w.w != 0u ? w.w : w.y;
+}
+#else
+layout(local_size_x = 64) in;
+shared uint first;
+void main() {
+    uint job = gl_WorkGroupID.x, i = gl_LocalInvocationIndex;
+    if (job >= control.copied) return;
+    uvec4 w = wish[AT_COPY + job];
+    uint from = w.y, many = w.z;
+    if (i == 0u) {
+        first = 0u;
+        uint at = atomicAdd(control.nodes_used, many);
+        if (at + many <= control.half_size) first = at + ((pc.flags & 512) != 0 ? control.half_size : 0u);
+        else { control.nodes_full = 1u; atomicAdd(control.nodes_used, 0u - many); }
+        wish[AT_COPY + job].w = first;
+    }
+    barrier();
+    if (first == 0u || i >= many) return;
+    uvec4 n = nodes[from + i];
+    if (n.z >= FIRST_CHILD) n.z &= ~COPY;
+    nodes[first + i] = n; known[first + i] = known[from + i];
+    nodes[from + i] = uvec4(n.xy, MOVED, first + i);
+}
+#endif

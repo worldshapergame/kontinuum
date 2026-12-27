@@ -226,7 +226,7 @@ fn all(pipe: i32, p: const phone::Push&) { phone::run(pipe, p, world.width / 8, 
 // ── The new way ─────────────────────────────────────────────────────────────────────────
 
 // How many rays a picture gets: of the pixels that are new, that are only nearly right, and that are looked at again in turn, each of 65536.
-struct Share { holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, room: i32 = 0, wishes: i32 = 1048576, fine: f64 = 1, all: bool = false, scouts: i32 = 0, half: bool = false }      // half: in new places only every second pixel gets a ray, the others are filled (fill.comp). scouts: at most so many groups of 64 rays look ahead. all: for making the tree. room 0: as many as there are pixels. wishes: nodes to make. fine: the largest voxel, in pixels
+struct Share { holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, room: i32 = 0, wishes: i32 = 1048576, fine: f64 = 1, all: bool = false, scouts: i32 = 0, half: bool = false, light: i32 = 0 }      // light: rays for the light around, in the kosmos only. half: in new places only every second pixel gets a ray, the others are filled (fill.comp). scouts: at most so many groups of 64 rays look ahead. all: for making the tree. room 0: as many as there are pixels. wishes: nodes to make. fine: the largest voxel, in pixels
 let FILL_AT = 192;                          // where fill_x is in CONTROL
 let PARTS = 6;                              // what `picture` measures: move, settle, rays, light, make, colour
 

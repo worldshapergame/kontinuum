@@ -1,0 +1,19 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1, for tests: what every pixel of the newest picture sees, in rows, for the processor. Four words: how far it is (a float: the logarithm of picture units; below 0: sky), its marks, its
+// light around (a float), and its colour is in the picture itself.
+#define TOLD_W
+#include "common.glsl"
+#include "light.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    uvec2 s = seen[pc.at_before + place(pixel)];
+    uint at = 1024u + uint(pixel.y * pc.width + pixel.x) * 4u;
+    float len = length(along(cameras[pc.now], vec2(pixel) + inside_of(s.x)));
+    told[at] = floatBitsToUint((s.y & EMPTY) != 0u ? -1.0 : deep_of(s.x) + log2(len) + 1.0);
+    told[at + 1u] = s.y;
+    uint a = light_at[2u * tile_of(pixel)];
+    told[at + 2u] = floatBitsToUint(a == 0u ? 0.0 : unpackHalf2x16(a & 0xffffu).x);
+    told[at + 3u] = s.x & 0x3fffu;
+}

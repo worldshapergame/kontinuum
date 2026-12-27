@@ -1,0 +1,18 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: everything that rays still need was copied. Now no node may point into the old half any more: such a node becomes one without children, and gets new ones when a ray asks.
+// Each group looks through 4096 nodes. pc.check_at: where it begins, pc.check: how many there are.
+#define NODES_W
+#include "common.glsl"
+layout(local_size_x = 64) in;
+void main() {
+    uint half_now = (pc.flags & 512) != 0 ? control.half_size : 0u;
+    if (pc.check_at == 0 && gl_GlobalInvocationID.x == 0u) { uint z = nodes[0].z; if (z >= FIRST_CHILD && (z & control.half_size) != half_now) nodes[0].z = LAST; }
+    for (uint k = 0u; k < 64u; k++) {
+        uint i = uint(pc.check_at) + gl_GlobalInvocationID.x * 64u + k;
+        if (i < FIRST_CHILD) continue;
+        if (i >= uint(pc.check)) return;
+        uint z = nodes[half_now + i].z;
+        if (z >= FIRST_CHILD && (z & control.half_size) != half_now) nodes[half_now + i].z = LAST;
+    }
+}

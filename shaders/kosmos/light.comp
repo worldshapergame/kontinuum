@@ -1,0 +1,109 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: the light around, for each tile of 4 x 4 pixels: finds the node of the tree there that is 8 to 16 pixels wide, and asks it what it knows. While it knows little, what the larger node
+// around it knows counts more. Then some of the tiles are put on the list for bounce.comp, those that know least first. pc.reach: how many of 65536.
+#define NODES_W
+#define WISH_W
+#define ASKS
+#define CONTROL_W
+#define LIGHT_W
+#include "common.glsl"
+#include "walk.glsl"
+#include "light.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+shared uint need;
+// While the old half of the memory is given up: goes down to the smallest node at this pixel, so that all of them move. After 16 pictures each pixel had its turn.
+void visit(ivec2 pixel) {
+    uvec2 s = seen[pc.at_now + place(pixel)];
+    if ((s.y & (EMPTY | GUESS)) != 0u) return;
+    vec3 d = along(cameras[pc.now], vec2(pixel) + inside_of(s.x));
+    float len = length(d), t;
+    int g = window_at(deep_of(s.x) + log2(len), t);
+    uvec3 eye = world.windows[g].eye.xyz, p = eye + uvec3(ivec3(floor(world.windows[g].part.xyz + d / len * t)));
+    int shift = min(common_with(g, eye, p), 30);
+    uint node = control.path[16 * g + (shift >> 1)];
+    for (; shift > 0; shift -= 2) {
+        uvec4 n = nodes[node];
+        uvec3 c = p >> uint(shift) & 3u;
+        bool high = c.z > 1u;
+        uint word = high ? n.y : n.x, bit = c.x | c.y << 2 | (c.z & 1u) << 4, next = 0u;
+        if ((word >> bit & 1u) == 0u) return;
+        if (n.z == TABLE) next = control.table[64u * uint(g) + bit + (high ? 32u : 0u)]; else if (n.z >= FIRST_CHILD) { keep(node, n); next = child(n, high, bit); }
+        if (next == 0u || (next & GAP) != 0u || nodes[next].z < LAST) return;
+        node = next;
+    }
+}
+void main() {
+    uint me = gl_LocalInvocationIndex;
+    ivec2 tile = ivec2(gl_GlobalInvocationID.xy), size = ivec2(pc.width, pc.height) >> 2;
+    if (me == 0u) need = 0u;
+    barrier();
+    if ((pc.flags & 1024) != 0 && all(lessThan(tile, size))) visit(tile * 4 + ivec2(pc.turn & 3, pc.turn >> 2 & 3));
+    uvec3 nodes_here = uvec3(0u);
+    uint pixel_word = 0u;
+    if (all(lessThan(tile, size))) {
+        uint at = 2u * tile_of(tile << 2);
+        ivec2 pixel = tile * 4 + 2;
+        uvec2 s = seen[pc.at_now + place(pixel)];
+        for (int k = 0; k < 4 && (s.y & (EMPTY | GUESS)) != 0u; k++) {           // the sky in the middle: is there stone in a corner?
+            pixel = tile * 4 + ivec2(k & 1, k >> 1) * 3;
+            s = seen[pc.at_now + place(pixel)];
+        }
+        if ((s.y & (EMPTY | GUESS)) != 0u) { if ((s.y & EMPTY) != 0u) light_at[at] = 0u; }        // a guess keeps the light that was here
+        else {
+            vec3 d = along(cameras[pc.now], vec2(pixel) + inside_of(s.x));
+            float len = length(d), t;
+            int g = window_at(deep_of(s.x) + log2(len), t);
+            uvec3 eye = world.windows[g].eye.xyz, p = eye + uvec3(ivec3(floor(world.windows[g].part.xyz + d / len * t)));
+            int least = int(floor(log2(max(2.8 * cameras[pc.now].ahead.w * t, 1.0)))) & ~1, shift = min(max(common_with(g, eye, p), least), 30);
+            uint node = control.path[16 * g + (shift >> 1)];
+            nodes_here = uvec3(node);
+            for (; shift > least; shift -= 2) {
+                uvec4 n = nodes[node];
+                uvec3 c = p >> uint(shift) & 3u;
+                bool high = c.z > 1u;
+                uint word = high ? n.y : n.x, bit = c.x | c.y << 2 | (c.z & 1u) << 4, next = 0u;
+                if ((word >> bit & 1u) == 0u) break;
+                if (n.z == TABLE) next = control.table[64u * uint(g) + bit + (high ? 32u : 0u)]; else if (n.z >= FIRST_CHILD) next = child(n, high, bit);
+                if (next == 0u || (next & GAP) != 0u || nodes[next].z < LAST) break;
+                nodes_here = uvec3(next, node, nodes_here.y);
+                node = next;
+            }
+            // From the large node to the small one.
+            float light = 0.0;
+            vec3 way = vec3(0.0), out_of = vec3(0.0);
+            uint rays = 0u;
+            for (int k = 2; k >= 0; k--) {
+                uint m = nodes_here[k];
+                if (m < FIRST_CHILD || (k > 0 && m == nodes_here[k - 1])) continue;
+                uvec2 w = known[m];
+                rays = rays_of(w);
+                float part = light == 0.0 ? 1.0 : float(rays) / (float(rays) + (k == 0 ? 24.0 : 8.0));
+                vec3 n = direction(nodes[m].w);
+                light = mix(light, mean_of(w), part); way = mix(way, way_of(w), part); out_of = mix(out_of, n, part);
+            }
+            if (light == 0.0) light = STARS;                                    // nobody knows anything yet
+            // light x (flat + way x n) is what a small stone with the direction n gets
+            uvec3 q = uvec3(clamp((way * 1.5 + 1.6) / 3.2, 0.0, 1.0) * 255.0 + 0.5);
+            uint flat_part = uint(clamp((1.0 - 1.5 * dot(way, out_of) + 0.7) / 3.4, 0.0, 1.0) * 127.0 + 0.5);
+            light_at[at] = packHalf2x16(vec2(light, 0.0)) & 0xffffu | (pack_where(deep_of(s.x), vec2(0.0)) >> 16 | 1u) << 16;
+            light_at[at + 1u] = q.x | q.y << 8 | q.z << 16 | flat_part << 24;
+            uint weight = rays < 6u ? 12u : rays < 16u ? 6u : float(rays) < world.light.y ? 2u : 1u;
+            atomicAdd(need, weight);
+            if (nodes_here.x >= FIRST_CHILD && float(mixed(uvec3(tile, pc.turn)) & 0xffffu) < pc.reach * float(weight)) {
+                pixel_word = uint(pixel.x) | uint(pixel.y) << 10;
+            }
+        }
+    }
+    barrier();
+    // Its own place on the list for each.
+    if (me == 0u && need > 0u) atomicAdd(control.tiles_new, need);
+    if (pixel_word != 0u) {
+        uint i = atomicAdd(control.bounces, 1u);
+        if (i < MOST_BOUNCES) {
+            uint at = AT_BOUNCE + 4u * i;
+            light_at[at] = pixel_word; light_at[at + 1u] = nodes_here.x; light_at[at + 2u] = nodes_here.y; light_at[at + 3u] = nodes_here.z;
+            if ((i & 63u) == 0u) atomicAdd(control.bounce_x, 1u);
+        }
+    }
+}

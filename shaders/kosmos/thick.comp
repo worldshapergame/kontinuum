@@ -1,0 +1,38 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1, as shaders/thick.comp, for places where nothing is known: four rays around each tile of 8 x 8 pixels go ahead. They look only at large cells (at least twice as wide
+// as the space between the rays there), so that no large cell slips through between them. Where the first one meets something, the 64 rays of the tile begin.
+#define LIST_W
+#define TOLD_W
+#include "common.glsl"
+#include "walk.glsl"
+layout(local_size_x = 64) in;
+shared uint least[16];
+void main() {
+    uint me = gl_LocalInvocationIndex, job = gl_WorkGroupID.x * 16u + (me >> 2);
+    if (me < 16u) least[me] = floatBitsToUint(SKY);
+    barrier();
+    bool on = job < control.thicks;
+    uint t = on ? list[AT_THICK + job] : 0u;
+    if (on) {
+        Camera c = cameras[pc.now];
+        vec2 corner = vec2(uvec2(t % uint(pc.width >> 3), t / uint(pc.width >> 3)) * 8u) + vec2(me & 1u, me >> 1 & 1u) * 11.0 - 1.5;
+        vec3 d = along(c, corner);
+        float len = length(d), enters, leaves, t, start = SKY;                     // start: logarithm of picture units, never below 0
+        d /= len;
+        Found f = Found(SKY, 0u, false, 0, 0, 0, 0, 0u);
+        vec3 from = world.lines[0].to.xyz;
+        float wide = 12.0 * c.ahead.w * length(from);                           // the ball of all stone may lie between two of these rays
+        if (through_all(from, d, enters, leaves)) {
+            int g = window_at(log2(max(enters, world.start.y * 0.5)) + float(128 - world.base.x), t);
+            f = walk(g, world.windows[g].eye.xyz, world.windows[g].part.xyz, d, t, 0.0, 88.0 * c.ahead.w * len, leaves);
+            if (f.t < 1e29) start = max(log_of(f.g, max(f.t - 1.8 * exp2(float(f.shift)), 0.0)), 0.0);
+        } else if (length(from - d * dot(from, d)) < world.light.w + wide) start = 0.0;
+        atomicMin(least[me >> 2], floatBitsToUint(start));
+#ifdef TELL
+        atomicAdd(told[8], uint(f.steps)); atomicAdd(told[9], uint(f.reads)); atomicAdd(told[10], 1u);
+#endif
+    }
+    barrier();
+    if (on && (me & 3u) == 0u) list[AT_START + t] = least[me >> 2];
+}

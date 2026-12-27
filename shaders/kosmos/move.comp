@@ -1,0 +1,19 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1, 1 of 4, as shaders/move.comp: every point that the last picture saw goes to the pixel where it is now. If two want the same pixel, the nearer one gets it.
+#define BLOCKS_W
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (pixel.x >= pc.was_width || pixel.y >= pc.was_height) return;
+    uvec2 s = seen[pc.at_before + place_in(pixel, pc.was_width)];
+    if ((s.y & (EMPTY | GUESS)) != 0u) return;
+    vec3 p = carry(cameras[pc.now], pixel, s.x);
+    if (p.z < 1.0) return;
+    vec2 at = p.xy;
+    if (any(lessThan(at, vec2(0.0))) || any(greaterThanEqual(at, vec2(pc.width, pc.height)))) return;
+    ivec2 to = ivec2(at), from = pixel - usual(to) + 128;
+    if (any(lessThan(from, ivec2(0))) || any(greaterThan(from, ivec2(255)))) return;        // moved more than 127 pixels against the rest: a new ray finds it
+    atomicMin(blocks[place(to)], min(pack_where(p.z, vec2(0.0)) >> 16, 32766u) << 16 | uint(from.y) << 8 | uint(from.x));
+}

@@ -1,0 +1,78 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1, the path tracer: from places on the list one ray goes out, more often straight up from the ground than along it, as light comes in. What does it meet? The stars, or other stone: how
+// much light does that give back? A second ray asks if the sun shines there, and what its own node knows about the light around it is added. So light goes on from stone to stone, one more
+// time with each round. The small node there and the two larger ones around it learn from the answer.
+#define FOR_LIGHT
+#ifdef ASKS
+#define NODES_W
+#define WISH_W
+#define CONTROL_W
+#endif
+#define KNOWN_W
+#define TOLD_W
+#include "common.glsl"
+#include "walk.glsl"
+#include "light.glsl"
+layout(local_size_x = 64) in;
+void main() {
+    uint job = gl_GlobalInvocationID.x;
+    if (job >= min(control.bounces, MOST_BOUNCES)) return;
+    uint at = AT_BOUNCE + 4u * job, e = light_at[at];
+    uvec3 here = uvec3(light_at[at + 1u], light_at[at + 2u], light_at[at + 3u]);
+    ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u);
+    uvec2 s = seen[pc.at_now + place(pixel)];
+    Camera c = cameras[pc.now];
+    vec3 n = direction(s.y), sun = world.sun.xyz, d = along(c, vec2(pixel) + inside_of(s.x));
+    float len = length(d), t, enters, leaves;
+    int g = window_at(deep_of(s.x) + log2(len), t);
+    vec3 there = d / len * t;
+    float size = c.ahead.w * t;
+    // Rays that follow each other in a node go to different parts of the sky.
+    uvec2 old = known[here.x];
+    uint rays = rays_of(old), h = mixed(uvec3(here.x, 11u, 7u)), turn = float(rays) + 1.0 < world.light.y ? rays : mixed(uvec3(here.x, pc.turn, 3u)) & 4095u;
+    vec2 u = fract(vec2(h & 0xffffu, h >> 16) / 65536.0 + float(turn) * vec2(0.7548777, 0.5698403));
+    float z = 1.0 - 2.0 * u.x, round_ = sqrt(max(1.0 - z * z, 0.0));
+    vec3 way = n + 0.999 * vec3(round_ * cos(6.2831853 * u.y), round_ * sin(6.2831853 * u.y), z);
+    way = normalize(way);
+    vec3 from = world.windows[g].part.xyz + there + n * (11.0 * size + 3.0);
+    float light = sky(way);
+#ifdef EXACT
+    const float wide = 0.002;
+#else
+    const float wide = 0.05;
+#endif
+    if (through_all(world.lines[0].to.xyz + there * far_unit(g), way, enters, leaves)) {
+        Found f = walk(g, world.windows[g].eye.xyz + uvec3(ivec3(floor(from))), fract(from), way, 0.0, 4.0 * size, wide, leaves);
+        if (f.missing) return;                                                  // the stone there is not made yet. It is asked for now; the next ray will know
+        if (f.t < 1e29) {
+            vec3 m = direction(f.look);
+            if (dot(m, way) > 0.0) m = normalize(m - way * dot(m, way) * 1.01);    // seen from behind: only the large waves are known here
+            uvec2 other = f.node < FIRST_CHILD ? uvec2(0u) : known[f.node];
+            light = rays_of(other) > 0u ? mean_of(other) : mean_of(old);
+            float facing = dot(m, sun);
+            if (facing > 0.0) {
+                // The ray may be in another window by now: the place again, seen from the eye.
+                vec3 begin = vec3(ivec3(floor(from))) + fract(from) - world.windows[g].part.xyz;
+                if (f.g > g) begin *= exp2(float(16 * (g - f.g)));
+                float near = 4.0 * exp2(float(f.shift)) + 3.0 + 4.0 * size * exp2(float(16 * (g - f.g)));
+                vec3 there2 = begin + way * f.t, from2 = world.windows[f.g].part.xyz + there2 + m * near;
+                bool lit = true;
+                if (through_all(world.lines[0].to.xyz + there2 * far_unit(f.g), sun, enters, leaves)) {
+                    Found k = walk(f.g, world.windows[f.g].eye.xyz + uvec3(ivec3(floor(from2))), fract(from2), sun, 0.0, 0.7 * near, wide, leaves);
+                    if (k.missing) return;
+                    lit = k.t > 1e29;
+                }
+                if (lit) light += SUN * facing;
+            }
+            light *= STONE;
+        }
+#ifdef TELL
+        atomicAdd(told[34], uint(f.steps)); atomicAdd(told[35], uint(f.reads)); atomicAdd(told[36], 1u);
+#endif
+    }
+    uint most = uint(world.light.y);
+    known[here.x] = learn(old, light, way, most);
+    if (here.y >= FIRST_CHILD && here.y != here.x) known[here.y] = learn(known[here.y], light, way, 63u);
+    if (here.z >= FIRST_CHILD && here.z != here.y && here.z != here.x) known[here.z] = learn(known[here.z], light, way, 63u);
+}

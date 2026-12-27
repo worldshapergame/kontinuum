@@ -1,0 +1,75 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: the windows of this picture. From the whole world inwards: which nodes are the 64 largest cells of each window? They all lie in the window around it, 16 steps of the tree
+// further up, 8 nodes down. What is missing there gets on the list. Then the nodes around the eye, so that no ray has to begin at the top.
+#define NODES_W
+#define CONTROL_W
+#define WISH_W
+#define ASKS
+#include "common.glsl"
+#include "walk.glsl"
+layout(local_size_x = 64) in;
+shared uint entry[64], filled[2], around[16];
+void main() {
+    uint i = gl_LocalInvocationIndex;
+    uvec3 cell = uvec3(i & 3u, i >> 2 & 3u, i >> 4);
+    for (int g = LAST_WINDOW - 1; g >= 1; g--) {                                // for every window, needed or not: all threads meet the same barriers
+        uint mine = 0u;
+        if (g >= world.base.y) {
+            uvec3 p = (world.windows[g].low.xyz + cell << 14u) - (world.windows[g + 1].low.xyz << 30u);      // in the window around it
+            uvec3 top = p >> 30u;
+            int shift = 28;
+            uint node = entry[top.x | top.y << 2 | top.z << 4];
+            if (g + 1 == LAST_WINDOW) { node = 0u; shift = 30; }
+            else if (node == 0u || (node & GAP) != 0u) { mine = node; shift = 0; }
+            for (; shift > 12; shift -= 2) {
+                uvec4 n = nodes[node];
+                if (n.z < LAST) { ask(node, NEW, ASKED, p, g + 1, shift + 2, true); mine = GAP; break; }
+                uvec3 c = p >> uint(shift) & 3u;
+                bool high = c.z > 1u;
+                uint word = high ? n.y : n.x, bit = c.x | c.y << 2 | (c.z & 1u) << 4;
+                if ((word >> bit & 1u) == 0u) break;
+                if (n.z < FIRST_CHILD) { ask(node, LAST, SPLIT, p, g + 1, shift + 2, true); mine = GAP; break; }
+                keep(node, n);
+                node = child(n, high, bit);
+            }
+            if (shift == 12) {
+                if (nodes[node].z < LAST) { ask(node, NEW, ASKED, p, g + 1, 14, true); mine = GAP; } else mine = node;
+            }
+            control.table[64 * g + int(i)] = mine;
+        }
+        if (i < 2u) filled[i] = 0u;
+        barrier();
+        entry[i] = mine;
+        if (mine != 0u) atomicOr(filled[i >> 5], 1u << (i & 31u));
+        barrier();
+        if (i == 0u && g >= world.base.y) {
+            nodes[g] = uvec4(filled[0], filled[1], TABLE, 0u);
+            uvec3 c = world.windows[g].eye.xyz >> 30u;
+            around[g] = entry[c.x | c.y << 2 | c.z << 4];
+        }
+        barrier();
+    }
+    int g = int(i);
+    if (g > LAST_WINDOW || g < max(world.base.y, 1)) return;
+    uvec3 p = world.windows[g].eye.xyz;
+    uint node = g == LAST_WINDOW ? 0u : uint(g);
+    int shift = 30;
+    control.path[16 * g + 15] = node;
+    uint next = g == LAST_WINDOW ? 0u : around[g];
+    for (; shift > 0; shift -= 2) {
+        if (shift < 30 || g == LAST_WINDOW) {
+            uvec4 n = nodes[node];
+            uvec3 c = p >> uint(shift) & 3u;
+            bool high = c.z > 1u;
+            uint word = high ? n.y : n.x, bit = c.x | c.y << 2 | (c.z & 1u) << 4;
+            if (n.z < FIRST_CHILD || (word >> bit & 1u) == 0u) break;
+            keep(node, n);
+            next = child(n, high, bit);
+        }
+        if (next == 0u || (next & GAP) != 0u || nodes[next].z < LAST) break;
+        node = next;
+        control.path[16 * g + (shift - 2 >> 1)] = node;
+    }
+    control.path_low[g] = uint(max(shift, 0));
+}
