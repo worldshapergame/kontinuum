@@ -51,7 +51,7 @@ fn open(software: bool) -> bool {
     w.turn = 1; w.eye = 0; w.slot = 0;
     let n = w.room as i64;
     w.most = if software { if scarce { 524288 } else { 2097152 } } else { 8388608 };       // 128 MB: so much one memory may have on every chip with Vulkan
-    let fine = phone::buffer(phone::NODES, w.most * 16, false) && phone::buffer(NODES_2, w.most * 16, false) && phone::buffer(GLOW_2, w.most * 4, false) && phone::buffer(phone::SEEN, n * 24, false) && phone::buffer(phone::CONTROL, 512, true)
+    let fine = phone::buffer(phone::NODES, w.most * 16, scarce) && phone::buffer(NODES_2, w.most * 16, scarce) && phone::buffer(GLOW_2, w.most * 4, false) && phone::buffer(phone::SEEN, n * 24, false) && phone::buffer(phone::CONTROL, 512, true)
         && phone::buffer(phone::WISHES, 1048576 * 16, false) && phone::buffer(phone::FAR, n * 2, false) && phone::buffer(phone::LOOK, w.most * 4, false)
         && phone::buffer(phone::BLOCKS, n * 4, false) && phone::buffer(deep::BANDS, 4 * 128 * 512, true) && phone::buffer(deep::PIECES, 266240 * 48, true) && phone::buffer(phone::LIST, n * 8 + n / 8, false)
         && phone::buffer(phone::TOLD, 4194304, true) && phone::buffer(phone::CAMERAS, 64 * 160, true)
@@ -172,13 +172,13 @@ fn picture(share: rays::Share, extra: Extra, fresh: bool, tell: bool) {
     run_counted(if tell { q.ray_tell } else { q.ray }, p, phone::CONTROL, AT_RAY); phone::then();
     run_counted(q.fill, p, phone::CONTROL, AT_FILL); phone::then(); phone::stamp();
     run_counted(if tell { q.sun_tell } else { q.sun }, p, phone::CONTROL, AT_SUN); phone::then(); phone::stamp();
+    // What bounces off asks for stone, too, and so it comes before the stone is made: the list is for one picture only
+    run(q.bounce, p, (w.width / 8 + 7) / 8, (w.height / 8 + 7) / 8); phone::then();
+    run(q.smooth, p, (w.width / 8 + 7) / 8, (w.height / 8 + 7) / 8); phone::then(); phone::stamp();
     var m = p;
     m.flags = 4; m.lead_x = extra.zoom_at; m.lead_y = extra.hand_at;
     run(q.plan, m, 1, 1); phone::then();
     run_counted(q.make, m, phone::CONTROL, AT_MAKE); phone::then(); phone::stamp();
-    run(q.bounce, p, (w.width / 8 + 7) / 8, (w.height / 8 + 7) / 8); phone::then();
-    run(q.smooth, p, (w.width / 8 + 7) / 8, (w.height / 8 + 7) / 8); phone::then();
-    phone::stamp();
     if !share.all { every(q.shade, p); phone::then(); }
     phone::stamp();
     w.check_at = (w.check_at + share.check) & 65535;
@@ -204,7 +204,7 @@ let FULL = 0.6;                             // from here on, what matters moves 
 let COLLECT = 3000;                         // so many nodes in each picture: on the phone it should take about 0.4 ms
 let BOUNCE_WORK = 1.6;                      // a ray for bounced light, with its light ray, in rays
 
-fn seven(ms: const f64[:]) -> f64[7] { return [ms[1], ms[2], ms[3] + ms[6], ms[4], ms[5], ms[7], ms[8] + ms[0]]; }
+fn seven(ms: const f64[:]) -> f64[7] { return [ms[1], ms[2], ms[3] + ms[5], ms[4], ms[6], ms[7], ms[8] + ms[0]]; }
 // For hold::learned: rays for other things are work, too.
 fn count_of(t: const Told&) -> rays::Count {
     var c = t.count;
@@ -216,7 +216,7 @@ fn count_of(t: const Told&) -> rays::Count {
 fn on_phone(t: const Told&, wishes: f64, pixels: f64) -> f64[9] {
     let ns = 0.000001 * 569344 / rays::world.room;
     let o = hold::on_phone(t.count, wishes, pixels);
-    return [0.01 + t.edited * 500.0 * ns + t.collected * 150.0 * ns, o[0], o[1], o[2], o[3], o[4], 0.03 + (t.bounced * 300.0 + pixels / 64 * 50.0) * ns, 1.9 * pixels * ns, o[6]];
+    return [0.01 + t.edited * 500.0 * ns + t.collected * 150.0 * ns, o[0], o[1], o[2], o[3], 0.03 + (t.bounced * 300.0 + pixels / 64 * 50.0) * ns, o[4], 1.9 * pixels * ns, o[6]];
 }
 
 var flips: i64 = 0;                         // how often the memories changed places

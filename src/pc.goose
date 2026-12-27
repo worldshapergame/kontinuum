@@ -6,6 +6,7 @@ import numbers;
 import math;
 import hold;
 import stone_check;
+import kosmos;
 
 // Gives back how many things were wrong. `only`: 0 to 3 one view, 4 to 7 a pretend phone, 8 to 10 the memory, from 100 on a replay (all below), -1 all views.
 // `fine`: the largest voxel, in pixels.
@@ -224,4 +225,13 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
     if phone::begin() { rays::picture(rays::Share { all: false, .. }, true, false); phone::copy_picture(false, phone::TOLD); phone::end(); }
     phone::save(phone::TOLD, rays::world.room as i64 * 4, str("replay", way, "_", rays::world.width, "_right.rgba"));
     return 0;
+}
+
+// The game itself, as src/check.goose starts it on the phone. native/pc.c moves the fingers.
+export fn pc_kosmos() -> i32 {
+    let how = kosmos::run("test");
+    var why: u8[>..] = []; phone::trouble(why);
+    if why.len > 0 { print("WRONG: ", why); }
+    phone::gpu_close();
+    return how;
 }

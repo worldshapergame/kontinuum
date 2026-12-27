@@ -332,7 +332,7 @@ fn report(s: const Session&, h: const hold::Hold&) -> u8[>..] {
     t.append("\nminute by minute:"); for i in s.full { t.append(" "); t.append(number(s.minutes[i], 1)); t.append(" ("); t.append(number(s.in_time[i], 1)); t.append(" %)"); }
     t.append("\npicture: "); t.append(number(s.width / max(s.pictures, 1), 0)); t.append(str(" pixels wide of ", rays::world.most_width, ", now ", rays::world.width, "; largest voxel ")); t.append(number(s.fine / max(s.pictures, 1), 2)); t.append(" pixels");
     t.append("\ngraphics chip: "); t.append(number(s.ms / max(s.pictures, 1), 2)); t.append(" ms for a picture; processor at most "); t.append(number(s.slowest_cpu * 1000, 2)); t.append(" ms");
-    t.append("\nms: levels, move, settle, rays, light, make, bounced, colour, enlarge:"); for i in 9 { t.append(" "); t.append(number(phone::ms(i as! i32), 2)); }
+    t.append("\nms: levels, move, settle, rays, light, bounced, make, colour, enlarge:"); for i in 9 { t.append(" "); t.append(number(phone::ms(i as! i32), 2)); }
     t.append("\nwarmth, 1.0 is too hot: at the start "); t.append(number(s.warm_start, 2)); t.append(", at most "); t.append(number(s.warm_most, 2));
     t.append("\nmemory: "); t.append(number(100 * max(hold::full, 0), 0)); t.append(str(" % of one of the two used, they changed places ", stone::flips, " times"));
     t.append("\nclosest to the stone: "); metres(lowest, t); t.append(", farthest: "); metres(farthest, t); t.append(", now: "); metres(clear, t);

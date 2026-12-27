@@ -2,6 +2,7 @@
 // Java asks a few times a second; nothing here ever calls Java.
 #include "gpu.h"
 #include "check.h"
+#include "kosmos.h"
 #include <android/log.h>
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
@@ -31,7 +32,6 @@ static int wanted;                                                 // which wish
 
 void step(const char *what, const char *name);
 bool walk_wanted(void);                                           // native/walk.c
-bool kosmos_wanted(void);                                         // native/kosmos.c
 bool k_stopped(void) { return atomic_load(&stop_now); }
 double k_float(uint32_t w) { float f; memcpy(&f, &w, 4); return f; }
 double k_ask(int32_t what) {

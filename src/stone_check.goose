@@ -141,6 +141,13 @@ fn played(kind: i32, t: f64) -> kosmos::Hands {
     return h;
 }
 var tells: bool = false;
+fn lost(when: const u8[:], i: i64) {
+    let b = if stone::half == 0 { phone::NODES } else { stone::NODES_2 };
+    let used = stone::told(rays::world.turn - 1).used[stone::half];
+    var n = 0; var first = 0;
+    for k in used { let z = phone::word(b, k * 4 + 2); if z == 1 || z == 3 { n += 1; if first == 0 { first = k; } } }
+    print("   ", when, " ", i, " waiting ", n, " first ", first, " of ", used, " asked now ", phone::word(phone::CONTROL, 3), " ", stone::told(rays::world.turn - 1).count.wishes);
+}
 fn play(software: bool, kind: i32, seconds: f64, clock: f64) -> i32 {
     let began = phone::now(); tells = clock > 1; 
     var text: u8[>..] = [];
@@ -162,7 +169,7 @@ fn play(software: bool, kind: i32, seconds: f64, clock: f64) -> i32 {
     let many = (seconds * 120) as i64;
     let every = max(many / 3, 1);
     // First the stone here is made, as the game does it while it opens
-    for k in (if software { 200 } else { 70 }) { if !kosmos::aim() || !phone::begin() { return 1; } stone::picture(rays::Share { check: 3000, .. }, stone::Extra { bounces: 20000, .. }, k == 0, false); phone::end(); if k > 20 && stone::told(rays::world.turn - 1).count.wishes == 0 { break; } }
+    for k in (if software { 200 } else { 70 }) { if !kosmos::aim() || !phone::begin() { return 1; } stone::picture(rays::Share { check: 3000, .. }, stone::Extra { bounces: 20000, .. }, k == 0, false); phone::end(); if tells && (k < 12 || k % 20 == 0) { lost("making", k); } if k > 20 && stone::told(rays::world.turn - 1).count.wishes == 0 { break; } }
     for i in many {
         let turn = rays::world.turn - 3;
         if i >= 3 { let seen = stone::told(turn); stone::tend(seen); let n = (i - 3) * 9; let s7 = stone::seven(cost[n..n + 9]); hold::learned(h, s7[..], stone::count_of(seen), pixels[i - 3], rooms[i - 3]); }
@@ -176,7 +183,7 @@ fn play(software: bool, kind: i32, seconds: f64, clock: f64) -> i32 {
         let took = phone::now() - begun; cpu = max(cpu, if i > 5 { took } else { 0.0 }); cpu_all += took;
         stone::picture(share, extra, false, false);
         if !phone::end() { print("  it stopped after ", i, " pictures"); break; }
-        kosmos::pictures += 1;
+        kosmos::pictures += 1; if tells && i < 6 { lost("picture", i); }
         let t = stone::told(rays::world.turn - 1);
         let n = rays::world.pixels as f64;
         let one = stone::on_phone(t, share.wishes, n);
@@ -188,7 +195,9 @@ fn play(software: bool, kind: i32, seconds: f64, clock: f64) -> i32 {
         width += rays::world.width; fine += h.fine; asked += t.count.wishes; missing += 100.0 * t.count.missing / max(t.count.rays, 1);
         if tells && i % 20 == 0 { var l: u8[>..] = []; l.append(str(i, ": fine ")); numbers::put(l, h.fine, 2); l.append(str(" wishes ", t.count.wishes, " of ", share.wishes, " asked ", h.asked as i64, " node ")); numbers::put(l, h.node * 1000, 2); l.append(str(" missing ", t.count.missing, " rays ", t.count.rays, " holes ", t.count.holes, " poor ", t.count.poor, " suns ", t.count.suns, " scouts ", t.count.scouts, " finer ", extra.finer, " room ", share.room, " ray us ", h.ray * 1000, " full ")); numbers::put(l, hold::full, 2); l.append(" ms "); numbers::put(l, sum, 2); l.append(" took "); numbers::put(l, phone::now() - began, 1); print(l); }
         if i % every == every - 1 {
+            if tells { lost("before judging", i); }
             let m = judged(); judges += 1;
+            if tells { lost("judged", i); }
             clean.shape += m.shape; clean.light += m.light; clean.seen += m.seen; clean.small += m.small; clean.guess += m.guess; dirty = max(dirty, m.seen); clean.sky = m.sky;
             if i / every < 5 { save(str("play", kind, "_", i / every)); }
         }
@@ -201,6 +210,31 @@ fn play(software: bool, kind: i32, seconds: f64, clock: f64) -> i32 {
     text.append("\n   wrong %: shape "); numbers::put(text, clean.shape / j, 2); text.append(" light "); numbers::put(text, clean.light / j, 2); text.append(" SEEN "); numbers::put(text, clean.seen / j, 2); text.append(" at most "); numbers::put(text, dirty, 2); text.append(" small blotches "); numbers::put(text, clean.small / j, 2); text.append(" not there "); numbers::put(text, clean.guess / j, 2); text.append(" sky "); numbers::put(text, clean.sky, 1);
     text.append("\n   parts ms:"); for x in parts { text.append(" "); numbers::put(text, x / k, 2); }
     text.append(str("\n   clear 2^")); numbers::put(text, deep::log_clear(), 2); text.append(" lowest 2^"); numbers::put(text, kosmos::lowest, 1); text.append(" farthest 2^"); numbers::put(text, kosmos::farthest, 1); text.append(str(", first band ", deep::first_band(), ", strokes ", deep::strokes() - 1, " points ", deep::points() - 1, ", here ", if kosmos::here { 1 } else { 0 }, ", pitch ")); numbers::put(text, kosmos::pitch, 2);
+    if tells {
+        var states: i64[8] = [0; 8];
+        let b = if stone::half == 0 { phone::NODES } else { stone::NODES_2 };
+        let used = stone::told(rays::world.turn - 1).used[stone::half];
+        for i in used { let z = phone::word(b, i * 4 + 2) as i64; states[if z < 7 { z } else { 7 }] += 1; }
+        // which windows do the lost ones belong to, and how deep?
+        for r in 128 {
+            if phone::word(b, r * 4 + 2) < 128 { continue; }
+            var level: i64[>..] = [r]; var line: u8[>..] = [];
+            for depth in 13 {
+                var next: i64[>..] = []; var lost = 0; var made = 0;
+                for n in level {
+                    let z = phone::word(b, n * 4 + 2) as i64;
+                    if z == 1 || z == 3 { lost += 1; }
+                    if z >= 2 { made += 1; }
+                    if z >= 128 { let x = phone::word(b, n * 4); let y = phone::word(b, n * 4 + 1); var c = 0; for k in 32 { if (x >> k & 1) != 0 { c += 1; } if (y >> k & 1) != 0 { c += 1; } } for k in c { next.push(z + k); } }
+                }
+                line.append(str(" | ", level.len, ": ", made, " lost ", lost));
+                level = copy(next);
+                if level.len == 0 { break; }
+            }
+            print("   window ", r, line);
+        }
+        text.append(str("\n   states ", states[0], " ", states[1], " ", states[2], " ", states[3], " ", states[4], " ", states[5], " ", states[6], " ", states[7]));
+    }
     phone::trouble(text);
     print(text);
     phone::gpu_close();

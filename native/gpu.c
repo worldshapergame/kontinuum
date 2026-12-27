@@ -568,20 +568,35 @@ bool k_screen_open(void) {
     }
     return g.pipes[PIPE_SCREEN].pipe && g.pipes[PIPE_PATTERN].pipe;
 #else
-    trouble("no window here");
-    return false;
+    return true;                                                   // no window: k_show draws the enlarged picture, and nobody sees it
 #endif
 }
 
 // Everything before k_show may use k_run. The picture is on its way when k_show returns, not on the screen yet.
 bool k_frame(void) {
     if (!k_begin()) return false;
+    if (!g.chain) { g.slot[g.now].start = k_now(); return true; }
     VkResult r = vkAcquireNextImageKHR(g.device, g.chain, 5000000000ull, g.slot[g.now].ready, VK_NULL_HANDLE, &g.image);
     if (r == VK_SUBOPTIMAL_KHR) r = VK_SUCCESS;
     g.slot[g.now].start = k_now();
     return ok(r, "the next picture");
 }
+#ifndef __ANDROID__
+const char *pc_shot(void);                                         // native/pc.c
+static bool show_nobody(const void *push) {
+    k_draw_last(push);
+    k_stamp();
+    const char *name = pc_shot();
+    if (name) k_copy_picture(true, 8);
+    if (!send(VK_NULL_HANDLE, VK_NULL_HANDLE)) return false;
+    if (name) { k_idle(); k_save(8, (int64_t)g.last_width * g.last_height * 4, (Bytes){ (const uint8_t *)name, (int64_t)strlen(name) }); }
+    return true;
+}
+#endif
 bool k_show(bool pattern, const void *push) {
+#ifndef __ANDROID__
+    if (!g.chain) return show_nobody(push);
+#endif
     draw(g.screen_pass, g.frames[g.image], g.screen_width, g.screen_height, pattern ? PIPE_PATTERN : PIPE_SCREEN, push);
     k_stamp();
     if (!send(g.slot[g.now].ready, g.finished[g.image])) return false;
