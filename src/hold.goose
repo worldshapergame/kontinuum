@@ -31,6 +31,10 @@ fn used() -> f64 { return if full >= 0 { full } else { phone::word(phone::CONTRO
 var full: f64 = -1;                         // Stage 1 (src/stone.goose) says itself how full its memory is, how many nodes that memory holds, and which share of the work for rays it needs
 var places: f64 = 0;                        // for bounced light and for making stone ready
 var elsewhere: f64 = 0;
+// Stage 1 also moves much faster: a whole picture may be new. So there it may become smaller for a moment, and leave out more, but it is never late.
+var smallest: f64 = 0.75;                   // of the largest width: 384 of 512, however slow the chip is
+var needed: f64 = 0.6;                      // at least this share of the rays that a good picture needs, even if it comes late
+fn as_before() { full = -1; places = 0; elsewhere = 0; smallest = 0.75; needed = 0.6; }       // for Stage 0
 
 struct Hold {
     known: bool = false,
@@ -48,7 +52,7 @@ struct Hold {
 }
 
 fn step_size() -> i32 { rays::world.most_width / 16 }
-fn least_size() -> i32 { rays::world.most_width / 4 * 3 }               // 384 of 512: never smaller, however slow the chip is
+fn least_size() -> i32 { (rays::world.most_width * smallest) as! i32 }
 fn pixels_of(width: i32) -> f64 { let exact = width as f64 * rays::world.most_height / rays::world.most_width; return width * ceil(exact / 8) * 8; }
 
 fn learn(old: f64&, new: f64, up: f64) { old += (new - old) * (if new > old { up } else { 0.06 }); }       // quick when it gets worse, slow when it gets better
@@ -118,7 +122,7 @@ fn choose(h: Hold&) -> rays::Share {
         if h.since < 120 { h.wait = min(h.wait * 2, 7680); }                   // the last attempt was one too many: wait longer next time
     } else if h.trial == 0 && width < most {
         h.calm = if least_ms(h, width + step) < 0.95 * goal { h.calm + 1 } else { 0 };
-        if h.calm > 60 { width += step; h.calm = 0; }
+        if h.calm > (if width < most / 4 * 3 { 15 } else { 60 }) { width += step; h.calm = 0; }
         else if h.colour > 1.12 * h.best && h.since > h.wait && least_ms(h, width + step) < 1.2 * goal {
             width += step; h.since = 0; h.trial = 30;                           // the chip runs slowly because it has little to do. More work may wake it up
         }
@@ -139,11 +143,11 @@ fn choose(h: Hold&) -> rays::Share {
     var can = max((goal - others) / h.ray, good);                                 // work for rays
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
     let late = LATE * hold::goal;
-    if others + can * h.ray > late { can = max((late - others) / h.ray, 0.6 * good); }
+    if others + can * h.ray > late { can = max((late - others) / h.ray, needed * good); }
     can = max(can - FILL * h.fills * n, 0.5 * can);                               // the cracks are filled whatever happens
     can *= 1 - elsewhere;
     let scouts = clamp(FOR_SCOUTS * can / 100, 2, 64) as i64;                     // looking ahead comes first. A group is 64 rays, and light rays from half of them
-    let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), 0.25, 1);   // then new places: they show nothing right yet
+    let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), needed / 2.4, 1);   // then new places: they show nothing right yet
     var left = max(can - 100 * scouts - 2 * holes * h.holes * n, 0.05 * can);
     let poor = clamp(0.7 * left / max(h.poor * n, 1), 0.02, 1);
     left = max(left - poor * h.poor * n, 0);

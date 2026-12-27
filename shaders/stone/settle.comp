@@ -131,7 +131,9 @@ void main() {
     bool by_the_sun = false;
     if (is_sky(s.y) && !hole) {
         vec3 d = normalize(along(cameras[pc.now], vec2(pixel) + 0.5));
-        by_the_sun = dot(d, SUN) > 0.99 && length(cross(d, SUN)) < cameras[pc.now].sun.w * 1.2 + 2.5 * cameras[pc.now].ahead.w;
+        // Its edge is sharp, and the sky is only copied from picture to picture: there, and where the copy cannot be right, a new ray
+        float off = length(cross(d, SUN)) - cameras[pc.now].sun.w;
+        by_the_sun = abs(off) < 2.5 * cameras[pc.now].ahead.w || (dot(d, SUN) > 0.0 && off < 0.0) != ((s.y & LIT) != 0u);
     }
 
     // Who gets a ray?
@@ -159,7 +161,7 @@ void main() {
         if (borrowed) { atomicAdd(lent, 1u); ray = ray || dice < uint(pc.check * 4); }
         if ((s.y & EMPTY) != 0u) ray = ray && (h >> 20 & 3u) == 0u;             // the sky changes least, and its rays are the longest
         if (ray) atomicAdd(checks, 1u);
-        if (by_the_sun) ray = true;                                             // its edge is sharp, and the sky is only copied from picture to picture
+        if (by_the_sun) ray = true;
         how = by_the_sun || (h >> 16 & 7u) == 0u ? 1u << 21 : 0u;                             // each eighth starts from zero again
         how |= borrowed || (h >> 24 & 3u) == 0u ? 1u << 22 : 0u;                // each fourth asks the sun again
     }

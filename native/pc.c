@@ -36,6 +36,8 @@ static void say(void) {
     double t[KOSMOS_TELLS];
     kosmos_told(t);
     printf("clear 2^%.2f, %.0f pictures a second, speed 2^%.1f, file %.0f bytes, %.0f strokes, %s, end %.0f\n", t[1], t[2], t[0], t[4], t[5], t[6] > 0 ? "in the body" : "away", t[8]);
+    printf("   planet at %.3f %.3f %s 2^%.2f away, %.3g of the picture | sun at %.3f %.3f %s 2^%.2f away, %.3g | body at %.3f %.3f %s 2^%.2f away\n", t[12], t[13], t[14] < 0 ? "behind" : "ahead", t[15], t[16],
+        t[17], t[18], t[19] < 0 ? "behind" : "ahead", t[20], t[21], t[22], t[23], t[24] < 0 ? "behind" : "ahead", t[25]);
 }
 // wait S | stick X Y HELD | turn RIGHT UP S | pinch DOUBLINGS X Y S | carve X Y X2 Y2 S | add X Y X2 Y2 S | home | shot NAME | until CLEAR S | say | report
 static void fingers(int n, char **args) {

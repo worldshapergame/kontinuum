@@ -5,6 +5,14 @@
 #include "light.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = 11, rgba8) writeonly uniform image2D picture;
+// From far away the sun is smaller than a pixel. Rays would miss it, so it is drawn: a point that grows dim with the distance and is gone after a few thousand light years.
+float far_sun(vec2 pixel) {
+    Camera c = cameras[pc.now];
+    float z = dot(SUN, c.ahead.xyz), wide = c.sun.w / c.ahead.w;                // wide: half of it, in pixels
+    if (z <= 0.0 || wide > 1.0) return 0.0;
+    vec2 off = vec2(dot(SUN, c.right.xyz), -dot(SUN, c.up.xyz)) / (z * c.ahead.w) + vec2(pc.width, pc.height) * 0.5 - pixel;
+    return clamp(1.2 + 0.06 * log2(max(wide, 1e-20)), 0.0, 1.0) * exp(-1.2 * dot(off, off));
+}
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy), tiles = ivec2(pc.width, pc.height) >> 3;
     uvec2 s = seen[pc.at_now + place(pixel)];
@@ -26,5 +34,7 @@ void main() {
         around /= sum;
         colour = stone_of(s.y) * (SUNLIGHT * ((s.y & LIT) != 0u ? max(dot(n, SUN), 0.0) : 0.0) + SUNLIGHT * vec3(1.0, 0.95, 0.88) * around.x + STARLIGHT * around.y);
     }
-    imageStore(picture, pixel, vec4(shown(colour * control.bright), 1.0));
+    vec3 out_ = shown(colour * control.bright);
+    if (is_sky(s.y)) out_ = max(out_, vec3(1.0, 0.97, 0.92) * far_sun(vec2(pixel) + 0.5));
+    imageStore(picture, pixel, vec4(out_, 1.0));
 }

@@ -159,7 +159,7 @@ fn play(software: bool, kind: i32, seconds: f64, clock: f64) -> i32 {
     if kind == 9 || kind == 10 { for k in 4000 { if deep::log_clear() < -90 { break; } let c = deep::log_clear(); deep::eye_keep(c - 0.7, c - 0.6); } kosmos::here = false; kosmos::pitch = -0.6; kosmos::measure(); }
     if kind == 12 { let s = deep::to_mark(deep::SUN); let u = deep::up(); let z = rays::dot(s, u); kosmos::flat = rays::unit(s - u * z); kosmos::pitch = asin(z) - 0.1; }
     kosmos::calm(); kosmos::turn_up(); kosmos::pictures = 0;
-    rays::set_size(hold::least_size());
+    hold::as_before(); rays::set_size(hold::least_size());
     let w = way_here();
     var h = hold::Hold { .. };
     var cost: f64[>..] = []; var pixels: f64[>..] = []; var rooms: f64[>..] = []; var sums: f64[>..] = [];

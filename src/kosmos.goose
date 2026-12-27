@@ -378,7 +378,7 @@ fn run(about: const u8[:]) -> i32 {
     wake_hands(); homes = 0;
     calm();
     var h = hold::Hold { .. };
-    rays::set_size(hold::least_size());
+    hold::as_before(); rays::set_size(hold::least_size());
     pictures = 0; stone::flips = 0;
     let start = phone::now();
     var s = Session { start: start, second_start: start, minute_start: start, .. };

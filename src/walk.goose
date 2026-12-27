@@ -108,7 +108,7 @@ fn run() -> i32 {
     right = 0; ahead = 0; rise = 0; quick = log(pace::SLOWEST); more = 0; climbing = 0; step = 0;
     finger(4); finger(5);                          // forget what was turned before
     var h = hold::Hold { .. };
-    rays::set_size(hold::least_size());      // it grows by itself where the chip is fast enough
+    hold::as_before(); rays::set_size(hold::least_size());      // it grows by itself where the chip is fast enough
     let here = [place()];
     make_stone(here[..], 4, 1);
     if phone::begin() { rays::picture(rays::Share { .. }, true, false); phone::end(); }

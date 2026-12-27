@@ -320,6 +320,7 @@ fn failed(what: const u8[:]) -> i32 {
 
 // 0: finished. 1: something did not work, the report says what. 2: the person left.
 export fn check() -> i32 {
+    hold::as_before();
     report.clear();
     let begun = phone::now();
     line(str("KONTINUUM CHECK ", VERSION, ", stage 0"));

@@ -11,6 +11,10 @@ uvec2 see(Found f, vec3 d, float len, float size, out float deep, out bool sure)
     if (cell < 8.0 * size * t) look = on_ground(b, d, t, t - 2.0 * cell, t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, by_hand, off, op);
     else look = look_at(b, d * t, 2.0 * size * t, by_hand, 8.0 * cell, op);     // still very coarse: the true ground is too far away to be found from here
     deep = to_doublings(t / len, f.band);
-    if (op == OP_GLOW) return uvec2(0u, HOT);
+    if (op == OP_GLOW) {
+        if (!f.missing) return uvec2(0u, HOT);
+        sure = false;                                                           // the sun is somewhere in this large cell. Once this said "sun", and white dots stayed all over the sky
+        return uvec2(0u, EMPTY);
+    }
     return uvec2(pack_where(deep, vec2(0.5)), look | (f.missing ? POOR : 0u));
 }
