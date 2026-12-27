@@ -4,9 +4,11 @@ Stage 1, version 0.2.0. One bare planet, one sun, and no end in either direction
 
 **Not proven yet: the speed on your phone.** Everything below was tried on a computer and on a virtual phone, whose graphics chip is made of software. How long a picture takes on your phone is **calculated** from what your phone measured in Stage 0. Only your report can show the truth.
 
-![Four pictures from the virtual phone: standing on the planet; a carved line and an added one in a view 29 millionths of a metre wide; the same after closing and opening the game; and a view 6 km wide](pictures/endless-stone.png)
+| Standing | Carved and added | Closed and opened again | From space |
+| --- | --- | --- | --- |
+| ![Standing on the planet](pictures/stone-1-stand.jpg) | ![A carved line and an added one](pictures/stone-2-made.jpg) | ![The same lines after closing and opening the game](pictures/stone-3-opened-again.jpg) | ![The whole planet, half in the light of the sun](pictures/stone-4-planet.jpg) |
 
-From the virtual phone, whose picture is only 128 pixels wide. Yours has at least 384 as long as the chip is fast enough. Left to right: standing; a carved and an added line, in a view 29 millionths of a metre wide; the same after closing and opening the game; 6 km wide.
+From the virtual phone, whose picture is only 128 pixels wide. Yours has at least 384 as long as the chip is fast enough. The carved and the added line are in a view 0.7 millimetres wide. In the last picture the view is 3,900 km wide.
 
 ## Your test
 
@@ -131,9 +133,9 @@ You saw blotches while walking in version 0.1.6, and 0.1.8 repaired them in Stag
 | Straight ahead, after 1 s | Endless stone, before | **Endless stone, now** | Stage 0, version 0.1.8 |
 | --- | --- | --- | --- |
 | Standing still | 0.0 % | **0.0 %** | 0.5 % |
-| Slow, 0.9 m/s | 0.6 % | **0.8 %** | 2.1 % |
-| Jog, 2.5 m/s | 1.2 % | **1.3 %** | 2.8 % |
-| Sprint, 8 m/s | 3.9 % | **2.0 %** | 2.8 % |
+| Slow, 0.9 m/s | 0.6 % | **0.7 %** | 2.1 % |
+| Jog, 2.5 m/s | 1.2 % | **0.9 %** | 2.8 % |
+| Sprint, 8 m/s | 3.9 % | **2.4 %** | 2.8 % |
 | Sprint, after 2 s | 6.5 % | **4.7 %** | 3.8 % |
 | Turning fast | 18.2 % | **8.5 %** | 5.6 % |
 
