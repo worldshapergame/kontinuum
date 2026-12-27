@@ -11,10 +11,10 @@ Version 0.2.0, "The endless stone". It waits for your phone. [How to play it, an
 
 | Goal of Stage 1 | Measured or calculated here |
 | --- | --- |
-| 120 pictures a second | Calculated: 6.4 to 7.5 ms for a picture, of 8.33. None came later |
+| 120 pictures a second | Calculated: 6.4 to 7.5 ms for a picture, of 8.33. None came later, except when you zoom out right after the start: there 1.4 % |
 | ... after ten minutes | **Not known.** Ten minutes of play on the virtual phone: no crash, the app stayed at 38 to 41 MB of its own memory |
 | The zoom has no end | From 10^-259 m above the stone to 10^37 m. The picture was compared at six sizes, from 10^-250 to 10^21 m |
-| No loading | The place is there at once and gets finer while you look |
+| No loading | None while you play: a place is there at once and gets finer while you look. Only the start shows "Getting ready" for some seconds |
 | The file is a few KB | 50 bytes untouched, 8,056 bytes after 60 long strokes |
 
 ## Time for a picture, calculated
