@@ -5,12 +5,12 @@ struct Push {                   // the same words as `Push` in shaders/common.gl
     now: i32 = 0, before: i32 = 0, width: i32 = 0, height: i32 = 0, at_now: i32 = 0, at_before: i32 = 0, turn: i32 = 0, flags: i32 = 0,
     reach: f32 = 0, a: f32 = 0, b: f32 = 0, c: f32 = 0,
     was_width: i32 = 0, was_height: i32 = 0, shift_x: i32 = 0, shift_y: i32 = 0,
-    holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, check_at: i32 = 0, room: i32 = 0, wishes: i32 = 0, most: i32 = 0, fine: f32 = 1, lead_x: i32 = 0, lead_y: i32 = 0, scouts_x: i32 = 0, scout_at: i32 = 0
+    holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, check_at: i32 = 0, room: i32 = 0, wishes: i32 = 0, most: i32 = 0, fine: f32 = 1, lead_x: i32 = 0, lead_y: i32 = 0, scouts_x: i32 = 0, scout_at: i32 = 0, tree: i32 = 0, level: i32 = 0
 }
-struct Camera { eye: u32[4], right: f32[4], up: f32[4], ahead: f32[4], move: f32[4][3], back: f32[4][3] }
+struct Camera { gone: f32[4], right: f32[4], up: f32[4], ahead: f32[4], move: f32[4][3], back: f32[4][3] }
 
 let NODES: i32 = 0; let SEEN: i32 = 1; let CONTROL: i32 = 2; let WISHES: i32 = 3; let FAR: i32 = 4; let LOOK: i32 = 5; let BLOCKS: i32 = 6;
-let LARGE: i32 = 8; let LIST: i32 = 9; let TOLD: i32 = 10; let CAMERAS: i32 = 13;
+let OTHER: i32 = 7; let LARGE: i32 = 8; let LIST: i32 = 9; let TOLD: i32 = 10; let CAMERAS: i32 = 13; let SCENES: i32 = 14; let SHEETS: i32 = 15; let TOPS: i32 = 16; let LISTS: i32 = 17; let GLOWS: i32 = 18;
 
 // time, words, life
 extern fn now() -> f64 = "k_now";                               // seconds
@@ -47,6 +47,7 @@ extern fn camera(index: i32, c: const Camera&) = "k_camera";
 extern fn pictures(width: i32, height: i32, last_width: i32, last_height: i32) -> bool = "k_pictures";
 extern fn pipe(name: const u8[:]) -> i32 = "k_pipe";
 extern fn begin() -> bool = "k_begin";
+extern fn tree(which: i32) = "k_tree";                          // the work after this sees this tree: its nodes lie in NODES or in OTHER
 extern fn stamp() = "k_stamp";
 extern fn run(pipe: i32, push: const Push&, x: i32, y: i32) = "k_run";
 extern fn run_counted(pipe: i32, push: const Push&, buffer: i32, offset: i64) = "k_run_counted";

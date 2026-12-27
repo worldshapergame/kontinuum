@@ -10,14 +10,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.graphics.Point;
 import android.graphics.Typeface;
-import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.PowerManager;
 import android.view.Choreographer;
 import android.view.Display;
 import android.view.Gravity;
@@ -46,7 +43,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     static native int state();
     private static native int wanted();
     static native String text(int which);
-    private static native void numbers(double[] values);
+    static native void numbers(double[] values);
 
     private static final int RUNNING = 1, FINISHED = 2, FAILED = 3;
     private final Handler clock = new Handler(Looper.getMainLooper());
@@ -56,8 +53,8 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     private boolean running, visible;
     private String report = "";
     private int fulfilled;                                       // the wish that is in force
-    private final double[] values = { -1, -1, -1, -1, -1, -1, -1, -1 };
-    private long beats, beatsFrom, warmthAt;
+    private final Controls.Phone phone = new Controls.Phone();
+    private long beats, beatsFrom;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -67,7 +64,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         setContentView(root);
         SharedPreferences last = getPreferences(MODE_PRIVATE);
         report = last.getString("report", "");
-        String crash = crashed();
+        String crash = crashed(this);
         if (!crash.isEmpty()) {
             report = crash;
             last.edit().putString("report", report).apply();
@@ -76,8 +73,12 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     }
 
     // Did the last check end in a crash? The C layer keeps its last step and the report so far in a small file, and empties it when all went well.
-    private String crashed() {
-        File file = new File(getFilesDir(), "last.txt");
+    // Only the first look tells about an end: after it this very app writes into that file.
+    private static boolean looked;
+    static String crashed(Context context) {
+        if (looked) return "";
+        looked = true;
+        File file = new File(context.getFilesDir(), "last.txt");
         String step, part;
         try {
             byte[] all = Files.readAllBytes(file.toPath());
@@ -90,10 +91,10 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         if (step.isEmpty()) return "";
         StringBuilder why = new StringBuilder();
         if (Build.VERSION.SDK_INT >= 30) {
-            List<ApplicationExitInfo> ends = ((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).getHistoricalProcessExitReasons(null, 0, 1);
+            List<ApplicationExitInfo> ends = ((ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE)).getHistoricalProcessExitReasons(null, 0, 1);
             if (!ends.isEmpty()) why.append(ends.get(0));
         }
-        return "KONTINUUM CHECK\nTHE APP ENDED IN THE MIDDLE, at: " + step + "\n" + why + "\n\nSo far:\n" + part;
+        return "KONTINUUM\nTHE APP ENDED IN THE MIDDLE, at: " + step + "\n" + why + "\n\nSo far:\n" + part;
     }
 
     private static String until0(byte[] all, int from, int to) {
@@ -109,11 +110,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         root.setOnApplyWindowInsetsListener(null);
         root.setPadding(0, 0, 0, 0);
         running = true;
-        picture = new SurfaceView(this);
-        Point size = new Point();
-        display().getRealSize(size);
-        picture.getHolder().setFixedSize(960, Math.round(960f * size.y / size.x) & ~1);      // the screen stretches the rest for free, as in the plan
-        picture.getHolder().addCallback(this);
+        picture = Controls.stone(this, this);
         root.addView(picture, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout box = new LinearLayout(this);
@@ -125,7 +122,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         box.addView(title);
         box.addView(words);
         root.addView(box, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-        hideBars();
+        Controls.hideBars(this);
         clock.removeCallbacks(tick);
         clock.post(tick);
         beats = 0;
@@ -141,7 +138,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
         if (width == 960 && running && !visible) {               // it also comes once before the size is right
             visible = true;
-            look();
+            phone.look(this);
             begin(holder.getSurface(), getApplicationInfo().nativeLibraryDir, getFilesDir().getPath());
         }
     }
@@ -157,7 +154,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         @Override
         public void run() {
             if (!running) return;
-            look();
+            phone.look(CheckActivity.this);
             title.setText(text(0));
             words.setText(text(1));
             fulfil(wanted());
@@ -174,35 +171,13 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         }
     };
 
-    // What only Java can find out. The order is that of phone.goose (ASK_…).
-    private void look() {
-        Display display = display();
-        values[0] = display.getRefreshRate();
-        PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
-        long now = System.nanoTime();
-        if (now - warmthAt > 1500000000L) {                      // Android answers this one only once a second
-            warmthAt = now;
-            if (Build.VERSION.SDK_INT >= 30) {
-                float warmth = power.getThermalHeadroom(0);
-                if (!Float.isNaN(warmth)) values[1] = warmth;
-            }
-            values[2] = power.getCurrentThermalStatus();
-            values[3] = ((BatteryManager) getSystemService(Context.BATTERY_SERVICE)).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-            values[4] = power.isPowerSaveMode() ? 1 : 0;
-        }
-        double best = 0;
-        for (Display.Mode m : display.getSupportedModes()) best = Math.max(best, m.getRefreshRate());
-        values[6] = best;
-        numbers(values);
-    }
-
     @Override
     public void doFrame(long time) {                             // how often the system wakes the app, over two seconds each
         if (!running) return;
         if (beatsFrom == 0) beatsFrom = time;
         else beats++;
         if (time - beatsFrom > 2000000000L) {
-            values[5] = beats * 1e9 / (time - beatsFrom);
+            phone.values[5] = beats * 1e9 / (time - beatsFrom);
             beats = 0;
             beatsFrom = time;
         }
@@ -332,12 +307,6 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         t.setTextColor(strong ? Color.WHITE : 0xFFC4CCDA);
         if (strong) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
-    }
-
-    @SuppressWarnings("deprecation")
-    private void hideBars() {
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }
 
     @SuppressWarnings("deprecation")

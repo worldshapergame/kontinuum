@@ -58,6 +58,8 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 - **Since 0.1.8 the ground's own rule fills the pixels that open while you walk.** That costs about a fifth of a ray, by my count. So rays are left for what is truly new.
 - If a picture would come too late for the screen, a few of the newest pixels at the edge wait for the next one.
 
+**Since 0.2.0 (Stage 1) it also knows the price of bounced light, of a stroke, and of throwing old stone away.** On a chip that gets hot it saves in this order: bounced light, second looks at old pixels, finer voxels, picture size. [The ten minutes](13-THE-ENDLESS-STONE.md#ten-minutes-of-play).
+
 **3. Least noticed first.** Fast-moving areas, dark areas, far things and the edge of the screen lose detail first. What you hold or look at loses it last.
 
 **4. Watches the heat.** Android can say how close the phone is to slowing down. We lower detail gently before that happens.
@@ -67,9 +69,10 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 | Part | Best | Lowest |
 | --- | --- | --- |
 | Voxel size on screen | 1 pixel | 4 pixels |
-| Picture size before enlarging | 0.4 of the screen's width | 0.3. It was 0.2 until 0.1.3 |
+| Picture size before enlarging | 0.4 of the screen's width | 0.25. In an emergency, when pictures still come late, 0.2 |
 | Old pixels that are looked at again in each picture | 4 of 100 | 4 of 1,000 |
-| Light blocks | 1 pixel | 16 pixels |
+| Sunlight and shadow | 1 pixel | 2 pixels |
+| Bounced light | one patch in four asks again in each picture | one in ten |
 | Fully worked out solids | as many as fit | about 100 nearest you |
 | Water and air cells | small | 8 times larger |
 | Far physics | 120 steps a second | 8 |

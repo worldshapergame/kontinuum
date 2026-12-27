@@ -4,6 +4,7 @@
 //   WAY=1  from zero          every ray starts at the eye and goes down from the whole cube
 //   WAY=2  last picture       every ray starts where the last picture knew that nothing is in the way (carry.comp). The way of 0.1.1
 //   flags 128: as the new way does it, the ray goes on from the cell to the ground itself. For the comparison only, so the times are those of the old ways
+//   EDITS  asks the strokes of the hand, too: for the comparison
 //   ASKS   puts missing detail on the list for make.comp       TELL   also counts steps, and compares with the other picture
 #ifdef ASKS
 #define NODES_W
@@ -32,15 +33,22 @@ void main() {
         start *= 1.0 - 4.0 * size;
     }
 #endif
+    sky = sky || empty_until(d) > 1e29;                                         // beside the planet nobody asked for stone
     int i = place(pixel);
-    Found f = Found(SKY, 0u, false, 0, 0, 0);
-    if (!sky) f = walk(uvec3(c.eye.xyz), d, start, 0.0, size * pc.fine, 30);
+    Found f = Found(SKY, 0, 0u, false, 0, 0, 0);
+    if (!sky) f = walk(0, WINDOW(0).eye, d, start, 0.0, size * pc.fine, SKY, 30);
+    uint what = 0u;
     if ((pc.flags & 128) != 0 && f.t < 1e29) {
-        float cell = float(1u << f.shift), off;
-        if (cell < 8.0 * size * f.t) f.look = on_ground(uvec3(c.eye.xyz), pc.reach, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
+        float cell = exp2(float(f.shift)), off;
+#ifdef EDITS
+        if ((f.edited & EDITED) != 0u) { if (cell < 8.0 * size * f.t) what = on_edited(f.w, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 2.0 * size, 6, f.edited & ALL, off); }
+        else
+#endif
+        if (cell < 8.0 * size * f.t) what = on_ground(f.w, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
     }
+    if (f.t < 1e29) f.t *= exp2(float(STEP * f.w));
     far[pc.at_now + i] = f.t;
-    look[pc.at_now + i] = f.look;
+    look[pc.at_now + i] = what;
 #ifdef TELL
     float other = far[pc.at_before + i];                                        // the same picture, traced from zero
     bool wrong = (other > 1e29) != (f.t > 1e29) || (other < 1e29 && abs(other - f.t) > 0.03 * other);

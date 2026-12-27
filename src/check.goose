@@ -9,9 +9,10 @@ import rays;
 import hold;
 import trial;
 import walk;
+import play;
+import pace;
 
-let VERSION = "0.1.8";
-let IN_TIME = 0.0125;                       // seconds: later than this after the one before, a picture missed its 120th of a second
+let VERSION = "0.2.0";
 let BUDGET = 8.333;
 let CLEAN = 10.0;                           // per cent of the picture in blotches (rays::Match): so few are hard to see while it moves
 let SMALL_CLEAN = 4.0;                      // per cent of the picture in small blotches while walking. Two right pictures differ by 1 to 2, because the grain falls into the pixels differently
@@ -22,27 +23,11 @@ let NEARLY = 25.0;                          // more than this is not clean. The 
 
 struct Screen { fps: f64 = 0, in_time: f64 = 0, says: f64 = 0, beats: f64 = 0, from_screen: bool = false }
 
-// How often a second something happened, from the times of all of them, and how many came in time.
-struct Pace { fps: f64, in_time: f64 }
-fn pace(times: const f64[:]) -> Pace {
-    if times.len < 3 { return Pace { 0, 0 }; }
-    var good = 0;
-    for i in 1..times.len { if times[i] - times[i - 1] < IN_TIME { good += 1; } }
-    return Pace { (times.len - 1) / max(times[times.len - 1] - times[0], 0.000001), 100.0 * good / (times.len - 1) };
-}
-fn take_shown(shown: f64[>..]&) {
-    loop {
-        let t = phone::next_shown();
-        if t == 0 { break; }
-        let s = t * 0.000000001;
-        if shown.len == 0 || s > shown[shown.len - 1] { shown.push(s); }
-    }
-}
 fn sweep(t: f64) -> f64 { let p = (t * 0.45) % 2; return 0.1 + 0.8 * (if p < 1 { p } else { 2 - p }); }
 
 fn pattern(seconds: f64) -> Screen {
     var shown: f64[>..] = []; var sent: f64[>..] = [];
-    take_shown(shown);
+    pace::take_shown(shown);
     let start = phone::now();
     var fresh = false;
     while phone::now() - start < seconds + 0.8 && !phone::stopped() {
@@ -52,10 +37,10 @@ fn pattern(seconds: f64) -> Screen {
         let p = phone::Push { a: sweep(t) as f32, b: sweep(floor(t * 60) / 60) as f32, .. };
         if !phone::show(true, p) { break; }
         sent.push(t);
-        take_shown(shown);
+        pace::take_shown(shown);
     }
     let from_screen = phone::screen_clock() && shown.len > 20;
-    let p = if from_screen { pace(shown) } else { pace(sent) };
+    let p = if from_screen { pace::of(shown) } else { pace::of(sent) };
     return Screen { p.fps, p.in_time, phone::ask(phone::ASK_HZ), phone::ask(phone::ASK_BEATS), from_screen };
 }
 
@@ -120,7 +105,7 @@ fn glance(way: i64, name: const u8[:], h: hold::Hold&, out: Live&) {
 fn look_at(way: i64, name: const u8[:], h: hold::Hold&, software: bool, out: Live&) {
     phone::idle();
     phone::say(str("5 of 5: ", name), "Making the stone.");
-    rays::set_size(hold::least_size());
+    rays::set_size(hold::first_size());
     let place = [rays::moving(way, 0)];
     rays::build_at(place[..], 60, 1);
     rays::go_to(place[0]);
@@ -136,7 +121,7 @@ fn look_at(way: i64, name: const u8[:], h: hold::Hold&, software: bool, out: Liv
             let i = (turn & 7) as i64;
             let c = rays::count_of(turn);
             if software { ms = hold::on_phone(c, wishes[i], pixels[i]); }
-            hold::learned(h, ms, c, pixels[i], 0);
+            if turn != rays::world.jumped { hold::learned(h, ms, c, pixels[i], 0); }
         }
         let s = hold::choose(h);
         rays::go_to(rays::moving(way, (k + 1) / 120.0));
@@ -158,7 +143,7 @@ struct Listens { without: f64, asked: f64 }
 fn listens(v: const rays::View&) -> Listens {
     var out = Listens { 0, 0 };
     phone::say("5 of 5: whole pictures", "Does the phone run faster when the app asks for it? Eight seconds.");
-    rays::set_size(hold::least_size());
+    rays::set_size(hold::first_size());
     var before: f64[>..] = []; var after: f64[>..] = [];
     for go in 4 {
         let ask = go % 2 == 1;
@@ -190,7 +175,7 @@ fn live(way: i64, w: const Way&, h: hold::Hold&) -> Live {
     var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];                    // of the last eight pictures
     var widths: f64[>..] = []; var fines: f64[>..] = []; var clocks: f64[>..] = [];
     phone::idle();
-    // Each way gets a new tree. One for all three would outgrow its memory: throwing away what nobody sees any more is work for Stage 1.
+    // Each way gets a new tree, so that no way begins with stone that another one has made.
     phone::say(str("5 of 5: ", w.name), "Making the stone. This may take up to a minute.");
     rays::set_size(rays::world.most_width);
     let place = [rays::moving(way, 0)];
@@ -218,7 +203,7 @@ fn live(way: i64, w: const Way&, h: hold::Hold&) -> Live {
             for j in 7 { ms[j] = phone::ms(j as! i32); parts.push(ms[j]); sum += ms[j]; }
             parts.push(sum);
             let c = rays::count_of(turn);
-            hold::learned(h, ms, c, pixels[i], rooms[i]);
+            if turn != rays::world.jumped { hold::learned(h, ms, c, pixels[i], rooms[i]); }
             rays_all += c.rays / pixels[i]; made += min(c.wishes as f64, hold::limit(h)); counted += 1;
             clocks.push(if h.colour > 0 { h.best / h.colour } else { 0.0 });
         }
@@ -233,7 +218,7 @@ fn live(way: i64, w: const Way&, h: hold::Hold&) -> Live {
         if !phone::show(false, p) { break; }
         k += 1;
         sent.push(phone::now());
-        take_shown(shown);
+        pace::take_shown(shown);
     }
     phone::idle();
     out.seconds = phone::now() - start;
@@ -242,7 +227,7 @@ fn live(way: i64, w: const Way&, h: hold::Hold&) -> Live {
     out.from_screen = phone::screen_clock() && shown.len > 20;
     let real = if out.from_screen { shown[..] } else { sent[..] };
     for i in 1..real.len { out.longest = max(out.longest, (real[i] - real[i - 1]) * 1000); }
-    let p = pace(real);
+    let p = pace::of(real);
     out.fps = p.fps; out.in_time = p.in_time;
     out.width = numbers::middle(widths) as i64 as! i32; out.least = numbers::at_share(widths, 0) as i64 as! i32;
     out.height = (hold::pixels_of(max(out.width, 8)) / max(out.width, 8)) as i64 as! i32;
@@ -321,7 +306,7 @@ fn failed(what: const u8[:]) -> i32 {
 export fn check() -> i32 {
     report.clear();
     let begun = phone::now();
-    line(str("KONTINUUM CHECK ", VERSION, ", stage 0"));
+    line(str("KONTINUUM CHECK ", VERSION, ", stage 1"));
     phone::about(report);
     phone::say("Getting ready", "Nothing to do for you. It takes a few minutes. Please do not leave the app.");
     phone::keep(report);
@@ -331,7 +316,7 @@ export fn check() -> i32 {
     if software { line("THIS IS NOT A REAL GRAPHICS CHIP. The speeds below say nothing about a phone."); }
     let answers_at = report.len;                                              // they go here, before the numbers
     phone::keep(report);
-    if !rays::open(software) || !rays::find_ground() { return failed("the tests could not be prepared"); }
+    if !rays::open(software, false) || !rays::find_ground() { return failed("the tests could not be prepared"); }
     if !phone::screen_open() { return failed("the window could not be opened"); }
     let ready = phone::now() - begun;
     let warm = phone::ask(phone::ASK_WARMTH);
@@ -506,7 +491,14 @@ fn warmth(v: f64) -> u8[>..] { if v < 0 { return str("unknown"); } return num(v,
 // Walk mode (src/walk.goose). The numbers it gives back are those of `check`.
 export fn walk_about() -> i32 {
     let how = walk::run();
-    if how == 1 { var why: u8[>..] = []; phone::trouble(why); phone::say("Walk", why); }
+    if how == 1 { var why: u8[>..] = []; phone::trouble(why); if why.len > 0 { phone::say("Walk", why); } }
+    phone::gpu_close();
+    return how;
+}
+// A kosmos (src/play.goose).
+export fn kosmos_about() -> i32 {
+    let how = play::run(VERSION);
+    if how == 1 { var why: u8[>..] = []; phone::trouble(why); if why.len > 0 { phone::say("Kosmos", why); } }        // else it has said already what is wrong
     phone::gpu_close();
     return how;
 }

@@ -1,0 +1,81 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Bounced light, 1 of 2: each tile of 8 x 8 pixels takes along what is known about the light there. Where nothing is known, the tiles beside it know best.
+// Then it says which tiles send new rays (bounce.comp), and measures how bright the picture is.
+// a: exposure. b: the chance of a tile that knows its light, c: of one that does not, to get rays.
+#define GLOW_W
+#define CONTROL_W
+#include "common.glsl"
+#include "glow.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+void main() {
+    ivec2 tile = ivec2(gl_GlobalInvocationID.xy), tiles = ivec2(pc.width, pc.height) >> 3, was = ivec2(pc.was_width, pc.was_height) >> 3;
+    if (tile.x >= tiles.x || tile.y >= tiles.y) return;
+    int me = tile.y * tiles.x + tile.x;
+    // The pixel that stands for the tile: the one in its middle, or another one if that is sky.
+    ivec2 pixel = tile * 8 + 4;
+    uvec2 s = seen[pc.at_now + place(pixel)];
+    for (int k = 0; k < 4 && (s.y & (EMPTY | GUESS)) != 0u; k++) { pixel = tile * 8 + ivec2(k * 2 + 1, (k * 5 + 2) & 7); s = seen[pc.at_now + place(pixel)]; }
+    if ((s.y & (EMPTY | GUESS)) != 0u) { GLOW(pc.at_now, me) = Glow(vec4(0.0), 0.0, -1.0, 0.0, 0.0); return; }
+    float l = deep_of(s.x), some = min(l, 90.0);
+    Camera c = cameras[pc.now], old = cameras[pc.before];
+    vec2 at = vec2(pixel) + inside_of(s.x);
+    Glow g = Glow(vec4(0.0), 0.0, l, float((pixel.x & 7) | (pixel.y & 7) << 3), 0.0);
+    if ((pc.flags & 16) == 0) {
+        vec3 r = along(c, at) * exp2(some) - c.gone.xyz;                          // from where the eye was
+        float z = dot(r, old.ahead.xyz), deep = log2(max(z, 1e-9)) + l - some - c.gone.w;
+        vec2 then = vec2(dot(r, old.right.xyz), -dot(r, old.up.xyz)) / (max(z, 1e-9) * old.ahead.w) + 0.5 * vec2(pc.was_width, pc.was_height);
+        vec2 from = vec2(tile) + (then - at) / 8.0;                               // only how far it moved: so what stands still stays where it is
+        vec4 sum = vec4(0.0);
+        float all = 0.0, known = 0.0;
+        if (z > 0.0) {
+            ivec2 corner = ivec2(floor(clamp(from, vec2(-9.0), vec2(9999.0)) + 1e-3));
+            vec2 f = clamp(from - vec2(corner), 0.0, 1.0);
+            for (int k = 0; k < 4; k++) {
+                ivec2 p = corner + ivec2(k & 1, k >> 1);
+                if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, was))) continue;
+                Glow o = GLOW(pc.at_before, p.y * was.x + p.x);
+                float w = ((k & 1) == 0 ? 1.0 - f.x : f.x) * (k < 2 ? 1.0 - f.y : f.y) * same_stone(o.deep, deep);
+                if (o.known <= 0.0 || w <= 0.0) continue;
+                sum += o.light * w; known += o.known * w; all += w;
+            }
+        }
+        if (all > 0.1) { g.light = sum / all; g.known = known / all; }
+        else {                                                                    // new: what the nearest old tiles know is better than nothing
+            ivec2 middle = clamp(ivec2(floor(from + 0.5)), ivec2(1), was - 2);
+            sum = vec4(0.0); all = 0.0;
+            for (int k = 0; k < 25; k++) {
+                ivec2 p = middle + ivec2(k % 5, k / 5) - 2;
+                if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, was))) continue;
+                Glow o = GLOW(pc.at_before, p.y * was.x + p.x);
+                if (o.known <= 0.0) continue;
+                float w = o.known / (1.0 + 20.0 * abs(o.deep - deep));
+                sum += o.light * w; all += w;
+            }
+            if (all > 0.0) { g.light = sum / all; g.known = 3.0; }
+        }
+    }
+    // The hand changed something here or close by: what was known about the light counts little now.
+    for (int k = 0; k < HERE.cuts; k++) {
+        Sheet h = HERE.cut[k];
+        float wide = exp2(h.size);
+        vec3 to = from_line(h, along(c, at) * exp2(some));
+        if (distance(to, h.u.xyz * clamp(dot(to, h.u.xyz), 0.0, h.far * wide)) < 3.0 * wide) g.known = min(g.known, 4.0);
+    }
+    GLOW(pc.at_now, me) = g;
+
+    bool young = g.known < 30.0;
+    if (young) atomicAdd(control.young, 1u);
+    float dice = float(mixed(uvec3(tile, pc.turn)) & 0xffffu) / 65536.0;
+    if (young ? dice < pc.c : fract(dot(vec3(tile, pc.turn), vec3(0.7548777, 0.5698403, 0.6180340))) < pc.b) {       // the old ones in turn, evenly spread
+        uint k = atomicAdd(control.glows, 1u);
+        atomicAdd(control.glow_rays, young ? YOUNG_RAYS : 1u);
+        glow[AT_GLOWS + int(k >> 2)].light[k & 3u] = float(me) * 2.0 + (young ? 1.0 : 0.0);
+        if ((k & 63u) == 0u) atomicAdd(control.glow_x, 1u);
+    }
+    if ((s.y & POOR) != 0u) return;                                             // coarse stone says nothing about how bright it is
+    vec3 n = direction(s.y);
+    float bright = stone_of(s.y) * (((s.y & LIT) != 0u ? SUN * max(dot(n, HERE.sun_to.xyz), 0.0) : 0.0) + light_on(g.light, n));
+    atomicAdd(control.bright_sum, uint(min(bright, 4.0) * 16384.0 + 0.5));
+    atomicAdd(control.bright_count, 1u);
+}

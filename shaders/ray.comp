@@ -1,7 +1,8 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0, the new way, 3 of 4: one ray for each pixel on the list. It starts just before the nearest thing that its neighbours see.
+// The new way, 3 of 4: one ray for each pixel on the list. It starts just before the nearest thing that its neighbours see.
 // ASKS   puts missing detail on the list for make.comp       TELL   also counts
+// EDITS  the second round: the pixels of the first one, and of fill.comp, that see a place where the hand was. They ask its strokes, too, and that is more work
 #ifdef ASKS
 #define NODES_W
 #define WISH_W
@@ -10,56 +11,81 @@
 #define SEEN_W
 #define LIST_W
 #define TOLD_W
+#define GOES_ON
+#define ASK_CELLS 1e6
 #include "walk.glsl"
 #include "relief.glsl"
 layout(local_size_x = 64) in;
 shared uint many, first, missing, mine[64];
+#ifndef EDITS
+shared uint worked, first_worked, mine_worked[64];
+#endif
 
 void main() {
     uint job = gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
     if (me == 0u) many = missing = 0u;
+#ifdef EDITS
+    bool on = job < control.edits;
+    uint e = on ? list[AT_EDITS + job] : 0u;
+#else
+    if (me == 0u) worked = 0u;
+    bool on = job < control.rays;
+    uint e = on ? list[job] : 0u;
+#endif
     barrier();
-    if (job < control.rays) {
-        uint e = list[job];
+    if (on) {
         ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u);
         Camera c = cameras[pc.now];
         vec3 d = along(c, vec2(pixel) + 0.5);
-        float size = c.ahead.w, len = length(d), start = 0.0;
+        float size = c.ahead.w, len = length(d), start = 0.0;                      // start: log2 of units, as all distances that leave a window
         d /= len;
         if ((e >> 21 & 1u) == 0u) {
             uint near = NOBODY;
             int n = 0;
-            if ((pc.flags & 16) == 0) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+            if ((pc.flags & 16) == 0 && (e >> 25 & 1u) == 0u) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
                 ivec2 p = pixel + ivec2(x, y);
                 if (any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height) continue;
                 uint w = blocks[place(p)];
                 if (w != NOBODY) { n++; near = min(near, w); }
             }
-            if (n >= 5) start = exp2(float(near >> 16) / 1024.0) * len * (0.999 - 4.0 * size);
+            if (n >= 5) start = near_of(near) + log2(len * (0.999 - 4.0 * size));
             else start = uintBitsToFloat(list[AT_START + uint((pixel.y >> 3) * (pc.width >> 3) + (pixel.x >> 3))]);
         }
-        uvec3 eye = uvec3(c.eye.xyz);
-        Found f = Found(SKY, 0u, false, 0, 0, 0);
-        if (start < 1e29) f = walk(eye, d, start, 0.0, size * pc.fine, common_with(eye, eye + uvec3(ivec3(floor(d * start)))));
+        start = max(start, empty_until(d));
+        Found f = Found(SKY, 0, 0u, false, 0, 0, 0);
+        if (start < 1e29) f = look_from_eye(d, start, size * pc.fine);
         int i = pc.at_now + place(pixel);
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);
+#ifndef EDITS
+        if (f.t < 1e29 && (f.edited & EDITED) != 0u) mine_worked[atomicAdd(worked, 1u)] = e;
+        else {
+#endif
         if (f.t < 1e29) {
-            float cell = float(1u << f.shift), off;
-            if (cell < 8.0 * size * f.t) f.look = on_ground(eye, pc.reach, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
-            else f.look = fine_look(eye + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * size * f.t);        // still very coarse: the true ground is too far away to be found from here
-            float z = f.t / len;
+            float cell = exp2(float(f.shift)), off;
+            bool near_enough = cell < 8.0 * size * f.t;                           // else the true ground is too far away to be found from here
+            uint look;
+#ifdef EDITS
+            if ((f.edited & EDITED) != 0u) look = on_edited(f.w, d, f.t, near_enough ? f.t - 2.0 * cell : f.t, near_enough ? f.t + 24.0 * cell : f.t, 2.0 * size, near_enough ? 6 : 1, f.edited & ALL, off);
+            else
+#endif
+            look = on_ground(f.w, d, f.t, near_enough ? f.t - 2.0 * cell : f.t, near_enough ? f.t + 24.0 * cell : f.t, near_enough ? 24.0 * cell : 1.0, 2.0 * size, near_enough ? RAY_TRIES : 1, off);
+            float z = log2(f.t / len) + float(STEP * f.w);
             bool hole = (e >> 23 & 1u) != 0u, asks = (e >> 22 & 1u) != 0u;
-            bool same = !hole && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - z) < 0.02 * z;
-            s = uvec2(pack_where(z, vec2(0.5)), f.look | was.y & (LIT | LENT));
+            bool same = !hole && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - z) < 0.03;
+            s = uvec2(pack_where(z, vec2(0.5)), look | was.y & (LIT | LENT));
             if (f.missing) { s.y |= POOR; atomicAdd(missing, 1u); }
             // Light is never copied along from old pixels: in 0.1.2 a new pixel took it from the one beside it, and shadows were pulled over the screen. Now each group of
             // 2 x 2 new pixels asks the sun, and so does every pixel whose stone has just become fine: what it knew was the light on the coarse stone.
             bool fine_now = !hole && (was.y & POOR) != 0u && !f.missing && (e >> 24 & 1u) == 0u;
-            if (dot(direction(f.look), vec3(pc.a, pc.b, pc.c)) <= 0.0) s.y &= ~(LIT | LENT);
+            if (f.missing && through && abs(off) > 1.0) s = uvec2(0u, EMPTY | POOR);          // a coarse cell whose ground lies below this ray, and nothing behind it: rather the sky than a speck of stone
+            else if (dot(direction(look), HERE.sun_to.xyz) <= 0.0) s.y &= ~(LIT | LENT);
             else if (asks || fine_now) mine[atomicAdd(many, 1u)] = e;
             else if (hole || !same) s.y |= UNLIT;
         }
         seen[i] = s;
+#ifndef EDITS
+        }
+#endif
 #ifdef TELL
         atomicAdd(told[0], uint(f.steps)); atomicAdd(told[1], uint(f.reads)); atomicAdd(told[2], 1u); atomicAdd(told[3], start == 0.0 ? 1u : 0u);
 #endif
@@ -71,6 +97,16 @@ void main() {
         uint from = first + 63u >> 6, to = first + many + 63u >> 6;
         if (to > from) atomicAdd(control.sun_x, to - from);
     }
+#ifndef EDITS
+    if (me == 0u && worked > 0u) {
+        first_worked = atomicAdd(control.edits, worked);
+        uint from = first_worked + 63u >> 6, to = first_worked + worked + 63u >> 6;
+        if (to > from) atomicAdd(control.edit_x, to - from);
+    }
+#endif
     barrier();
     if (me < many) list[AT_SUN + first + me] = mine[me];
+#ifndef EDITS
+    if (me < worked) list[AT_EDITS + first_worked + me] = mine_worked[me];
+#endif
 }

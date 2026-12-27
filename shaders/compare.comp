@@ -12,7 +12,7 @@ bool fits(uvec2 s, ivec2 p) {                 // does the right picture have thi
     uvec2 r = seen[pc.at_before + place(p)];
     if (((r.y | s.y) & EMPTY) != 0u) return ((r.y ^ s.y) & EMPTY) == 0u;
     float a = deep_of(r.x), b = deep_of(s.x);
-    return abs(a - b) <= 0.03 * a;
+    return abs(a - b) <= 0.044;
 }
 bool same_light(uvec2 s, ivec2 p) {
     if (any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height) return false;
@@ -38,7 +38,7 @@ void main() {
     }
     uvec2 r = seen[pc.at_before + i], s = seen[pc.at_now + i];
     if ((pc.flags & 32) != 0) {
-        float t = far[pc.at_now + i], z = deep_of(s.x) * length(along(cameras[pc.now], vec2(pixel) + 0.5));
+        float t = far[pc.at_now + i], z = exp2(deep_of(s.x)) * length(along(cameras[pc.now], vec2(pixel) + 0.5));
         bool sky = (s.y & EMPTY) != 0u;
         if (sky != (t > 1e29) || !sky && abs(t - z) > 0.01 * t) atomicAdd(told[24], 1u);
         return;

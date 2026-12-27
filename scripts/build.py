@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Builds Stage 0 of Kontinuum, the check of the phone. Everything it needs is fetched in fixed versions (tools/pins.json).
+"""Builds Kontinuum: the endless stone (Stage 1), and the walk mode and the check of the phone from Stage 0. Everything it needs is fetched in fixed versions (tools/pins.json).
 
   build.py              the app for the phone: build/kontinuum-check.apk
   build.py emulator     the same app for the virtual phone of a PC (x86-64): build/kontinuum-check-emulator.apk
-  build.py pc           the ray tests without a phone, for Linux: build/pc/check. tests/run.py starts them
+  build.py pc           the tests without a phone, for Linux: build/pc/check. tests/run.py starts them
 
 Needs Linux on x86-64 with Python 3 and 3 GB in the temporary folder. Nothing else has to be installed.
 """
@@ -25,11 +25,12 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / 'build'
 PACKAGE, LEAST, TARGET = 'com.brainiac.kontinuum', 29, 36
 CPU = {'arm64-v8a': 'aarch64', 'x86_64': 'x86_64'}
+CPP, CPP_NEEDS = ('deep', 'kosmos'), ('deep.h', 'deep_seen.inc', 'places.h', 'gpu.h')            # native/*.cpp, and what they include
 SHADERS = {                                    # name in the app: file and switches
-    'trace_zero': ('trace.comp', 'WAY=1'), 'trace_zero_ask': ('trace.comp', 'WAY=1', 'ASKS'), 'trace_zero_tell': ('trace.comp', 'WAY=1', 'TELL'),
-    'trace_last': ('trace.comp', 'WAY=2'), 'trace_last_tell': ('trace.comp', 'WAY=2', 'TELL'),
-    'ray': ('ray.comp', 'ASKS'), 'ray_tell': ('ray.comp', 'ASKS', 'TELL'), 'thick': ('thick.comp',), 'thick_tell': ('thick.comp', 'TELL'), 'sun': ('sun.comp', 'ASKS'), 'sun_tell': ('sun.comp', 'ASKS', 'TELL'), 'scout': ('scout.comp', 'ASKS'), 'scout_tell': ('scout.comp', 'ASKS', 'TELL'),
-    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'fill', 'shade', 'compare', 'ground', 'peek')},
+    'trace_zero': ('trace.comp', 'WAY=1'), 'trace_zero_ask': ('trace.comp', 'WAY=1', 'ASKS'), 'trace_zero_tell': ('trace.comp', 'WAY=1', 'TELL'), 'trace_right': ('trace.comp', 'WAY=1', 'EDITS'),
+    'first': ('grow.comp', 'FIRST'), 'trace_last': ('trace.comp', 'WAY=2'), 'trace_last_tell': ('trace.comp', 'WAY=2', 'TELL'),
+    'ray': ('ray.comp', 'ASKS'), 'ray_tell': ('ray.comp', 'ASKS', 'TELL'), 'ray_edits': ('ray.comp', 'ASKS', 'EDITS'), 'ray_edits_tell': ('ray.comp', 'ASKS', 'EDITS', 'TELL'), 'thick': ('thick.comp',), 'thick_tell': ('thick.comp', 'TELL'), 'sun': ('sun.comp', 'ASKS'), 'sun_tell': ('sun.comp', 'ASKS', 'TELL'), 'scout': ('scout.comp', 'ASKS'), 'scout_tell': ('scout.comp', 'ASKS', 'TELL'),
+    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'chain', 'cut', 'grow', 'glow', 'bounce', 'plan', 'move', 'settle', 'fill', 'shade', 'compare')},
     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
 }
@@ -62,13 +63,13 @@ def many(jobs):
 
 # ── Shaders and Goose ───────────────────────────────────────────────────────────────────
 
-def shaders():
-    """build/gen/shaders.inc: every shader, compiled, as numbers for native/gpu.c."""
-    gen, glslc = BUILD / 'gen', part('ndk') / 'shader-tools/linux-x86_64/glslc'
+def shaders(plain=False):
+    """build/gen/shaders.inc: every shader, compiled, as numbers for native/gpu.c. plain: nothing is made faster, in build/gen-plain."""
+    gen, glslc = BUILD / ('gen-plain' if plain else 'gen'), part('ndk') / 'shader-tools/linux-x86_64/glslc'
     gen.mkdir(parents=True, exist_ok=True)
 
     def one(name, file, *switches):
-        run([glslc, '--target-env=vulkan1.1', '-O', '-Werror', '-I', ROOT / 'shaders', *(f'-D{s}' for s in switches), ROOT / 'shaders' / file, '-o', gen / f'{name}.spv'], f'shader {name}')
+        run([glslc, '--target-env=vulkan1.1', '-O0' if plain else '-O', '-Werror', '-I', ROOT / 'shaders', *(f'-D{s}' for s in switches), ROOT / 'shaders' / file, '-o', gen / f'{name}.spv'], f'shader {name}')
     many([(one, name, *how) for name, how in SHADERS.items()])
     text = ''
     for i, name in enumerate(SHADERS):
@@ -91,13 +92,18 @@ def goose(root, name):
 
 # ── Without a phone ─────────────────────────────────────────────────────────────────────
 
-def pc():
-    shaders()
+def pc(watched=False, plain=False):
+    """watched: the program stops at the first read or write beside its memory. Slower, for tests. plain: with shaders as they are written, for Vulkan's checker of their reads and writes. It puts
+    code of its own into them, and in shaders that were made faster that broke a loop of cut.comp: its counter never grew, and the test never ended."""
+    shaders(plain)
     code = goose(ROOT / 'src/pc.goose', 'check_pc')
-    out = BUILD / 'pc'
+    out = BUILD / ('pc-watched' if watched else 'pc-plain' if plain else 'pc')
+    how = ['-O1', '-g', '-fsanitize=address,undefined', '-fno-sanitize=alignment'] if watched else ['-O2']
     out.mkdir(parents=True, exist_ok=True)
-    include = ['-I', BUILD / 'gen', '-I', part('vulkan-headers') / 'include', '-I', ROOT / 'native']
-    run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', code, '-ldl', '-lm', '-lpthread'], 'the ray tests')
+    include = [*(['-I', BUILD / 'gen-plain'] if plain else []), '-I', BUILD / 'gen', '-I', part('vulkan-headers') / 'include', '-I', ROOT / 'native']
+    cpp = [compiled(out / f'{name}.o', ['c++', '-std=c++17', *how, '-fno-exceptions', '-fno-rtti', '-Wall', '-Wextra', '-Werror', '-I', ROOT / 'native', '-c', ROOT / f'native/{name}.cpp'],
+                    [ROOT / f'native/{f}' for f in (f'{name}.cpp', *CPP_NEEDS)]) for name in CPP]
+    run(['cc', '-std=gnu11', *how, '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', ROOT / 'native/play.c', code, *cpp, *(['-lstdc++'] if watched else []), '-ldl', '-lm', '-lpthread'], 'the tests')
     return out / 'check'
 
 
@@ -137,12 +143,14 @@ def libraries(abi):
     tcc, maker = source / 'third_party/tinycc', maker_parts()
     aim = [f'--target={CPU[abi]}-linux-android{LEAST}', '-fPIC', '-O2']
     pages = ['-Wl,-z,max-page-size=16384', '-Wl,--no-undefined', '-Wl,--build-id=none', '-s']
-    code = [native / f for f in ('phone.c', 'walk.c', 'hurry.c', 'gpu.c', 'make.c')]
+    code = [native / f for f in ('phone.c', 'walk.c', 'play.c', 'hurry.c', 'gpu.c', 'make.c')]
+    cpp = [compiled(out / f'{name}.o', [tools / 'clang++', *aim, '-std=c++17', '-ffp-contract=off', '-fvisibility=hidden', '-fno-exceptions', '-fno-rtti', '-Wall', '-Wextra', '-Werror', '-I', native,
+                                        '-c', native / f'{name}.cpp'], [native / f for f in (f'{name}.cpp', *CPP_NEEDS)]) for name in CPP]
     of_goose = [f for f in files_in(source / 'src') if f.suffix in ('.h', '.c')]
     return dict(zip(('libkontinuum.so', 'libmaker.so', 'libgoosec.so'), many([
         (compiled, out / 'libkontinuum.so', [tools / 'clang', *aim, '-std=gnu11', '-ffp-contract=off', '-fvisibility=hidden', '-w', '-shared', '-Wl,-soname,libkontinuum.so', *pages,
-                                             '-I', gen, '-I', headers, *code, gen / 'check.c', '-landroid', '-llog', '-lm', '-ldl'],
-         [*code, native / 'gpu.h', native / 'make.h', gen / 'check.c', gen / 'check.h', gen / 'shaders.inc']),
+                                             '-I', gen, '-I', headers, *code, gen / 'check.c', *cpp, '-landroid', '-llog', '-lm', '-ldl'],
+         [*code, *cpp, native / 'gpu.h', native / 'gpu_shaders.inc', native / 'make.h', gen / 'check.c', gen / 'check.h', gen / 'shaders.inc']),
         (compiled, out / 'libmaker.so', [tools / 'clang', *aim, '-std=gnu11', '-fvisibility=hidden', '-w', '-shared', '-Wl,-soname,libmaker.so', *pages, '-D_GNU_SOURCE', '-DONE_SOURCE=1',
                                          f'-DTCC_TARGET_{"ARM64" if abi == "arm64-v8a" else "X86_64"}', '-I', maker, '-I', source / 'src', '-I', tcc, native / 'maker.c', tcc / 'libtcc.c', '-lm', '-ldl'],
          [native / 'maker.c', native / 'make.h', maker / 'config.h', maker / 'jit_symbols.inc']),
@@ -226,7 +234,7 @@ def check(file, abi, version):
         raise Failed(f'the signature is not right:\n{said}')
     run([tools / 'zipalign', '-c', '-P', '16', '4', file], 'checking the alignment')
     about = run([tools / 'aapt2', 'dump', 'badging', file], 'reading the manifest')
-    for want in (f"name='{PACKAGE}'", f"versionName='{version}'", f"minSdkVersion:'{LEAST}'", f"targetSdkVersion:'{TARGET}'", f"launchable-activity: name='{PACKAGE}.CheckActivity'", f"native-code: '{abi}'"):
+    for want in (f"name='{PACKAGE}'", f"versionName='{version}'", f"minSdkVersion:'{LEAST}'", f"targetSdkVersion:'{TARGET}'", f"launchable-activity: name='{PACKAGE}.StartActivity'", f"native-code: '{abi}'"):
         if want not in about:
             raise Failed(f'the manifest lacks {want}:\n{about}')
     if 'uses-permission' in about or 'application-isGame' in about:

@@ -3,17 +3,21 @@
 
   phone.py on                 starts the phone (needs Linux with /dev/kvm, 3 GB of memory, 3 GB in the temporary folder). It ends by itself 20 minutes after its last use
   phone.py check [folder]     installs build/kontinuum-check-emulator.apk, runs the whole check, takes pictures on the way and saves the report
+  phone.py kosmos [folder]    plays with real fingers: a new kosmos, zooms in, carves, adds, zooms on with the plus key, out to space, home, closes it, opens it again. Is all of it there?
+  phone.py walk [folder]      walk mode of Stage 0: walks, runs until it is fast, turns, lets go, goes back. Does it move, and does it stop? The speed stands in the pictures
   phone.py leave              starts the check, goes to the home screen in the middle, comes back, and starts it again
   phone.py off                ends the phone and deletes everything about it
 
 Its graphics chip is made of software, so the speeds say nothing about a real phone.
 """
+import html
 import json
 import os
 import re
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -182,15 +186,50 @@ class Device:
     def log(self):
         return self.adb('logcat', '-d', '-v', 'tag', '-s', 'kontinuum:V', 'AndroidRuntime:E', 'libc:F', 'DEBUG:F', check=False)
 
-    def tap(self, words):
-        """Taps a button by its words."""
+    def words(self):
+        """What stands on the screen: a list of texts, and where each one is."""
         self.shell('uiautomator dump /sdcard/ui.xml')
         tree = self.shell('cat /sdcard/ui.xml')
-        found = re.search(r'text="' + re.escape(words) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tree, re.I)
+        return [(html.unescape(t), ((int(a) + int(c)) // 2, (int(b) + int(d)) // 2)) for t, a, b, c, d in
+                re.findall(r'text="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tree) if t]
+
+    def place(self, words):
+        found = [(t, at) for t, at in self.words() if t.lower() == words.lower()]
         if not found:
-            raise RuntimeError(f'no button {words!r}: {re.findall(r"text=.([^" + chr(34) + "]+)", tree)[:20]}')
-        a, b, c, d = map(int, found.groups())
-        self.shell(f'input tap {(a + c) // 2} {(b + d) // 2}')
+            raise RuntimeError(f'no button {words!r}: {[t for t, _ in self.words()][:20]}')
+        return found[0][1]
+
+    def tap(self, words):
+        """Taps a button by its words."""
+        x, y = self.place(words)
+        self.shell(f'input tap {x} {y}')
+
+    # Several fingers at once: only the console of the virtual phone can do that.
+    def fingers(self, *steps):
+        """Each step says where the fingers are, in 1/1000 of the screen. A finger that is missing in a step has left."""
+        down, number = {}, 0
+        for places in (*steps, ()):
+            words = []
+            for i in [i for i in down if i >= len(places)]:
+                words += [f'EV_ABS:ABS_MT_SLOT:{i}', 'EV_ABS:ABS_MT_TRACKING_ID:-1']
+                del down[i]
+            for i, (x, y) in enumerate(places):
+                words.append(f'EV_ABS:ABS_MT_SLOT:{i}')
+                if i not in down:
+                    number += 1
+                    down[i] = number
+                    words += [f'EV_ABS:ABS_MT_TRACKING_ID:{number}', 'EV_ABS:ABS_MT_PRESSURE:500']
+                words += [f'EV_ABS:ABS_MT_POSITION_X:{int(x * 32.767)}', f'EV_ABS:ABS_MT_POSITION_Y:{int(y * 32.767)}']
+            self.adb('emu', 'event', 'send', *words, 'EV_SYN:0:0')
+
+    def pinch(self, x, y, near, far, steps=12):
+        """Two fingers above each other, first `near` away from the middle, then `far`."""
+        self.fingers(*[((x, y - d), (x, y + d)) for d in (near * (far / near) ** (i / steps) for i in range(steps + 1))])
+
+    def keep(self, words, seconds):
+        """Holds a button for so long."""
+        x, y = self.place(words)
+        self.shell(f'input swipe {x} {y} {x} {y} {int(seconds * 1000)}')
 
     def begin(self):
         self.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
@@ -242,6 +281,131 @@ def check(folder):
     print(text)
 
 
+KEYS = {'look': (475, 954), 'add': (614, 954), 'carve': (753, 954), 'small': (475, 889), 'middle': (614, 889), 'large': (753, 889), 'plus': (903, 739), 'minus': (903, 804)}     # drawn, without words
+
+
+def pixels(phone):
+    """The picture between the words at the top and the controls at the bottom, without the edges."""
+    raw = phone.adb('exec-out', 'screencap', raw=True)
+    width, height = struct.unpack('<II', raw[:8])
+    raw = raw[-4 * width * height:]
+    return b''.join(raw[4 * y * width:4 * (y + 1) * width:4] for y in range(height // 5, height * 7 // 10, 3))
+
+
+def kosmos(folder):
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+    number = 0
+
+    def seen(name, seconds=6):                                                  # the picture gets fine first: this chip is slow
+        nonlocal number
+        time.sleep(seconds)
+        phone.shot(folder / f'kosmos-{number}-{name}.png')
+        number += 1
+        said = [t for t, _ in phone.words() if 'wide' in t or 'pictures' in t]
+        print(f'{name}: {", ".join(said)}', flush=True)
+        if re.search(r'Fatal signal.*kontinuum\)|FATAL EXCEPTION[\s\S]{0,300}kontinuum', phone.log()):
+            raise RuntimeError(phone.log()[-6000:])
+
+    def starts(name):
+        begun = time.time()
+        while not any('pictures' in t for t, _ in phone.words()) and time.time() - begun < 60:
+            time.sleep(0.3)
+        print(f'{name}: the first numbers after {time.time() - begun:.0f} s', flush=True)
+
+    def key(name, seconds=0.0):
+        x, y = KEYS[name]
+        phone.shell(f'input swipe {x * 720 // 1000} {y * 1600 // 1000} {x * 720 // 1000} {y * 1600 // 1000} {int(1000 * seconds) + 60}')
+
+    phone.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
+    phone.shell(f'pm clear {APP}; logcat -c; am start -W -n {APP}/.StartActivity')
+    time.sleep(2)
+    phone.tap('New kosmos')
+    starts('new')
+    seen('home')
+    for _ in range(3):
+        phone.pinch(500, 600, 40, 160)
+    seen('zoomed-in')
+    key('carve')
+    phone.fingers(*[((250 + 40 * i, 480 + 5 * abs(6 - i)),) for i in range(13)])
+    key('add')
+    phone.fingers(*[((300 + 35 * i, 640 - 3 * i),) for i in range(13)])
+    key('look')
+    seen('carved-and-added')
+    key('plus', 6)
+    seen('plus-key')
+    key('carve')
+    phone.fingers(*[((400 + 20 * i, 420 + 20 * i),) for i in range(11)])
+    key('look')
+    seen('carved-there')
+    before = pixels(phone)
+    phone.tap('Back')
+    time.sleep(3)
+    phone.shot(folder / 'kosmos-list.png')
+    entry = next(t for t, _ in phone.words() if t.startswith('Kosmos 1'))
+    print('the list says:', ' '.join(entry.split()))
+    if not any(t == 'Copy report' for t, _ in phone.words()):
+        sys.exit('WRONG: there is no report to copy')
+    phone.tap(entry)
+    starts('again')
+    seen('opened-again', 12)
+    after = pixels(phone)
+    other = 100 * sum(abs(a - b) > 24 for a, b in zip(before, after)) / len(before)
+    print(f'{other:.1f} % of the pixels are not as before')
+    key('minus', 12)
+    seen('out')
+    key('minus', 25)
+    seen('space')
+    phone.tap('Home')
+    seen('home-again', 10)
+    phone.tap('Back')
+    time.sleep(3)
+    print(re.sub(r'^I/kontinuum: ', '', phone.log()[phone.log().rfind('KONTINUUM'):], flags=re.M))
+    if other > 5:
+        sys.exit('WRONG: the kosmos does not look as before')
+
+
+def walk(folder):
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def seen(name):
+        phone.shot(folder / f'walk-{name}.png')
+        if re.search(r'Fatal signal.*kontinuum\)|FATAL EXCEPTION[\s\S]{0,300}kontinuum', phone.log()):
+            raise RuntimeError(phone.log()[-6000:])
+        return pixels(phone)
+
+    def hold(x, y, seconds, name):                                              # the stick stays where it is while the picture is taken
+        a, b = 172, 923                                                         # the middle of the stick
+        send = lambda *words: phone.adb('emu', 'event', 'send', *words, 'EV_SYN:0:0')
+        at = lambda x, y: (f'EV_ABS:ABS_MT_POSITION_X:{int(x * 32.767)}', f'EV_ABS:ABS_MT_POSITION_Y:{int(y * 32.767)}')
+        send('EV_ABS:ABS_MT_SLOT:0', 'EV_ABS:ABS_MT_TRACKING_ID:77', 'EV_ABS:ABS_MT_PRESSURE:500', *at(a, b))
+        send('EV_ABS:ABS_MT_SLOT:0', *at(x, y))
+        time.sleep(seconds)
+        said = seen(name)
+        send('EV_ABS:ABS_MT_SLOT:0', 'EV_ABS:ABS_MT_TRACKING_ID:-1')
+        return said
+    phone.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
+    phone.shell(f'pm clear {APP}; logcat -c; am start -W -n {APP}/.StartActivity')
+    time.sleep(2)
+    phone.tap('Walk around')
+    time.sleep(12)
+    first = seen('begin')
+    hold(172, 900, 4, 'half-way')
+    hold(172, 870, 9, 'beyond-the-ring')
+    phone.fingers(*[((400 + 25 * i, 500),) for i in range(13)])
+    time.sleep(5)
+    still = seen('turned-and-stopped')
+    time.sleep(3)
+    later = seen('later')
+    other = lambda one, two: 100 * sum(abs(a - b) > 24 for a, b in zip(one, two)) / len(one)
+    print(f'{other(first, still):.1f} % of the pixels are new after the walk, {other(still, later):.1f} % change while it stands')
+    phone.tap('Back')
+    time.sleep(2)
+    if not any(t == 'New kosmos' for t, _ in phone.words()) or other(first, still) < 5 or other(still, later) > 5:
+        sys.exit('WRONG: it does not walk, does not stop, or does not go back')
+
+
 def leave():
     phone = device()
     phone.begin()
@@ -268,6 +432,10 @@ if __name__ == '__main__':
         switch_off()
     elif args[:1] == ['check']:
         check(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
+    elif args[:1] == ['kosmos']:
+        kosmos(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
+    elif args[:1] == ['walk']:
+        walk(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
     elif args == ['leave']:
         leave()
     else:

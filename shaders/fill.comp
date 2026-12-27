@@ -10,11 +10,11 @@
 #include "common.glsl"
 #include "relief.glsl"
 layout(local_size_x = 64) in;
-shared uint many, first, mine[64];
+shared uint many, first, mine[64], worked, first_worked, mine_worked[64];
 
 void main() {
     uint job = gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
-    if (me == 0u) many = 0u;
+    if (me == 0u) many = worked = 0u;
     barrier();
     if (job < control.fills) {
         uint e = list[AT_SUN - 1u - job];
@@ -22,25 +22,27 @@ void main() {
         int i = pc.at_now + place(pixel);
         uvec2 a = seen[pc.at_now + place(pixel - side)], b = seen[pc.at_now + place(pixel + side)];
         uint one = a.y | b.y, both = a.y & b.y;
-        if ((both & EMPTY) != 0u && (one & GUESS) == 0u) seen[i] = uvec2(0u, EMPTY);
+        if ((both & EMPTY) != 0u && (one & GUESS) == 0u) seen[i] = uvec2(0u, EMPTY | one & POOR);
+        else if ((one & GUESS) == 0u && (one & WORKED) != 0u) mine_worked[atomicAdd(worked, 1u)] = e & 0x1fffffu;       // a real ray has to look: this rule knows nothing of the hand
         else if ((one & GUESS) == 0u) {
-            float near = deep_of(a.x), far = deep_of(b.x), apart = max(near, far) / min(near, far);
+            float near = deep_of(a.x), far = deep_of(b.x), apart = exp2(min(abs(near - far), 9.0));
             bool found = false;
             if ((one & EMPTY) == 0u && apart < 1.7) {                           // not one hill behind the other
                 Camera c = cameras[pc.now];
                 vec3 d = along(c, vec2(pixel) + 0.5);
-                float len = length(d), t = 2.0 * len / (1.0 / near + 1.0 / far), off;
+                float len = length(d), t, off;
+                int w = split(near + 1.0 - log2(1.0 + exp2(near - far)) + log2(len), t);        // 1 / it is in the middle between 1 / near and 1 / far
                 d /= len;
-                uint look = on_ground(uvec3(c.eye.xyz), pc.reach, d, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, off);
+                uint look = on_ground(w, d, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, off);
                 vec3 n = direction(look);
                 found = abs(off) < 2.0 && dot(n, d) < 0.0;
                 if (found) {
-                    vec3 sun = vec3(pc.a, pc.b, pc.c);                          // a stone that faces away from the sun is dark, but that says nothing about shadow here
+                    vec3 sun = HERE.sun_to.xyz;                          // a stone that faces away from the sun is dark, but that says nothing about shadow here
                     bool away_a = dot(direction(a.y), sun) <= 0.0, away_b = dot(direction(b.y), sun) <= 0.0;
                     uint light = LENT | one & POOR | (away_a && !away_b ? b.y : away_b && !away_a ? a.y : both) & LIT | one & UNLIT;
                     if (dot(n, sun) <= 0.0) light = one & POOR;
                     else if ((away_a && away_b || !away_a && !away_b && ((a.y ^ b.y) & LIT) != 0u) && (one & UNLIT) == 0u) { light = UNLIT | one & POOR; mine[atomicAdd(many, 1u)] = e & 0x1fffffu; }     // one is in the light, the other is not
-                    seen[i] = uvec2(pack_where(t / len, vec2(0.5)), look | light | (abs(off) > 0.25 ? POOR : 0u));      // half a pixel off: a ray has to look
+                    seen[i] = uvec2(pack_where(log2(t / len) + float(STEP * w), vec2(0.5)), look | light | (abs(off) > 0.25 ? POOR : 0u));      // half a pixel off: a ray has to look
                 }
             }
             if (!found) {                                                       // the farther of the two: what comes into sight was behind. And a ray has to look
@@ -55,6 +57,12 @@ void main() {
         uint from = first + 63u >> 6, to = first + many + 63u >> 6;
         if (to > from) atomicAdd(control.sun_x, to - from);
     }
+    if (me == 0u && worked > 0u) {
+        first_worked = atomicAdd(control.edits, worked);
+        uint from = first_worked + 63u >> 6, to = first_worked + worked + 63u >> 6;
+        if (to > from) atomicAdd(control.edit_x, to - from);
+    }
     barrier();
+    if (me < worked) list[AT_EDITS + first_worked + me] = mine_worked[me];
     if (me < many) list[AT_SUN + first + me] = mine[me];
 }

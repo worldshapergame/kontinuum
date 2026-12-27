@@ -42,7 +42,7 @@ fn over_the_ball(metres: f64, to_right: f64, to_ahead: f64) {
     w.up = new_up;
     w.side = rays::unit(rays::cross(turned, new_up));
     w.ahead = rays::cross(new_up, w.side);
-    w.sun = rays::unit(w.up * 0.22 + w.side * 0.85 + w.ahead * 0.3);
+    rays::sun_at(w.up * 0.22 + w.side * 0.85 + w.ahead * 0.3);
 }
 
 // How much faster than SLOWEST, as a logarithm, with the finger `out` rings from the middle.
@@ -51,15 +51,14 @@ fn growth(out: f64) -> f64 {
     return if out < 1 { GENTLE * out + (all - GENTLE) * pow(out, LATE) } else { all + log(FARTHEST / AT_RING) * (1 - 1 / out) };
 }
 
-fn move(dt: f64) {
-    yaw = (yaw + finger(4)) % (2 * PI);
-    pitch = clamp(pitch + finger(5), -1.55, 1.55);
-    let x = finger(0); let y = finger(1);
+// What the stick and the arrows want: metres a second along the ground and up, for an eye 1.7 m above the ground. Used by the kosmos, too (src/kosmos.goose), where it is made as
+// much smaller or larger as the eye is.
+struct Drive { flat: f64, lift: f64 }
+fn drive(x: f64, y: f64, up: f64, dt: f64) -> Drive {
     let out = sqrt(x * x + y * y);
     let soft = min(1.0, 16 * dt);
     right += ((if out > 0 { x / max(out, 0.0001) } else { 0.0 }) - right) * soft;
     ahead += ((if out > 0 { y / max(out, 0.0001) } else { 0.0 }) - ahead) * soft;
-    let up = finger(2) - finger(3);
     rise += (up - rise) * min(1.0, 12 * dt);
     // At the ring and anywhere beyond it, the speed doubles every second. The owner: one second after a drag to any place, never more than 10 km/s.
     more = if out >= RING { min(more + dt * log(2.0), MOST) } else { 0.0 };
@@ -69,7 +68,15 @@ fn move(dt: f64) {
     let speed = exp(quick);
     let lift = max(min(CLIMB * exp(min(climbing / CLIMB_TWICE * log(2.0), MOST - 2)), 1e300), if out > 0 { speed } else { 0.0 }) * rise;
     let push = sqrt(right * right + ahead * ahead);
-    let flat = if push > 0.001 { speed * min(push, 1) } else { 0.0 };
+    return Drive { if push > 0.001 { speed * min(push, 1) } else { 0.0 }, lift };
+}
+fn stand_still() { right = 0; ahead = 0; rise = 0; quick = log(SLOWEST); more = 0; climbing = 0; step = 0; }
+
+fn move(dt: f64) {
+    yaw = (yaw + finger(4)) % (2 * PI);
+    pitch = clamp(pitch + finger(5), -1.55, 1.55);
+    let d = drive(finger(0), finger(1), finger(2) - finger(3), dt);
+    let flat = d.flat; let lift = d.lift;
     // The stick is turned with the camera of this very picture, as in Trivox: forward is where one looks, and turning bends the way at once.
     let c = cos(yaw); let s = sin(yaw);
     if flat > 0 { over_the_ball(flat * dt, right * c + ahead * s, ahead * c - right * s); }
@@ -77,29 +84,6 @@ fn move(dt: f64) {
     if abs(rise) > 0.001 { height = clamp(height + lift * dt, BOTTOM - ground, TOP - ground); }
     step = (flat + abs(lift)) * dt;
     tell_speed(max(flat, abs(lift)));
-}
-
-fn used() -> f64 { phone::word(phone::CONTROL, 0) as f64 / rays::world.most }
-// The stone must leave room for walking, or it would have to be made anew again and again. If this view needs too much, its voxels get larger.
-fn make_stone(here: const rays::Pose[:], most: f64, fine: f64) {
-    var f = fine;
-    for go in 4 {
-        rays::build_at(here, most, f);
-        if used() < 0.6 { break; }
-        f *= 1.6;
-    }
-    made_at = phone::now();
-}
-var made_at: f64 = 0;
-
-// The memory for the stone is nearly full: it is made anew from here, while the newest picture stays. That one picture takes longer.
-fn fresh_stone(fine: f64) {
-    phone::idle();
-    let places = rays::world.places; let slot = rays::world.slot;
-    rays::world.places = [places[slot], 2 * rays::world.room];
-    let here = [rays::world.pose];
-    make_stone(here[..], if step > 1 { 0.05 } else { 0.25 }, fine);
-    rays::world.places = places; rays::world.slot = slot;
 }
 
 fn show() -> bool {
@@ -110,19 +94,19 @@ fn show() -> bool {
 
 // 1: something did not work, `phone::trouble` says what. 2: the person left.
 fn run() -> i32 {
-    phone::say("Walk", "Making the stone …");
+    phone::say("Walk", "One moment …");
     if !phone::gpu_open() { return 1; }
     let software = phone::gpu_software();
-    if !rays::open(software) || !rays::find_ground() || !phone::screen_open() { return 1; }
+    if !rays::open(software, true) || !rays::find_ground() || !phone::screen_open() { return 1; }
     if software { hold::goal = 250; }
     phone::wish(2);
     height = 1.7; yaw = 0; pitch = -0.1;
-    right = 0; ahead = 0; rise = 0; quick = log(SLOWEST); more = 0; climbing = 0; step = 0;
+    stand_still();
     finger(4); finger(5);                          // forget what was turned before
     var h = hold::Hold { .. };
-    rays::set_size(hold::least_size());      // it grows by itself where the chip is fast enough
+    rays::set_size(hold::first_size());      // from there it grows or shrinks by itself
     let here = [place()];
-    make_stone(here[..], 4, 1);
+    rays::build_at(here[..], 0.5, 1);
     if phone::begin() { rays::picture(rays::Share { .. }, true, false); phone::end(); }
     phone::say("Walk", "");
     let start = phone::now();
@@ -130,14 +114,13 @@ fn run() -> i32 {
     var k = 0;
     var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];                    // of the last eight pictures
     while !phone::stopped() {
-        if used() > 0.8 && phone::now() - made_at > 1 { fresh_stone(h.fine); k = 0; }
         if !phone::frame() { return if phone::stopped() { 2 } else { 1 }; }
         if k >= 3 {                          // the picture three before this one is finished now
             let turn = rays::world.turn - 3;
             let i = (turn & 7) as i64;
             var ms: f64[7] = [0; 7];
             for j in 7 { ms[j] = phone::ms(j as! i32); }
-            hold::learned(h, ms, rays::count_of(turn), pixels[i], rooms[i]);
+            if turn != rays::world.jumped { hold::learned(h, ms, rays::count_of(turn), pixels[i], rooms[i]); }
         }
         let s = hold::choose(h);
         let dt = clamp(floor((phone::now() - start - t) * 120 + 0.5), 1, 12) / 120;

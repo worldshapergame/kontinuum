@@ -40,9 +40,9 @@ Voxels get larger only for the moments when 120 FPS needs it, and return to one 
 ## The tree (instead of chunks)
 
 - The whole cosmos is one tree. Every cell splits into 4 x 4 x 4 smaller cells, again and again.
-- One tree node is 12 bytes: which of its 64 cells hold something, and where to find them. In the app of Stage 0 it has 16, with a colour and a slope for each node.
+- One tree node is 16 bytes: which of its 64 cells hold something, where to find them, a colour and a slope. The plan was 12.
 - No world chunks, no render distance, no last level.
-- In memory there is only the part that someone can notice now. When you zoom in, cells split. When you leave, they are forgotten, because the rule can make them again.
+- In memory there is only the part that someone can notice now. When you zoom in, cells split. When you leave, they are forgotten, because the rule can make them again. **Built in Stage 1:** two halves of 64 MB take turns, and moving over is spread over many pictures.
 
 I measured this with a planet that has relief at every size (`evidence/`):
 
@@ -52,9 +52,11 @@ I measured this with a planet that has relief at every size (`evidence/`):
 
 ## How big and how small
 
-- A place is three whole numbers of 256 bits each.
-- The largest place is about 4 x 10^28 metres, some 45 times the width of the observable universe.
-- The smallest step is about 7 x 10^-49 metres, far below anything physics has a name for.
+Built in Stage 1. [How it works](13-THE-ENDLESS-STONE.md#the-zoom).
+
+- A place is three whole numbers of 4,224 bits each. The plan was 256, and you would have come to its end after half a minute of zooming.
+- The largest place is 10^27 metres away, about the width of the observable universe.
+- The smallest step is 10^-1177 metres. Physics has no name for anything below 10^-35.
 - It is one constant in the source. A mod can make it longer, so there is no true end.
 - The graphics chip never sees these huge numbers. It gets places relative to your eye, one size level at a time. That is why nothing shakes far from the start point.
 
@@ -65,6 +67,8 @@ You chose **view and hand**. When you zoom:
 - **your view** goes closer or farther, without end
 - **your hand** follows, so you carve a grain of sand or a mountain with the same finger
 - **your body** keeps its size and its place. You never become tiny or gigantic, and other players always see you at normal size.
+
+In Stage 1 there is no body yet (that is Stage 7). **Home** brings your view back to where it would stand.
 
 ## Always on the grid, also when things turn
 

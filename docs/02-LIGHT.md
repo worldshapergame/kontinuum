@@ -31,6 +31,8 @@ How right the picture is, was compared pixel by pixel with one where every pixel
 **2. Light lives in the world, not in the picture.**
 Every visible patch of the world remembers the light that reaches it. When you turn around, the light is already there.
 
+**Built in Stage 1, but smaller than that:** only what is on the screen is remembered. It goes along with its stone from picture to picture. What comes back into view starts new, with six rays at once for each patch, and gets smoother in the next pictures. Whether that is enough for your eyes, you will see on your phone.
+
 **3. A few new light rays in each picture.**
 In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On your phone they took 6.7 ms, and 1.1 was the plan.
 
@@ -38,7 +40,7 @@ In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On you
 
 **In 0.1.2 new pixels borrowed light from the pixel beside them. That was a mistake:** on your phone it [pulled shadows along](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches) when you turned. **Since 0.1.4 nothing borrows light.** Each new place asks the sun itself, and once more when its stone has become fine.
 
-This is still only the direct light of one sun. Bounced light comes in Stage 1.
+**Since Stage 1 (0.2.0) light also bounces.** For each patch of 8 x 8 pixels the app keeps how much light comes, and from which side. So each pixel in it gets the light for its own slope. The rays that bounce are as wide as 3 degrees, so each is done after a few steps: about half the work of a normal ray.
 
 - Some go to the sun or a lamp. That gives real shadows.
 - Some bounce. Where they land, they read the remembered light. So light bounces on and on, over several pictures, without extra rays.
@@ -72,5 +74,7 @@ Specter follows eight colours of light. On the phone we use three wide ones, bec
 ## Honest limits
 
 - After a sudden change (an explosion, a lamp switched on) the light needs some pictures to settle. It starts soft and gets sharp.
+- A very weak light of the stars is made up (at most 1.5 % of the sun). Without it, a hole on the night side would be pure black.
+- The filter of step 5 and the upscaler of Qualcomm are not built. Bounced light is smooth because it is mixed between nine patches, and the enlarging is that of Stage 0.
 - Mirrors and clear glass need extra rays. On the phone they will be less sharp than on the PC.
 - Trivox is not used as a reference.

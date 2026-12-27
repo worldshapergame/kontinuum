@@ -51,20 +51,20 @@ void main() {
     else at = vec2(along_edge + float(pc.lead_x) * out_there / max(beyond, 1.0), wide > 0.0 ? size.y + out_there : -out_there);
 
     Camera c = cameras[pc.now];
-    vec3 d = normalize(along(c, at)), sun = vec3(pc.a, pc.b, pc.c);
-    uvec3 eye = uvec3(c.eye.xyz);
-    float pixel = c.ahead.w;
-    Found f = walk(eye, d, 0.0, 0.0, pixel * pc.fine, common_with(eye, eye));
+    vec3 d = normalize(along(c, at)), sun = HERE.sun_to.xyz;
+    float pixel = c.ahead.w, l = empty_until(d), off;
+    Found f = Found(SKY, 0, 0u, false, 0, 0, 0);
+    if (l < 1e29) f = look_from_eye(d, l, pixel * pc.fine);
 #ifdef TELL
     atomicAdd(told[11], uint(f.steps)); atomicAdd(told[12], uint(f.reads)); atomicAdd(told[13], 1u);
 #endif
     if (f.missing) atomicAdd(control.scouts_missing, 1u);
-    vec3 n = f.t < 1e29 && !f.missing ? direction(fine_look(eye + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * pixel * f.t)) : -sun;
+    vec3 n = f.t < 1e29 && !f.missing ? direction(on_ground(f.w, d, f.t, f.t, f.t, 1.0, 2.0 * pixel, 1, off)) : -sun;
     if (dot(n, sun) > 0.0) {                            // the same light ray as in sun.comp
         atomicAdd(suns, 1u);
         float size = pixel * f.t;
-        uvec3 start = eye + uvec3(ivec3(floor(d * f.t + n * (8.0 * size + 3.0))));
-        Found s = walk(start, sun, 0.0, 4.0 * size, max(4.0 * pixel, 0.0093), common_with(eye, start));
+        uvec3 start = WINDOW(f.w).eye + uvec3(ivec3(floor(d * f.t + n * (8.0 * size + 3.0))));
+        Found s = to_sun(f.w, start, f.t, 4.0 * size, 4.0 * pixel);
         if (s.missing) atomicAdd(control.scouts_missing, 1u);
 #ifdef TELL
         atomicAdd(told[11], uint(s.steps)); atomicAdd(told[12], uint(s.reads)); atomicAdd(told[14], 1u);

@@ -2,7 +2,9 @@
 
 New in version 0.1.3, steering repaired in 0.1.5, gentler speed since 0.1.6 and again since 0.1.7. You move through the stone, and no test runs. It is a small extra of Stage 0, not Stage 1.
 
-**Start it:** open the app and tap **Walk around**. The button is under "Copy report", and on the first page when there is no report yet. "Back" at the top left ends it.
+**Start it:** open the app and tap **Walk around**, below the list of your kosmoses. "Back" at the top left ends it.
+
+**In a kosmos** the stick, the arrows and the speeds are the same, measured by how large you are. [The endless stone](13-THE-ENDLESS-STONE.md).
 
 ## The controls
 
@@ -51,9 +53,12 @@ The knob stops at the ring, as in Trivox, but your finger may go on.
 - **You go round the moon.** It is 1,900 km wide, so at high speed you circle it, again and again. Above some thousand km/s each picture shows another place, and it looks like noise.
 - **The sun comes along,** so it never gets dark.
 - **Hills are up to about 1.5 km high.** Hold ▲ for some seconds before you go fast, or you race through the inside of them.
-- **The highest place is 98 km up.** The cube that holds the stone ends there.
-- **The finest detail is half a millimetre.** Endless zoom is Stage 1.
-- **A short stop now and then.** The memory for the stone holds 128 MB. When it is nearly full, the stone is made anew around you, usually in about a quarter of a second.
+- **The highest place is 98 km up.** In a kosmos there is no such end.
+- **There is no zoom here.** That is in a [kosmos](13-THE-ENDLESS-STONE.md).
+
+## What changed in 0.2.0
+
+- **Only the picture and the memory.** Light bounces now, shadows have a soft edge, and the stone is thrown away bit by bit where nobody sees it. So the short stops are gone. Stick, buttons, looking around and speeds are exactly those of 0.1.7.
 
 ## What changed in 0.1.8
 

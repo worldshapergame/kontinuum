@@ -1,47 +1,30 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: small work for one thread, between the large ones. flags 1: start a new tree. flags 4: groups for the wishes, and the numbers of this picture
-// for the processor. flags 8: begin a picture: empty lists, and the nodes around the eye.
-#define NODES_W
+// Small work for one thread, between the large ones. flags 4: groups for the wishes, and the numbers of this picture for the processor. flags 8: begin a picture: empty lists.
+// flags 2, too: the wishes are for the tree that still grows.
 #define CONTROL_W
-#define WISH_W
 #define TOLD_W
 #include "common.glsl"
 layout(local_size_x = 1) in;
 void main() {
-    if ((pc.flags & 1) != 0) {                                                  // node 0 is the whole cube; it is the first wish
-        control.nodes_used = FIRST_CHILD; control.nodes_full = 0u; control.asked_lost = 0u; control.made = 0u;
-        nodes[0] = uvec4(0u, 0u, ASKED, 0u);
-        wish[0] = uvec4(0u, 0u, 0u, 0u);
-        control.asked = 1u; control.late = 0u;
-    }
     if ((pc.flags & 8) != 0) {
-        control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = 0u;
-        control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = 1u;
-        control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = 0u;
-        uvec3 p = uvec3(cameras[pc.now].eye.xyz);
-        uint node = 0u;
-        int shift = 30;
-        for (; shift >= 0; shift -= 2) {
-            control.path[shift >> 1] = node;
-            uvec4 n = nodes[node];
-            uvec3 c = p >> shift & 3u;
-            bool high = c.z > 1u;
-            uint word = high ? n.y : n.x, bit = c.x | c.y << 2 | (c.z & 1u) << 4, below = (1u << bit) - 1u;
-            if (shift == 0 || n.z < FIRST_CHILD || (word >> bit & 1u) == 0u) break;
-            node = n.z + (high ? uint(bitCount(n.x) + bitCount(n.y & below)) : uint(bitCount(n.x & below)));
-            if (nodes[node].z < LAST) break;
-        }
-        control.path_low = uint(max(shift, 0));
+        control.asked = control.late = 0u;
+        control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.edit_x = control.fills = control.edits = control.glow_x = control.glows = control.glow_rays = control.young = control.bright_sum = control.bright_count = 0u;
+        control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = control.edit_y = control.edit_z = control.glow_y = control.glow_z = 1u;
+        control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = control.grown = control.stale = 0u;
     }
     if ((pc.flags & 4) != 0) {
         uint asked = control.asked + control.late, first = min(control.asked, WISH_PART), n = first + min(control.late, WISH_PART);
         control.make_count = n; control.make_first = first; control.make_most = uint(pc.wishes);      // the coarsest places first
         control.make_x = min(n, 1024u); control.make_y = (n + 1023u) / 1024u; control.make_z = 1u;
         control.asked = control.late = 0u;
-        uint at = 512u + uint(pc.turn & 7) * 16u;                               // the last eight pictures
+        if ((pc.flags & 2) != 0) { uint at = 512u + uint(pc.turn & 7) * 32u; told[at + 17u] = control.grown; told[at + 19u] = min(asked, uint(pc.wishes)); return; }         // these were for the tree that still grows
+        uint at = 512u + uint(pc.turn & 7) * 32u;                               // the last eight pictures
         told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
         told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;
         told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 12u] = control.fills;
+        told[at + 13u] = control.edits; told[at + 14u] = control.made_now; told[at + 15u] = control.used[0]; told[at + 16u] = control.used[1]; told[at + 17u] = told[at + 19u] = 0u;
+        told[at + 18u] = control.recut; told[at + 20u] = control.stale; told[at + 21u] = control.bright_sum; told[at + 22u] = control.bright_count; told[at + 23u] = control.glows; told[at + 24u] = control.glow_rays; told[at + 25u] = control.young;
+        control.recut = 0u;
     }
 }

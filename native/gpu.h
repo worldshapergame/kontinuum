@@ -4,6 +4,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef struct { uint8_t *data; int64_t len; } Bytes;                 // a slice of Goose
 typedef struct { uint8_t *base; int64_t len; } OutHead;                // a growable list of Goose: the layout belongs to the pinned Goose v2026.6
@@ -20,10 +23,15 @@ static inline void out_text(Out out, const char *text) { out_bytes(out, text, (i
 // Everything that is written on a line of the report when something does not work.
 void trouble(const char *how, ...) __attribute__((format(printf, 1, 2)));
 extern char trouble_text[2048];
+extern char gpu_folder[512];                                        // where the compiled shaders are kept from one start to the next. Empty: nowhere
 
 // What the starter gives: the window of the phone, or nothing when it runs without one.
 extern void *gpu_window;
 bool k_stopped(void);
 void hurry_told(double start, double cpu, double gpu);              // native/hurry.c: after each picture that was shown, seconds
 void hurry_end(void);
+void *gpu_mapped(int at);                                           // a memory that the processor writes, too
 void step(const char *what, const char *name);                      // written down, so that a crash can say where it was
+#ifdef __cplusplus
+}
+#endif

@@ -1,0 +1,57 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// The memory of the tree fills up while the eye moves, and most of it is stone that nobody sees any more. So there are two trees. When the one that is used gets full, the
+// other one begins anew. These rays go to what the picture shows, through the tree that still grows (pc.tree), and ask for all stone that they miss. After some pictures it
+// has everything, takes over, and nobody sees a difference. pc.scout_at: whose turn it is.
+// FIRST: after a jump nothing of the new place is known. Then these rays go ahead of the picture, in rounds: each one finds what the last one made and asks for the next finer
+// stone. So already the first picture shows the place: a kosmos opens without loading.
+#define ASKS
+#ifdef FIRST
+#define GOES_ON
+#endif
+#define NODES_W
+#define WISH_W
+#define CONTROL_W
+#include "walk.glsl"
+#include "relief.glsl"
+layout(local_size_x = 64) in;
+shared uint missing;
+void main() {
+    uint me = gl_LocalInvocationIndex, all = uint(pc.width * pc.height);
+    if (me == 0u) missing = 0u;
+    barrier();
+    uint i = (gl_GlobalInvocationID.x + uint(pc.scout_at)) % all * 4099u % all, tile = i >> 6;       // each pixel once, and neighbours in time are far apart in the picture
+    ivec2 pixel = ivec2(tile % uint(pc.width >> 3), tile / uint(pc.width >> 3)) * 8 + ivec2(i & 7u, i >> 3 & 7u);
+#ifdef FIRST
+    uvec2 s = uvec2(pack_where(0.0, vec2(0.5)), 0u);
+#else
+    uvec2 s = seen[pc.at_now + int(i)];
+#endif
+    Camera c = cameras[pc.now];
+    bool sky = (s.y & EMPTY) != 0u;
+    vec3 d = along(c, vec2(pixel) + (sky ? vec2(0.5) : inside_of(s.x))), sun = HERE.sun_to.xyz;
+    float len = length(d), size = c.ahead.w, off;
+    d /= len;
+    float l = max(empty_until(d), sky ? 0.0 : max(deep_of(s.x) + log2(len) - 0.06, 0.0));
+    if (l < 1e29 && (!sky || (mixed(uvec3(i, pc.turn, 9)) & 3u) == 0u)) {
+        Found f = look_from_eye(d, l, size * pc.fine);
+        bool part = f.missing;
+        if (f.t < 1e29 && !f.missing && (me & 1u) == 0u) {
+#ifdef FIRST
+            vec3 n = -d;
+            float cell = exp2(float(f.shift)), far_off;
+            if (cell < 8.0 * size * f.t) n = direction(on_ground(f.w, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, 4, far_off));
+#else
+            vec3 n = direction(s.y);
+#endif
+            if (!sky && dot(n, sun) > 0.0) {
+                float wide = size * f.t;
+                uvec3 start = WINDOW(f.w).eye + uvec3(ivec3(floor(d * f.t + n * (8.0 * wide + 3.0))));
+                part = to_sun(f.w, start, f.t, 4.0 * wide, 4.0 * size).missing;
+            }
+        }
+        if (part) atomicAdd(missing, 1u);
+    }
+    barrier();
+    if (me == 0u && missing > 0u) atomicAdd(control.grown, missing);
+}

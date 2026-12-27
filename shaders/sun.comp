@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0, the new way, 4 of 4: light rays, from the points on the second list to the sun. A new point also lights the new points beside it.
+// The new way, 4 of 4: light rays, from the points on the second list to the sun. A new point also lights the new points beside it.
 #ifdef ASKS
 #define NODES_W
 #define WISH_W
@@ -8,8 +8,38 @@
 #endif
 #define SEEN_W
 #define TOLD_W
+#define EDITS
 #include "walk.glsl"
+#include "relief.glsl"
 layout(local_size_x = 64) in;
+
+// A ray stops at a full cell, and cells are up to one and a half of their size larger than the stone in them. Far away, where one cell is a whole hill, one of them alone could darken half of
+// the picture, and which one it was depended on the tree. So where a light ray stops, the rule of the ground says if there is stone. If not, the ray goes on.
+const int LOOKS = 8;
+int looks = 0;
+Found light_ray(int w, uvec3 from, float t, float size0, float size1) {
+    vec3 sun = HERE.sun_to.xyz;
+    float limit = log2(max(t, 1.0)) + float(STEP * w) + 9.0, cone = max(size1, 0.0093);
+    Found f = walk(w, from, sun, 0.0, size0, cone, limit, common_with(w, from));
+    while (f.t < 1e29 && !f.missing && looks < LOOKS) {
+        for (; w < f.w; size0 *= SMALLER) larger(from, w);
+        float cell = exp2(float(f.shift)), off;
+        vec3 r = vec3(ivec3(from - WINDOW(w).eye)) + sun * f.t;                  // from the eye
+        float len = max(length(r), 1.0), wide = max(cell, 1.0), at = len;
+        looks++;
+        if ((f.edited & EDITED) != 0u) on_edited(w, r / len, at, len, len, wide / len, 1, f.edited & ALL, off);
+        else on_ground(w, r / len, at, len, len, 1.0, wide / len, 1, off);
+        if (off <= 0.0) break;
+        float go = f.t + max(0.7 * off * wide, cell);
+        if (go > 5e8) { larger(from, w); go *= SMALLER; size0 *= SMALLER; }
+        int steps = f.steps, reads = f.reads;
+        f = walk(w, from, sun, go, size0, cone, limit, common_with(w, from + uvec3(ivec3(floor(sun * go)))));
+        f.steps += steps; f.reads += reads;
+    }
+    if (f.t > 1e29 && HERE.sun_block > limit) f.t = 0.0;
+    return f;
+}
+
 void main() {
     uint job = gl_GlobalInvocationID.x;
     if (job >= control.suns) return;
@@ -18,16 +48,15 @@ void main() {
     int i = pc.at_now + place(pixel);
     uvec2 s = seen[i];
     Camera c = cameras[pc.now];
-    vec3 n = direction(s.y), sun = vec3(pc.a, pc.b, pc.c), at = along(c, vec2(pixel) + inside_of(s.x)) * deep_of(s.x);
-    float size = c.ahead.w * length(at);
-    // 4 pixels off the ground, so that the ray does not meet the cell it starts from. Its cells may be 4 pixels large.
-    uvec3 eye = uvec3(c.eye.xyz), from = eye + uvec3(ivec3(floor(at + n * (11.0 * size + 3.0))));
-#ifdef THIN_SUN
-    float wide = 4.0 * c.ahead.w;
-#else
-    float wide = max(4.0 * c.ahead.w, 0.0093);                                   // the sun is a disc half a degree wide: far away, larger cells are fine enough
-#endif
-    Found f = walk(from, sun, 0.0, 4.0 * size, wide, common_with(eye, from));
+    vec3 d = along(c, vec2(pixel) + inside_of(s.x)), n = direction(s.y);
+    float len = length(d), l = deep_of(s.x), t, off;
+    d /= len;
+    int w = split(l + log2(len), t);
+    if (l > 28.0 && (s.y & WORKED) == 0u) on_ground(w, d, t, t * 0.97, t * 1.03, t * 0.06, 2.0 * c.ahead.w, 3, off);      // `seen` does not know such distances well enough
+    float size = c.ahead.w * t;
+    // 11 pixels off the ground, so that the ray does not meet the cell it starts from. Its cells may be 4 pixels large.
+    uvec3 from = WINDOW(w).eye + uvec3(ivec3(floor(d * t + n * (11.0 * size + 3.0))));
+    Found f = light_ray(w, from, t, 4.0 * size, 4.0 * c.ahead.w);
     uint lit = f.missing ? s.y & LIT : f.t > 1e29 ? LIT : 0u;                   // detail was missing: as before, and ask again
     if (f.missing) atomicAdd(control.missing, 1u);
     seen[i].y = s.y & ~(LIT | UNLIT | LENT) | lit | (f.missing ? UNLIT : 0u);

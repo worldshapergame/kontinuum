@@ -1,0 +1,124 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Begins a picture: finds the nodes around the eye, from the largest one down, for every window. If one is missing, it is made here and now. So rays can begin at once, also
+// after a jump into the depth of 200 levels: that is why a kosmos needs no time to load. ROOT (native/deep.h) says where it begins: large cells are the same as in the last picture.
+// In each level there are 4 x 4 x 4 cells around the eye, one for each thread. The eye is in the second or third along each axis, so they are always enough.
+// flags 1: a new tree begins. 2: it is the one that still grows.
+#define NODES_W coherent
+#define CONTROL_W coherent
+#define LISTS_W coherent
+#define TOPS_W coherent
+#define EDITS
+#include "common.glsl"
+layout(local_size_x = 64) in;
+#include "make.glsl"
+#define STONE 128u              // the node with all stone, 2^34 units wide. The next ones are 4 times wider each, and have one child
+shared uint cells[64], need[64], first, many, missing;
+
+void main() {
+    uint i = gl_LocalInvocationIndex;
+    uvec3 me = uvec3(i & 3u, i >> 2 & 3u, i >> 4);
+    Root root = ROOT;
+    int last = min(HERE.windows - 1, root.up - 30 >> 4);
+    uint marks = HERE.strokes > 0 ? EDITED | ALL : 0u;
+    if (i == 0u && (pc.flags & 2) == 0) control.made_now = 0u;
+    if ((pc.flags & 1) != 0) {
+        if (i == 0u) { control.used[pc.tree] = 320u; control.lists_used[pc.tree] = 1u; if ((pc.flags & 2) == 0) control.nodes_full = control.asked_lost = 0u; }
+        uint d = (i & 1u) + 1u, bit = d | d << 2 | (d & 1u) << 4;
+        if (i < 38u) nodes[STONE + i] = i == 0u ? uvec4(0u) : uvec4(d == 1u ? 1u << bit : 0u, d == 1u ? 0u : 1u << bit, STONE + i - 1u, 0u);
+    }
+    barrier();
+    memoryBarrierBuffer();
+    if (root.anew != 0) {
+        if (root.node != 0) nodes[uint(root.node) + i] = uvec4(0u, 0u, NEW, marks);
+        else if (i == 0u) nodes[STONE] = uvec4(0u, 0u, NEW, marks);
+    }
+    if (i == 0u && nodes[STONE].w == 0u) nodes[STONE].w = marks;
+    if (root.from >= 0) cells[i] = TOP(root.from, i);
+    else if (root.node != 0) cells[i] = uint(root.node) + i;
+    else cells[i] = int(i) == HERE.top_cell ? STONE + uint(HERE.top_level - 34 >> 1) : 0u;
+    barrier();
+    memoryBarrierBuffer();
+    for (int up = root.from >= 0 ? 30 + STEP * root.from : root.up; ; up -= 2) {   // now `cells` are 2^up units of window 0 wide
+        if (up > 0 && up == root.link && cells[i] != 0u) nodes[cells[i]] = nodes[uint(root.link_node) + i];         // here the old tree begins
+        if (up > 0 && up == root.save) {                                          // and here the next one
+            nodes[uint(root.to) + i] = cells[i] != 0u ? nodes[cells[i]] : uvec4(0u, 0u, LAST, marks);
+            cells[i] = uint(root.to) + i;
+        }
+        barrier();
+        memoryBarrierBuffer();
+        if (up >= 30 && (up - 30) % STEP == 0) {                                  // the cells of a window
+            int w = (up - 30) / STEP;
+            TOP(w, i) = cells[i];
+            if (i < 2u) mask[i] = 0u;
+            barrier();
+            if (cells[i] != 0u) atomicOr(mask[i >> 5], 1u << (i & 31u));
+            barrier();
+            if (i == 0u) { nodes[w] = uvec4(mask[0], mask[1], FIRST_CHILD, 0u); PATH(w, 15) = uint(w); }
+        }
+        if (up <= int(WINDOW(0).chain)) break;                                    // cells as large as the way to the nearest stone: from here on rays ask
+        // The next smaller cells around the eye. Which of the cells here do they lie in, and are all of those made?
+        int w = (up - 15) / STEP, size = up - STEP * w;                           // the window that shows them well: 2^15 to 2^30 of its units wide
+        Spot eye = spot(w, WINDOW(w).eye);
+        uvec3 begin = begin_of(eye, size), small = begin_of(eye, size - 2) + me & 0xffffu, inside = small & 3u, parent = (small >> 2) - begin & 0x3fffu;
+        uint of = parent.x | parent.y << 2 | parent.z << 4, bit = inside.x | inside.y << 2 | (inside.z & 1u) << 4;
+        bool high = inside.z > 1u;
+        if (i == 0u) missing = 0u;
+        need[i] = 0u;
+        barrier();
+        uint node = cells[of];
+        if (node != 0u && nodes[node].z < FIRST_CHILD) { atomicOr(need[of], 1u); atomicOr(missing, 1u); }
+        barrier();
+        if (missing != 0u) {
+            for (uint k = 0u; k < 64u; k++) if (need[k] != 0u) {
+                uvec3 it = uvec3(k & 3u, k >> 2 & 3u, k >> 4), corner = (WINDOW(w).eye >> size) + it - (corner_of(eye, size) - begin & 3u) << size;
+                cells_of(cells[k], w, corner, size, i);
+                if (i == 0u) {
+                    many = uint(bitCount(mask[0]) + bitCount(mask[1]));
+                    first = LAST;
+                    if (many > 0u) {
+                        uint at = atomicAdd(control.used[pc.tree], many);
+                        if (at + many <= uint(nodes.length())) first = at; else control.nodes_full = 1u;
+                    }
+                    if (first == LAST) many = 0u;
+                    nodes[cells[k]] = uvec4(mask[0], mask[1], first, keep_list);
+                    control.made++; control.made_now++;
+                }
+                barrier();
+                if (i < many) nodes[first + i] = uvec4(0u, 0u, NEW, keep_list);
+                barrier();
+                memoryBarrierBuffer();
+            }
+            barrier();
+        }
+        uint next = 0u;
+        if (node != 0u) {
+            uvec4 n = nodes[node];
+            uint word = high ? n.y : n.x, below = (1u << bit) - 1u;
+            if (n.z >= FIRST_CHILD && (word >> bit & 1u) != 0u) next = n.z + (high ? uint(bitCount(n.x) + bitCount(n.y & below)) : uint(bitCount(n.x & below)));
+        }
+        barrier();
+        cells[i] = next;
+        barrier();
+    }
+    barrier();
+    memoryBarrierBuffer();
+    // The nodes around the eye inside each window.
+    for (int w = int(i); w <= last; w += 64) {
+        int shift = 30;
+        uvec3 p = WINDOW(w).eye, c = p >> 30;
+        uint node = TOP(w, c.x | c.y << 2 | c.z << 4);
+        if (node != 0u && nodes[node].z >= LAST) for (shift = 28; ; shift -= 2) {
+            PATH(w, shift >> 1) = node;
+            uvec4 n = nodes[node];
+            c = p >> shift & 3u;
+            bool high = c.z > 1u;
+            uint word = high ? n.y : n.x, bit = c.x | c.y << 2 | (c.z & 1u) << 4, below = (1u << bit) - 1u;
+            if (shift == 0 || n.z < FIRST_CHILD || (word >> bit & 1u) == 0u) break;
+            node = n.z + (high ? uint(bitCount(n.x) + bitCount(n.y & below)) : uint(bitCount(n.x & below)));
+            if (nodes[node].z < LAST) break;
+        }
+        LOW(w) = uint(shift);
+    }
+    if (i == 0u && (pc.flags & 2) == 0) control.nodes_used = control.used[pc.tree];
+}

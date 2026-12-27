@@ -1,0 +1,87 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Bounced light, 2 of 2: rays from the ground into all directions above it. Where one meets stone, it takes the light that this stone gives back: what the sun sends there and
+// what other stone sends there. The last is known if the place is on the screen: so light goes on from stone to stone, from picture to picture, without more rays.
+// These rays ask for missing stone, too, after all others: much of what gives light back is not on the screen, and nobody else asks for it. Without that the light was another one after
+// each change of the tree. A ray that met missing stone counts next to nothing.
+#define GLOW_W
+#define ASKS
+#define CAN_WAIT
+#define NODES_W
+#define WISH_W
+#define CONTROL_W
+#include "walk.glsl"
+#include "relief.glsl"
+#include "glow.glsl"
+layout(local_size_x = 64) in;
+#define CONE 0.05               // these rays are wide: 3 degrees. So they are done after a few steps
+
+float comes_back(int w, uvec3 from, vec3 dir, float size, out bool missing) {                        // how much light comes from this direction
+    Found f = walk(w, from, dir, 0.0, size, CONE, float(STEP * w) + 30.0, common_with(w, from));
+    missing = f.missing;
+    if (f.t > 1e29) return stars(dir);
+    float unit = exp2(float(-STEP * (f.w - w))), cell = exp2(float(f.shift));
+    vec3 r = vec3(ivec3(from - WINDOW(w).eye)) * unit + dir * f.t, sun = HERE.sun_to.xyz;       // from the eye
+    float len = max(length(r), 1.0);
+    // On the screen? Then everything about it is known.
+    Camera c = cameras[pc.now];
+    float z = dot(r, c.ahead.xyz);
+    ivec2 tiles = ivec2(pc.width, pc.height) >> 3;
+    if (z > 1.0) {
+        ivec2 p = ivec2(floor(vec2(dot(r, c.right.xyz), -dot(r, c.up.xyz)) / (z * c.ahead.w) + 0.5 * vec2(pc.width, pc.height)));
+        if (all(greaterThanEqual(p, ivec2(0))) && p.x < pc.width && p.y < pc.height) {
+            uvec2 s = seen[pc.at_now + place(p)];
+            if ((s.y & (EMPTY | GUESS | UNLIT)) == 0u && abs(deep_of(s.x) - log2(z) - float(STEP * f.w)) < 0.05 + 2.0 * cell / len) {
+                vec3 n = direction(s.y);
+                Glow g = GLOW(pc.at_now, (p.y >> 3) * tiles.x + (p.x >> 3));
+                return dot(n, dir) > 0.3 ? 0.0 : stone_of(s.y) * (((s.y & LIT) != 0u ? SUN * max(dot(n, sun), 0.0) : 0.0) + (g.known > 0.0 ? light_on(g.light, n) : 0.0));
+            }
+        }
+    }
+    vec3 n = -dir;                                                                // where the hand was: it faces us, more or less
+    float stone = 0.46, t = len, off;
+    if ((f.edited & EDITED) == 0u) {
+        uint look = on_ground(f.w, r / len, t, len, len, 1.0, max(cell, 2.0) / len, 1, off);
+        n = direction(look); stone = stone_of(look);
+    }
+    float facing = dot(n, sun);
+    if (facing <= 0.0) return stone * 0.01;
+    uvec3 start = WINDOW(f.w).eye + uvec3(ivec3(floor(r + n * (1.8 * cell + 2.0) - dir * cell)));
+    Found shade = to_sun(f.w, start, len, 1.5 * cell, CONE);
+    missing = missing || shade.missing;
+    return shade.t > 1e29 ? stone * SUN * facing : stone * 0.01;
+}
+
+void main() {
+    uint job = gl_GlobalInvocationID.x;
+    if (job >= control.glows) return;
+    float word = glow[AT_GLOWS + int(job >> 2)].light[job & 3u];
+    int me = int(word) >> 1, rays = (int(word) & 1) != 0 ? int(YOUNG_RAYS) : 1;
+    Glow g = GLOW(pc.at_now, me);
+    ivec2 pixel = ivec2(me % (pc.width >> 3), me / (pc.width >> 3)) * 8 + ivec2(int(g.more) & 7, int(g.more) >> 3);
+    uvec2 s = seen[pc.at_now + place(pixel)];
+    Camera c = cameras[pc.now];
+    vec3 d = along(c, vec2(pixel) + inside_of(s.x)), n = direction(s.y);
+    float len = length(d), t;
+    d /= len;
+    int w = split(g.deep + log2(len), t);
+    float size = c.ahead.w * t;
+    uvec3 from = WINDOW(w).eye + uvec3(ivec3(floor(d * t + n * (11.0 * size + 3.0))));
+    vec3 side = normalize(cross(n, abs(n.x) < 0.7 ? vec3(1, 0, 0) : vec3(0, 1, 0))), up = cross(n, side);
+    vec2 dice = vec2(uvec2(mixed(uvec3(me, 7, 1)), mixed(uvec3(me, 9, 2))) & 0xffffu) / 65536.0;
+    vec4 sum = vec4(0.0);
+    float many = 0.0;
+    for (int k = 0; k < rays; k++) {
+        vec2 u = fract(dice + float((pc.turn * 4 + k) & 0xffff) * vec2(0.7548777, 0.5698403));
+        float high = u.x, flat_part = sqrt(max(1.0 - high * high, 0.0)), a = 6.2831853 * u.y;       // all directions above the ground, evenly
+        vec3 dir = side * (cos(a) * flat_part) + up * (sin(a) * flat_part) + n * high;
+        bool missing;
+        float light = min(comes_back(w, from, dir, 4.0 * size, missing), 1.0), counts = missing ? 0.05 : 1.0;      // a single very bright place must not make a whole tile flicker
+        sum += vec4(light, dir * light) * counts;
+        many += counts;
+    }
+    float all = g.known + many;
+    g.light += (sum / many - g.light) * (many / all);
+    g.known = min(all, 64.0);
+    GLOW(pc.at_now, me) = g;
+}

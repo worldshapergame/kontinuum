@@ -111,13 +111,29 @@ These lines in the report are the answers:
 
 ## Stage 1: The endless stone
 
-It starts when the speed is solved on your phone and you say so.
+**State: built as version 0.2.0. It waits for your phone.** [How to play, how it works, all numbers](13-THE-ENDLESS-STONE.md).
 
 The smallest thing that proves the engine.
 
 - **In it:** one bare planet with a sun. Zoom from a grain of its ground out to galaxy distance. Our path tracer. Carve and add. Save as a tiny kosmos. The detail control.
 - **You test:** zoom in until you are tired of it. Zoom out to space. Carve something, close the game, open it again. Look at the file size.
 - **Good when:** 120 FPS after ten minutes, no end to the zoom, no loading, a file of a few KB.
+
+| Goal | State |
+| --- | --- |
+| 120 pictures a second after ten minutes | **Only your phone can say it.** On a pretend phone with the times that yours reported, 99 of 100 pictures were in time in the worst of ten minutes, and 95 to 97 when the chip gets hot. [More](13-THE-ENDLESS-STONE.md#ten-minutes-of-play) |
+| No end to the zoom | From 10^27 m down to 10^-1177 m: nine minutes with the plus key held |
+| No loading | There is no loading picture. On the virtual phone the first picture came 1 to 2 seconds after the tap, nearly all of it for starting the graphics driver |
+| A file of a few KB | 54 bytes when new, about 14 bytes for each stroke |
+
+### Your part
+
+1. Tap **New kosmos**. Zoom in with two fingers or with **+** until you are tired of it. Then hold **−** out to space. Tap **Home**.
+2. Choose **Carve** and draw on the ground, then **Add**. Zoom into your cut.
+3. Tap **Back**. The list shows the size of the file. Open it again: is all of it still there, and is your view where it was?
+4. Play for ten minutes. Read the number of pictures a second at the top now and then, above all at the end.
+5. On the first page, tap **Copy report** and paste it here. It has a line for each minute.
+6. Tell me about: stutter, smears, blotches, softness, warmth, and whether the stone stays under your fingers.
 
 ## Stage 2: Building
 

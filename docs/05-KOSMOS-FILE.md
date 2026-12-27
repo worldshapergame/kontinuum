@@ -19,6 +19,8 @@ The file does not store what the world looks like. It stores **what your hands d
 
 A new kosmos is **under 1 KB**.
 
+**Measured in Stage 1:** a new kosmos has 54 bytes. 100 strokes with a trembling hand have 1,446 bytes, so 14 for each. With 42 more strokes on the way down to 10^-1177 m it has 3,372 bytes. Most of that is one address: down there a place has 1,177 digits in each direction, and that alone is about 1,460 bytes.
+
 ## Does it fit? I measured it
 
 I made artificial strokes, like a trembling hand, and packed them (`evidence/strokes.py`):
@@ -31,7 +33,7 @@ I made artificial strokes, like a trembling hand, and packed them (`evidence/str
 - **Under 1 MB:** yes, for about 11 busy days of building.
 - **10 MB:** about 4 months of busy days, or 1 month of extreme days. After that, the file keeps growing.
 
-Real hands may do better than my artificial ones. Stage 1 measures yours.
+Real hands may do better than my artificial ones. Stage 1 shows the size of the file on the screen while you work.
 
 ## At 10 MB it keeps growing
 
@@ -51,7 +53,7 @@ You decided: **keep growing**. 10 MB is a goal and not a wall.
 
 The rules in 1 and 5 are the same on the first day and at 100 MB. They never get stricter because a file is large.
 
-Steps 2 to 5 run when the game is idle. How much they save depends on how you build. I will not promise a number before we measure it.
+Step 1 is built, 2 to 5 are not (Stage 2 and later). They will run when the game is idle. How much they save depends on how you build. I will not promise a number before we measure it.
 
 ## The hard truth
 
@@ -61,4 +63,6 @@ No method can keep endless, all-different detail in 10 MB. That is a law of math
 
 - A new file is written completely before the old one is replaced. A crash or an empty battery cannot destroy a kosmos.
 - Every change is added at once in a small journal, so at most the last moment is lost.
+- Both are built and tested in Stage 1, also with cut, damaged and changed files and with a full memory (`tests/file.cpp`). A damaged file is kept beside the new one and not thrown away.
+- The file is written by a thread of its own. No picture waits for it.
 - Old rule versions stay in the game. So an old kosmos looks the same after an update.

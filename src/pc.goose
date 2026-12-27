@@ -5,17 +5,33 @@ import rays;
 import numbers;
 import math;
 import hold;
+import vec;
+import deep;
+import kosmos;
+import person;
 
 // Gives back how many things were wrong. `only`: 0 to 3 one view, 4 to 7 a pretend phone, 8 to 10 the memory, from 100 on a replay (all below), -1 all views.
 // `fine`: the largest voxel, in pixels.
 export fn pc_check(software: bool, only: i32, fine: f64) -> i32 {
     var text: u8[>..] = [];
-    if !phone::gpu_open() || !rays::open(software) || !rays::find_ground() { phone::trouble(text); print(text); return 1; }
+    if !phone::gpu_open() || !rays::open(software, false) || !rays::find_ground() { phone::trouble(text); print(text); return 1; }
     phone::gpu_about(text);
     print(text);
     print("the ground is ", rays::world.ground / rays::UNIT, " m above the smooth ball");
     var wrong: i32 = 0;
     let all = rays::views();
+    if only == 40000 { return person::again(software); }
+    if only > 40000 { return person::crowd(only - 40000); }
+    if only >= 30000 { return person::felt(only - 30000); }
+    if only >= 22000 { return person::endure(only - 22000, 2); }
+    if only >= 21000 { return person::endure(only - 21000, 0); }
+    if only >= 20000 { return person::endure(only - 20000, 1); }
+    if only >= 6000 { return person::deepest(only - 6000); }
+    if only >= 5000 { return person::zoomed(only - 5000); }
+    if only >= 4000 { return person::session(); }
+    if only >= 3000 { return outward(); }
+    if only >= 2000 { return hand(only - 2000); }
+    if only >= 1000 { return dive(only - 1000); }
     if only >= 100 { return replay(only / 100 - 1, (only % 100) / 10.0, fine); }
     if only >= 8 { return fits(only - 8); }
     if only >= 4 { return pretend(only - 4); }
@@ -103,7 +119,7 @@ fn fits(way: i64) -> i32 {
     return 0;
 }
 
-// A made-up phone, to see if the picture rate would hold: how long each part would take there, from what the owner's phone measured with 0.1.1.
+// A made-up phone, to see if the picture rate would hold: how long each part would take there, from what the owner's phone measured (on_phone in hold.goose).
 // 0: as measured. 1: everything twice as slow. 2: the chip lowers its clock when it has little to do. 3: it gets hot in the middle and slows down to 60 %.
 fn pretend(kind: i32) -> i32 {
     let names: const u8[:][4] = ["as measured", "twice as slow", "clock goes up and down", "gets hot"];
@@ -113,7 +129,6 @@ fn pretend(kind: i32) -> i32 {
     var h = hold::Hold { .. };
     var cost: f64[>..] = []; var pixels: f64[>..] = []; var counts: rays::Count[>..] = []; var rooms: f64[>..] = [];
     var clock = 1.0;
-    let more = 569344.0 / rays::world.room;  // the pictures here are smaller
     var k = 0;
     var ahead = 0.0;
     var wrong: i32 = 0;
@@ -136,9 +151,9 @@ fn pretend(kind: i32) -> i32 {
             if !phone::end() { return 1; }
             let c = rays::count_of(rays::world.turn - 1);
             let n = rays::world.pixels as f64;
-            let w = phone::TOLD;
-            let ns = 0.000001 * more * (if kind == 1 { 2.0 } else { 1.0 }) / clock * (if kind == 3 && counts.len > 300 { 1 / 0.6 } else { 1.0 });      // to ms
-            let one: f64[7] = [1.6 * n * ns, 1.6 * n * ns, (phone::word(w, 1) + phone::word(w, 9)) * 1.2 * ns, phone::word(w, 6) * 100.0 * ns, min(c.wishes, s.wishes) * 380.0 * ns, 0.755 * n * ns, 570000.0 * ns / more];
+            let slower = (if kind == 1 { 2.0 } else { 1.0 }) / clock * (if kind == 3 && counts.len > 300 { 1 / 0.6 } else { 1.0 });
+            var one = hold::on_phone(c, s.wishes, n);
+            for j in 7 { one[j] *= slower; }
             var sum = 0.0;
             for x in one { sum += x; cost.push(x); }
             pixels.push(n); counts.push(c); rooms.push(if s.room > 0 { s.room } else { 1e9 });
@@ -178,7 +193,7 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
     let names: const u8[:][7] = ["looking around", "turning fast", "walking fast", "slow, 0.9 m/s", "jog, 2.5 m/s", "sprint, 8 m/s", "standing still"];
     let place = [rays::moving(way, 0)];
     let made = rays::build_at(place[..], 10000, 1);
-    rays::set_size(hold::least_size());
+    rays::set_size(hold::first_size());
     var h = hold::Hold { .. };
     var cost: f64[>..] = []; var pixels: f64[>..] = []; var counts: rays::Count[>..] = []; var rooms: f64[>..] = [];
     var sums: f64[>..] = [];
@@ -221,4 +236,147 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
     if phone::begin() { rays::picture(rays::Share { all: false, .. }, true, false); phone::copy_picture(false, phone::TOLD); phone::end(); }
     phone::save(phone::TOLD, rays::world.room as i64 * 4, str("replay", way, "_", rays::world.width, "_right.rgba"));
     return 0;
+}
+
+// The zoom: goes down to the ground, always to the same point of the picture, and compares pictures on the way. steps: factors of 2.
+fn dive(steps: i64) -> i32 {
+    var wrong: i32 = 0;
+    let w = &rays::world;
+    let at = w.up * (rays::RADIUS + 3000000.0);
+    deep::local(64, at.x, at.y, at.z);
+    var right = w.side; var forward = rays::unit(w.ahead - w.up * 0.7);
+    var h = 0; var by = rays::Vec { 0, 0, 0 }; var e_was: i32 = 0;
+    var text: u8[>..] = [];
+    for i in steps + 1 {
+        rays::go_free(64, right, forward);
+        if !phone::begin() { return 1; }
+        let t0 = phone::now();
+        rays::picture(rays::Share { check: 1024, .. }, i == 0, false);
+        if !phone::end() { return 1; }
+        // As fast as a finger does it: a factor of 2 in 8 pictures.
+        if i > 0 { for go in 7 { deep::go(64, by, e_was); if !phone::begin() { return 1; } rays::go_free(64, right, forward); rays::picture(rays::Share { check: 1024, .. }, false, false); if !phone::end() { return 1; } } }
+        if i % (max(steps / 8, 1)) == 0 {
+            for go in 16 { if !phone::begin() { return 1; } rays::go_free(64, right, forward); rays::picture(rays::Share { check: 4096, .. }, false, false); if !phone::end() { return 1; } }
+            phone::begin(); phone::copy_picture(false, phone::TOLD); phone::end();
+            phone::save(phone::TOLD, w.room as i64 * 4, str("dive", h, ".rgba"));
+            h += 1;
+            kosmos::g.right = right; kosmos::g.ahead = forward; kosmos::g.up = rays::cross(right, forward);
+            let t = person::against_the_rule("", -1, 3);
+            print("  against the rule: off ", t.off, " %, dark ", t.dark, " %, light ", t.light, " %, in the shade ", t.shade, " %");
+            let m = rays::compared(1, false, 0);
+            print("after ", i, " halvings: unit 2^", rays::eyes[w.eye].e, ", near ", deep::near(false), "; wrong %: shape ", m.shape, " light ", m.light, " | ", m.far_shape, " ", m.far_light, " guess ", m.guess, " sky ", m.sky, " later ", m.later, "; a person sees ", m.seen, ", blotches ", m.blotch, "; yardstick ", m.other, "; nodes ", phone::word(phone::CONTROL, 0), ", trees ", w.switched + 1);
+            if m.far_shape > 2 || m.far_light > 5 || m.guess > 0.5 { print("  WRONG"); wrong += 1; }
+        }
+        var n = rays::Vec { 0, 0, 0 };
+        let far = deep::cast(forward, w.size, -1, n);
+        if far < 0 { print("  WRONG: nothing to zoom to"); return wrong + 1; }
+        by = forward * (far * 0.0625); e_was = rays::eyes[w.eye].e;
+        deep::go(64, by, e_was);
+    }
+    phone::trouble(text);
+    if text.len > 0 { print("WRONG: ", text); wrong += 1; }
+    phone::gpu_close();
+    return wrong;
+}
+
+// The hand: zooms in so many halvings, then carves and adds while the picture goes on. The picture and the tree must be the same as with a tree that is made anew.
+fn hand(halvings: i64) -> i32 {
+    var wrong: i32 = 0;
+    let w = &rays::world;
+    let at = w.up * (rays::RADIUS + 3000000.0);
+    deep::local(64, at.x, at.y, at.z);
+    let right = w.side; let forward = rays::unit(w.ahead * 0.9 - w.up * 0.9); let up = rays::cross(right, forward);
+    let usual = rays::Share { check: 1024, .. };
+    var n = rays::Vec { 0, 0, 0 };
+    for i in halvings + 1 {
+        rays::go_free(64, right, forward);
+        if !phone::begin() { return 1; }
+        rays::picture(usual, i == 0, false);
+        if !phone::end() { return 1; }
+        let far = deep::cast(forward, w.size, -1, n);
+        if far < 0 { print("  WRONG: nothing to zoom to"); return 1; }
+        let half = forward * (far * 0.5);
+        deep::go(64, half, rays::eyes[w.eye].e);
+    }
+    for go in 60 { if !person::one_more(64, right, forward, usual) { return 1; } }
+    var names = 0;
+    let kinds: i32[3] = [2, 1, 2];
+    for kind in kinds {
+        // From the left to the right over the middle of the picture, 12 pictures long. The ball is as large as a tenth of the way to the stone.
+        let e = rays::eyes[w.eye].e;
+        var stroke: i32 = -1;
+        var most_stale: i64 = 0; var most_cut: i64 = 0; var none_before = deep::strokes();
+        for k in 12 {
+            let d = rays::unit(forward + right * ((k as f64 - 6) * 0.03) + up * ((names as f64 - 1) * 0.12));
+            let far = deep::cast(d, w.size, none_before, n);
+            if far < 0 { print("  WRONG: the hand finds no stone"); return 1; }
+            let to = d * far;
+            deep::same(65, 64); deep::go(65, to, rays::eyes[w.eye].e);
+            if k % 4 == 0 { if stroke >= 0 { deep::same(66, 67); } else { deep::same(66, 65); } stroke = deep::stroke(kind, log2(far * 0.1) + rays::eyes[w.eye].e, 66, 65, false); } else { deep::stroke_to(stroke, 65); }
+            deep::same(67, 65);
+            if !person::one_more(64, right, forward, usual) { return 1; }
+            let c = rays::count_of(w.turn - 1);
+            most_stale = max(most_stale, c.stale); most_cut = max(most_cut, c.recut);
+            if k == 11 { print("  the last picture of it: ", c); }
+        }
+        person::shot(str("hand", names, "a.rgba"));
+        let soon = rays::compared(1, false, 0);
+        for go in 20 { if !person::one_more(64, right, forward, usual) { return 1; } }
+        person::shot(str("hand", names, "b.rgba"));
+        let m = rays::compared(1, false, 0);
+        print((if kind == 1 { "added" } else { "carved" }), " at 2^", e, ": most pixels ", most_stale, ", most nodes ", most_cut, "; at once: shape ", soon.shape, " light ", soon.light, " | ", soon.far_shape, " ", soon.far_light, " guess ", soon.guess,
+              "; later: shape ", m.shape, " light ", m.light, " | ", m.far_shape, " ", m.far_light, " guess ", m.guess, " sky ", m.sky, " yardstick ", m.other, "; exposure ", w.exposure, "; nodes ", phone::word(phone::CONTROL, 0));
+        if m.far_shape > 1 || m.far_light > 3 || m.guess > 0.5 { print("  WRONG: not the same as from zero"); wrong += 1; }
+        names += 1;
+    }
+    // And now with a tree that has never seen how it was before.
+    let m = rays::compared(1, true, 100);
+    print("against a new tree: shape ", m.shape, " light ", m.light, " | ", m.far_shape, " ", m.far_light, " guess ", m.guess, " unsure ", w.unsure);
+    for go in 20 { if !person::one_more(64, right, forward, usual) { return 1; } }
+    person::shot("hand_new.rgba");
+    if m.far_shape > 1 || m.far_light > 3 || w.unsure { print("  WRONG: the tree after the hand is not the same as a new one"); wrong += 1; }
+    var text: u8[>..] = [];
+    phone::trouble(text);
+    if text.len > 0 { print("WRONG: ", text); wrong += 1; }
+    phone::gpu_close();
+    return wrong;
+}
+
+// The other way: out into space, up to a distance where a galaxy would be small. Then a look at the sun.
+fn outward() -> i32 {
+    var wrong: i32 = 0;
+    let w = &rays::world;
+    let far: f64[12] = [30, 3000, 300000, 3000000, 30000000, 3e8, 6e9, 1.5e11, 1.5e13, 9.46e15, 9.46e20, 9.46e24];      // metres above the ground
+    let right = w.side;
+    var h = 0;
+    for metres, i in far {
+        let out = rays::unit(w.up + w.sun * 0.8);
+        let at = out * (rays::RADIUS + (metres + 1500) * rays::UNIT);
+        deep::local(64, at.x, at.y, at.z);
+        let down = rays::unit(out * -1.0 + (if metres < 1000 { w.ahead * 1.2 } else { w.ahead * 0.0 }));
+        let r = rays::unit(rays::cross(down, w.ahead + w.up * 0.01));
+        if !phone::begin() { return 1; }
+        rays::go_free(64, r, down);
+        rays::picture(rays::Share { check: 1024, .. }, i == 0, false);
+        if !phone::end() { return 1; }
+        for go in 40 { if !person::one_more(64, r, down, rays::Share { check: 1024, .. }) { return 1; } }
+        person::shot(str("out", h, ".rgba"));
+        h += 1;
+        let m = rays::compared(1, false, 0);
+        print(metres, " m up: unit 2^", rays::eyes[w.eye].e, "; wrong %: shape ", m.shape, " light ", m.light, " | ", m.far_shape, " ", m.far_light, " guess ", m.guess, " sky ", m.sky, "; yardstick ", m.other, "; exposure ", w.exposure);
+        if m.far_shape > 2 || m.far_light > 5 || m.guess > 0.5 { print("  WRONG"); wrong += 1; }
+    }
+    // The sun, from the ground, from ten times as near as the planet, and from far away.
+    for part, i in [0.0, 0.9, 0.99] {
+        let from = if i == 0 { w.up * (rays::RADIUS + 1500 * rays::UNIT) } else { w.sun * (rays::SUN_FAR * part) };
+        deep::local(64, from.x, from.y, from.z);
+        let ahead = rays::unit(w.sun + w.up * 0.05); let r = rays::unit(rays::cross(ahead, w.up)); 
+        for go in 30 { if !person::one_more(64, r, ahead, rays::Share { check: 1024, .. }) { return 1; } }
+        person::shot(str("sun", i, ".rgba"));
+    }
+    var text: u8[>..] = [];
+    phone::trouble(text);
+    if text.len > 0 { print("WRONG: ", text); wrong += 1; }
+    phone::gpu_close();
+    return wrong;
 }

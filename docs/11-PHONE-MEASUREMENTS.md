@@ -2,6 +2,10 @@
 
 Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). Newest first. Each run says what counts and what does not.
 
+## Version 0.2.0, the endless stone
+
+**Not yet on your phone.** What the tests here say about it is in [The endless stone](13-THE-ENDLESS-STONE.md#the-numbers). When you paste your report, its numbers come here.
+
 ## Version 0.1.8, blotches while walking
 
 You wrote about 0.1.6: *"there still are blotchy artifacts but more related to movement than camera rotation."* You were right, and my check had not seen it.

@@ -1,0 +1,112 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// The hand added or carved something: the nodes of the tree that it touches are made anew, at once, before the rays of this picture begin.
+// pc.level 0: one thread goes down from the node with all stone to the smallest one that holds the whole change. From 1 on: one group for each node of a level. Where a cell
+// is new, all children move to a new place, because they have to lie side by side. What lies in cells that the hand did not touch goes along and is not made again.
+#define NODES_W
+#define WISH_W
+#define CONTROL_W
+#define LISTS_W
+#define TOPS_W
+#define EDITS
+#include "common.glsl"
+layout(local_size_x = 64) in;
+#include "make.glsl"
+shared uint state, many, first, moved, new_mask[2];
+#define MOST min(uint(wish.length() / 2), 60000u)
+#define LIST_OF(level) ((uint(level) & 1u) * uint(wish.length() / 2))
+
+uvec3 into_window(uvec3 p, int from, int to) {                                   // the same place in a larger window
+    for (; from < to; from++) { uvec3 lo = WINDOW(from).lo + p, hi = WINDOW(from).hi + uvec3(lessThan(lo, p)); p = (lo >> 16 | hi << 16) - WINDOW(from + 1).lo; }
+    return p;
+}
+uint rank_of(uvec2 m, uint i) { return i < 32u ? uint(bitCount(m.x & (1u << i) - 1u)) : uint(bitCount(m.x) + bitCount(m.y & (1u << (i & 31u)) - 1u)); }
+bool holds(uvec2 m, uint i) { return ((i < 32u ? m.x : m.y) >> (i & 31u) & 1u) != 0u; }
+
+void begin() {
+    for (int k = 1; k <= 24; k++) { uint at = CUT_GROUPS(k); tops[at] = 0u; tops[at + 1u] = tops[at + 2u] = 1u; }
+    Root root = ROOT;
+    uint node = 128u;
+    int up = 34 - HERE.e0, w = 0, size = 0;
+    uvec3 lo, hi;
+    bool one_of = root.link != 0 || root.node != 0;                              // deep in the zoom the tree begins with 64 cells
+    if (root.link != 0) { node = uint(root.link_node); up = root.link; }
+    else if (root.anew != 0) return;                                             // nothing is made yet
+    else if (one_of) { node = uint(root.node); up = root.up; }
+    if (one_of) {
+        w = max(min((up - 15) / STEP, HERE.windows - 1), HERE.cut_window);
+        size = up - STEP * w;
+        uvec3 c = corner_of(spot(w, into_window(HERE.cut_lo, HERE.cut_window, w)), size) - begin_of(spot(w, WINDOW(w).eye), size) & 0xffffu;
+        if (any(greaterThan(c, uvec3(3u)))) return;
+        node += c.x | c.y << 2 | c.z << 4;
+    }
+    for (;; up -= 2) {                                                           // node: 2^up units of window 0 wide
+        nodes[node].w = EDITED | ALL;
+        if (nodes[node].z < LAST) return;                                        // nobody made it yet: nothing is wrong
+        w = up <= 30 ? 0 : min((up - 15) / STEP, HERE.windows - 1);
+        w = max(w, HERE.cut_window);
+        size = up - STEP * w;
+        lo = into_window(HERE.cut_lo, HERE.cut_window, w); hi = into_window(HERE.cut_hi, HERE.cut_window, w);
+        uvec4 n = nodes[node];
+        uvec3 c = lo >> (size - 2);
+        if (n.z == LAST || size <= 4 || c != hi >> (size - 2)) break;
+        c &= 3u;
+        uint i = c.x | c.y << 2 | c.z << 4;
+        if (!holds(n.xy, i)) break;
+        node = n.z + rank_of(n.xy, i);
+    }
+    wish[LIST_OF(1)] = pack_wish(lo >> size << size, w, node, size);
+    tops[CUT_GROUPS(1)] = 1u;
+}
+
+void main() {
+    uint i = gl_LocalInvocationIndex;
+    if (pc.level == 0) { if (i == 0u) begin(); return; }
+    uvec4 q = wish[LIST_OF(pc.level) + gl_WorkGroupID.x];
+    uint node = node_of(q.w);
+    int size = size_of(q.w), w = window_of(q), cell = size - 2;
+    uvec3 corner = q.xyz >> size << size;
+    uvec4 was = nodes[node];
+    if (was.z < FIRST_CHILD) was.xy = uvec2(0u);                                 // it has no children yet
+    bool deeper = pc.level < HERE.cut_levels && cell >= 2;                        // its children are made at once, too: else new stone would be rough for some pictures
+    cells_of(node, w, corner, size, i);
+    if (i == 0u) {
+        many = uint(bitCount(mask[0]) + bitCount(mask[1]));
+        moved = 0u;
+        state = first = was.z;
+        if (was.z >= FIRST_CHILD ? mask[0] != was.x || mask[1] != was.y : deeper || was.z < LAST) {
+            moved = 1u;
+            uint at = many == 0u || !deeper && was.z < FIRST_CHILD ? 0u : atomicAdd(control.used[pc.tree], many);
+            if (at == 0u) state = LAST;
+            else if (at + many <= uint(nodes.length())) state = first = at;
+            else { state = LAST; control.nodes_full = 1u; }
+        }
+        nodes[node] = uvec4(mask[0], mask[1], state, keep_list);
+        atomicAdd(control.recut, 1u);
+    }
+    barrier();
+    uvec2 now = uvec2(mask[0], mask[1]);
+    if (state < FIRST_CHILD || !holds(now, i)) return;
+    uvec3 which = uvec3(i & 3u, i >> 2 & 3u, i >> 4), at = corner + (which << cell);
+    vec3 r = vec3(ivec3(at - WINDOW(w).eye)) + 0.5 * exp2(float(cell)), away;
+    float beside_it = 1e30;                                                       // how far the nearest new stroke is
+    int cuts = min(HERE.cuts, 8);
+    for (int k = 0; k < cuts; k++) beside_it = min(beside_it, shape_of(HERE.cut[k], r, w, away));
+    bool touched = beside_it < 0.95 * exp2(float(cell));
+    if (moved == 0u && !touched) return;
+    uint to = first + rank_of(now, i);
+    uvec4 m = holds(was.xy, i) ? nodes[was.z + rank_of(was.xy, i)] : uvec4(0u, 0u, NEW, keep_list);
+    if (touched) {
+        m.w = keep_list;
+        bool now_too = deeper;
+        if (deeper) {
+            uint next = atomicAdd(tops[CUT_GROUPS(pc.level + 1)], 1u);
+            bool finer = cell <= 14 && w > HERE.cut_window;                      // it goes on in the next smaller window, so that its cells never get smaller than a unit
+            uvec3 there = finer ? (WINDOW(w).lo + at << 16) - WINDOW(max(w - 1, 0)).lo : at;
+            if (next < MOST) wish[LIST_OF(pc.level + 1) + next] = finer ? pack_wish(there, w - 1, to, cell + STEP) : pack_wish(at, w, to, cell);
+            else { atomicAdd(tops[CUT_GROUPS(pc.level + 1)], uint(-1)); now_too = false; }
+        }
+        if (!now_too) m = uvec4(0u, 0u, NEW, keep_list);                         // too small to be seen, or too many: whoever needs it asks for it
+    }
+    nodes[to] = m;
+}
