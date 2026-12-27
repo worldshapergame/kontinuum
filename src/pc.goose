@@ -327,6 +327,9 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
         phone::save(phone::TOLD, rays::world.room as i64 * 4, str("kosmos", what, "_right.rgba"));
         in_time(p);
     }
+    if what == 5 {                          // how fast does it become sharp from nothing?
+        for i in 7 { tell_kosmos(p, p.ms.len); let c = p.counts[p.counts.len - 1]; print("     suns ", c.suns, " load ", c.load, " bounces ", c.bounces, " fills ", c.fills, " room ", p.rooms[p.rooms.len - 1]); save_picture(str("begin_", i, ".rgba")); p.play(still, 60); }
+    }
     if what == 4 {                          // carves and adds with a finger that draws, then looks if the picture is right
         p.play(still, 180);
         let tools: i32[4] = [1, 2, 1, 1]; let brushes = [0.08, 0.06, 0.03, 0.15];
@@ -347,6 +350,7 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
             wrong += how_right("0.5 s later", false);
             save_picture(str("strokes_", t, "_later.rgba"));
         }
+        p.play(still, 240); save_picture("rest_0.rgba"); p.play(still, 1); save_picture("rest_1.rgba"); p.play(still, 60); save_picture("rest_2.rgba"); p.play(still, 480); save_picture("rest_3.rgba");
         if phone::begin() { rays::picture(rays::Share { all: false, .. }, true, false); phone::copy_picture(false, phone::TOLD); phone::end(); }
         phone::save(phone::TOLD, rays::world.room as i64 * 4, str("strokes_right.rgba"));
         places::saved();

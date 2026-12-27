@@ -1,0 +1,71 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Bounced light, 2 of 2: one ray for each tile that asked, from its stone into any direction that it sees. Where the ray lands it reads how much light that place throws back: when
+// the place is on the screen, from the picture, with the bounced light that it has itself. So light goes on from stone to stone, as often as it likes. Else it asks the sun.
+#define SEEN_W readonly
+#define TILES_W
+#include "walk.glsl"
+#include "tiles.glsl"
+layout(local_size_x = 64) in;
+void main() {
+    uint job = gl_GlobalInvocationID.x;
+    if (job >= min(control.bounces, uint(pc.room))) return;
+    uint me = list[AT_TILES + job], base = TILES_AT(pc.at_now);
+    ivec2 many = ivec2(pc.width, pc.height) >> 3, tile = ivec2(me % uint(many.x), me / uint(many.x));
+    Tile t = tiles[base + me];
+    Camera c = cameras[pc.now];
+    ivec2 pixel = tile * 8 + ivec2(t.spot & 7u, t.spot >> 3);
+    vec3 n = direction(t.look), here = along(c, vec2(pixel) + 0.5), sun = vec3(pc.a, pc.b, pc.c);
+    // A direction: evenly over the half of the world that this stone sees.
+    uint h = mixed(uvec3(tile, pc.turn));
+    float up = (float(h & 0xffffu) + 0.5) / 65536.0, round = float(mixed(uvec3(h, 3u, 7u)) & 0xffffu) * (6.2831853 / 65536.0);
+    vec3 side = normalize(abs(n.x) < 0.6 ? cross(n, vec3(1.0, 0.0, 0.0)) : cross(n, vec3(0.0, 1.0, 0.0)));
+    vec3 d = n * up + (side * cos(round) + cross(n, side) * sin(round)) * sqrt(1.0 - up * up);
+    int f0 = cube_at(t.deep);
+    vec3 at = here * in_cube(t.deep, f0);
+    float size = c.ahead.w * length(at);
+    vec3 off = floor(at + n * (11.0 * size + 3.0));                             // off the ground, as light rays are (sun.comp)
+    uvec3 from = CUBE(f0).eye.xyz + uvec3(ivec3(off));
+    Found f = walk(from, f0, d, 0.0, 6.0 * size, 0.06, common_with(f0, from));
+    float light = 0.0;
+    if (f.t < 1e29) {
+        vec3 p = off * exp2(-16.0 * float(f.cube - f0)) + d * f.t, m = direction(f.look);             // the place, from the eye, in units of its cube
+        float z = dot(p, c.ahead.xyz), sunny = -1.0, bounced = 0.0, cell = exp2(float(f.shift));
+        if (z > 1.0) {
+            vec2 s = vec2(dot(p, c.right.xyz), -dot(p, c.up.xyz)) / (z * c.ahead.w) + vec2(pc.width, pc.height) * 0.5;
+            if (all(greaterThanEqual(s, vec2(0.0))) && all(lessThan(s, vec2(pc.width, pc.height)))) {
+                ivec2 q = ivec2(s);
+                uvec2 o = seen[pc.at_now + place(q)];
+                float deep = log2(z) + 16.0 * float(f.cube);
+                if ((o.y & (EMPTY | GUESS | UNLIT)) == 0u && abs(exp2(deep_of(o.x) - deep) - 1.0) < 0.02 + 2.0 * cell / z) {
+                    m = direction(o.y);
+                    sunny = (o.y & LIT) != 0u ? 1.0 : 0.0;
+                    Tile l = tiles[base + uint((q.y >> 3) * many.x + (q.x >> 3))];
+                    if (l.deep >= 0.0 && l.count >= 1.0) bounced = light_on(l.light, m);
+                }
+            }
+        }
+        float lean = max(dot(m, sun), 0.0);
+        if (sunny < 0.0) {
+            sunny = 0.0;
+            if (lean > 0.0) {
+                uvec3 there = CUBE(f.cube).eye.xyz + uvec3(ivec3(floor(p + m * (1.5 * cell + 2.0))));
+                sunny = walk(there, f.cube, sun, 0.0, cell, 0.06, common_with(f.cube, there)).t > 1e29 ? 1.0 : 0.0;
+            }
+        }
+        light = 0.5 * (2.2 * sunny * lean + bounced);                           // 0.5: so much of the light this stone throws back
+    }
+    // What the tiles around know is worth something here, too: so the grain goes away, and it stays away.
+    vec4 sum = t.light * t.count;
+    float count = t.count;
+    for (int k = 0; k < 4; k++) {
+        ivec2 v = tile + ivec2(k == 0 ? -1 : k == 1 ? 1 : 0, k == 2 ? -1 : k == 3 ? 1 : 0);
+        if (any(lessThan(v, ivec2(0))) || any(greaterThanEqual(v, many))) continue;
+        Tile l = tiles[base + uint(v.y * many.x + v.x)];
+        float w = 0.12 * l.count * fits(c, here, t.deep, n, v, l) * max(dot(direction(l.look), n), 0.0);
+        sum += l.light * w; count += w;
+    }
+    vec4 new = vec4(light, light * d);
+    tiles[base + me].light = (sum + new) / (count + 1.0);
+    tiles[base + me].count = min(count + 1.0, 64.0);
+}

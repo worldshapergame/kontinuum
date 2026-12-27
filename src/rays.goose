@@ -26,7 +26,7 @@ fn unit(a: Vec) -> Vec { a / sqrt(dot(a, a)) }
 
 struct Pipes {
     zero: i32, zero_ask: i32, zero_tell: i32, last: i32, last_tell: i32, carry: i32,
-    move: i32, settle: i32, fill: i32, ray: i32, ray_tell: i32, sun: i32, sun_tell: i32, scout: i32, scout_tell: i32, thick: i32, thick_tell: i32, make: i32, plan: i32, shade: i32, compare: i32, peek: i32, begin: i32, sweep: i32, trash: i32, cut: i32, cut_step: i32, make_strokes: i32, touch: i32
+    move: i32, settle: i32, fill: i32, ray: i32, ray_tell: i32, sun: i32, sun_tell: i32, scout: i32, scout_tell: i32, thick: i32, thick_tell: i32, make: i32, plan: i32, shade: i32, compare: i32, peek: i32, begin: i32, sweep: i32, trash: i32, cut: i32, cut_step: i32, make_strokes: i32, touch: i32, gather: i32, bounce: i32
 }
 struct Pose { height: f64, ahead: f64, pitch: f64, yaw: f64 }                       // metres above the ground here, metres ahead, degrees
 struct Eye { right: Vec, up: Vec, ahead: Vec, size: f64, width: i32, height: i32 }
@@ -50,6 +50,7 @@ struct World {
     scout_at: i32,                          // whose turn it is to look ahead
     sweep_at: i64,                          // where in the memory it looks for forgotten stone next
     struck: bool,                           // there are new strokes: the next picture works them out
+    changed: i32,                           // for so many pictures more the bounced light must hurry
     trash: i32,                             // for so many pictures more it takes away what strokes left behind
     kosmos: bool,                           // there is a sun to see (kosmos.goose)
     tiny: bool,                             // the planet is only a dot
@@ -80,7 +81,7 @@ fn open(software: bool) -> bool {
     world.most = if software { 1048576 } else { 8388608 };                       // 128 MB: so much one memory may have on every chip with Vulkan
     let fine = phone::buffer(phone::NODES, world.most * 16, false) && phone::buffer(phone::SEEN, n * 24, false) && phone::buffer(phone::CONTROL, 1024, true)
         && phone::buffer(phone::WISHES, 1048576 * 16, false) && phone::buffer(phone::FAR, n * 12, false) && phone::buffer(phone::LOOK, n * 12, false)
-        && phone::buffer(phone::BLOCKS, n * 4, false) && phone::buffer(phone::LARGE, 2097152 * 16, false) && phone::buffer(phone::LIST, n * 8 + n / 8, false)
+        && phone::buffer(phone::BLOCKS, n * 4, false) && phone::buffer(phone::LARGE, 2097152 * 16, false) && phone::buffer(phone::LIST, n * 8 + n / 16 * 3, false) && phone::buffer(phone::TILES, n / 64 * 2 * 32, false)
         && phone::buffer(phone::TOLD, 16777216, true) && phone::buffer(phone::CAMERAS, 64 * 160, true)
         && phone::buffer(phone::CUBES, 64 * 64 * 1616, true) && phone::buffer(phone::CUTS, (if software { 4096 } else { 16384 }) / 64 * 65 * 32 * 4, true) && phone::buffer(phone::NEARS, 64 * 32 * 48, true)
         && phone::buffer(phone::WAYS, 20736, false) && phone::buffer(phone::FREES, ((world.most / 6720 + 1) * 2283 + 262144) * 4, false)
@@ -91,9 +92,9 @@ fn open(software: bool) -> bool {
         last: phone::pipe("trace_last"), last_tell: phone::pipe("trace_last_tell"), carry: phone::pipe("carry"),
         move: phone::pipe("move"), settle: phone::pipe("settle"), fill: phone::pipe("fill"), ray: phone::pipe("ray"), ray_tell: phone::pipe("ray_tell"), sun: phone::pipe("sun"), sun_tell: phone::pipe("sun_tell"), scout: phone::pipe("scout"), scout_tell: phone::pipe("scout_tell"), thick: phone::pipe("thick"), thick_tell: phone::pipe("thick_tell"),
         make: phone::pipe("make"), plan: phone::pipe("plan"), shade: phone::pipe("shade"), compare: phone::pipe("compare"), peek: phone::pipe("peek"),
-        begin: phone::pipe("begin"), sweep: phone::pipe("sweep"), trash: phone::pipe("trash"), cut: phone::pipe("cut"), cut_step: phone::pipe("cut_step"), make_strokes: phone::pipe("make_strokes"), touch: phone::pipe("touch") };
+        begin: phone::pipe("begin"), sweep: phone::pipe("sweep"), trash: phone::pipe("trash"), cut: phone::pipe("cut"), cut_step: phone::pipe("cut_step"), make_strokes: phone::pipe("make_strokes"), touch: phone::pipe("touch"), gather: phone::pipe("gather"), bounce: phone::pipe("bounce") };
     let p = world.pipes;
-    guard min(min(min(p.begin, p.cut_step), p.compare), min(min(p.ray_tell, p.sun_tell), min(min(p.settle, p.fill), min(p.shade, p.scout_tell)))) >= 0 else { return false; }
+    guard min(min(min(p.begin, min(p.cut_step, p.bounce)), p.compare), min(min(p.ray_tell, p.sun_tell), min(min(p.settle, p.fill), min(p.shade, p.scout_tell)))) >= 0 else { return false; }
     guard phone::begin() else { return false; }
     phone::open_picture();
     phone::fill(phone::LARGE, 0, 0); phone::fill(phone::NODES, 0, 0);
@@ -147,7 +148,7 @@ fn aim(now: i64, before: i64) {
     let old_x = a.right / a.size + a.ahead * (a.width / 2.0); let old_y = a.ahead * (a.height / 2.0) - a.up / a.size;
     let to_x = b.right * b.size; let to_y = b.up * -b.size;
     let to = b.ahead - to_x * (b.width / 2.0) - to_y * (b.height / 2.0);
-    c.back[0] = small(Vec { dot(old_x, to_x), dot(old_x, to_y), dot(old_x, to) }, 0);
+    c.back[0] = small(Vec { dot(old_x, to_x), dot(old_x, to_y), dot(old_x, to) }, 1 / grown);
     c.back[1] = small(Vec { dot(old_y, to_x), dot(old_y, to_y), dot(old_y, to) }, 0);
     c.back[2] = small(Vec { dot(a.ahead, to_x), dot(a.ahead, to_y), dot(a.ahead, to) }, 0);
     phone::camera(now as! i32, c);
@@ -262,13 +263,13 @@ fn strike(p: const phone::Push&, most: i32) {
     phone::run(world.pipes.begin, c, 1, 1); phone::then();
     phone::run(world.pipes.cut, c, 1, 1); phone::then();
     for s: i32 in 0..32 { c.step = s; phone::run_counted(world.pipes.cut_step, c, phone::CONTROL, 224 + 12 * s as i64); phone::then(); }
-    world.struck = false; world.trash = 600;
+    world.struck = false; world.trash = 600; world.changed = 3;
 }
 // The cubes around the eye, for a picture that asks for nothing.
 fn where(p: const phone::Push&) { var w = p; w.flags = 512; phone::run(world.pipes.begin, w, 1, 1); phone::then(); }
 
 // How many rays a picture gets: of the pixels that are new, that are only nearly right, and that are looked at again in turn, each of 65536.
-struct Share { holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, room: i32 = 0, wishes: i32 = 1048576, fine: f64 = 1, all: bool = false, scouts: i32 = 0, half: bool = false, cuts: i32 = 3000 }      // cuts: at most so many nodes may a new stroke change in one picture. half: in new places only every second pixel gets a ray, the others are filled (fill.comp). scouts: at most so many groups of 64 rays look ahead. all: for making the tree. room 0: as many as there are pixels. wishes: nodes to make. fine: the largest voxel, in pixels
+struct Share { holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, room: i32 = 0, wishes: i32 = 1048576, fine: f64 = 1, all: bool = false, scouts: i32 = 0, half: bool = false, cuts: i32 = 3000, bounces: i32 = 0 }      // bounces: so many rays for bounced light. cuts: at most so many nodes may a new stroke change in one picture. half: in new places only every second pixel gets a ray, the others are filled (fill.comp). scouts: at most so many groups of 64 rays look ahead. all: for making the tree. room 0: as many as there are pixels. wishes: nodes to make. fine: the largest voxel, in pixels
 let FILL_AT = 192;                          // where fill_x is in CONTROL
 let PARTS = 6;                              // what `picture` measures: move, settle, rays, light, make, colour
 
@@ -305,9 +306,17 @@ fn picture(share: Share, fresh: bool, tell: bool) {
     phone::run_counted(if tell { q.ray_tell } else { q.ray }, p, phone::CONTROL, 32); phone::then();
     phone::run_counted(q.fill, p, phone::CONTROL, FILL_AT); phone::then(); phone::stamp();
     phone::run_counted(if tell { q.sun_tell } else { q.sun }, p, phone::CONTROL, 48); phone::then();
+    if world.kosmos && !share.all {
+        var b = p;
+        b.holes = min(share.bounces as i64 * 65536 / (world.pixels / 64), 32768) as! i32; b.room = min(2 * share.bounces, world.pixels / 64);
+        b.flags = (p.flags & 16) + (if world.changed > 0 { 512 } else { 0 });
+        phone::run(q.gather, b, (world.width + 63) / 64, (world.height + 63) / 64); phone::then();
+        if b.room > 0 { phone::run(q.bounce, b, (b.room + 63) / 64, 1); phone::then(); }
+    }
+    world.changed = max(world.changed - 1, 0);
     phone::stamp();
     var m = p;
-    m.reach = 1; m.flags = 4;
+    m.reach = 1; m.flags = 4; m.step = min(2 * share.bounces, world.pixels / 64);
     phone::run(q.plan, m, 1, 1); phone::then();
     phone::run_counted(if places::pieces() > 0 { q.make_strokes } else { q.make }, m, phone::CONTROL, 16); phone::then(); phone::stamp();
     if world.touches { var t = p; t.a = world.touch[0] as f32; t.b = world.touch[1] as f32; t.c = world.touch[2] as f32; t.reach = world.touch[3] as f32; phone::run(q.touch, t, 1, 1); }
@@ -317,13 +326,13 @@ fn picture(share: Share, fresh: bool, tell: bool) {
     world.check_at = (world.check_at + share.check) & 65535;
     next();
 }
-struct Count { rays: i64 = 0, suns: i64 = 0, holes: i64 = 0, poor: i64 = 0, cracks: i64 = 0, checks: i64 = 0, wishes: i64 = 0, missing: i64 = 0, load: i64 = 0, lent: i64 = 0, scouts: i64 = 0, unready: i64 = 0, fills: i64 = 0 }
+struct Count { rays: i64 = 0, suns: i64 = 0, holes: i64 = 0, poor: i64 = 0, cracks: i64 = 0, checks: i64 = 0, wishes: i64 = 0, missing: i64 = 0, load: i64 = 0, lent: i64 = 0, scouts: i64 = 0, unready: i64 = 0, fills: i64 = 0, bounces: i64 = 0 }
 // pixels of one picture; wishes: nodes; missing: rays that met missing detail; load: work for rays; lent: pixels with the light of a neighbour; scouts: rays that looked ahead; unready: how many of them met missing detail
-fn add(c: Count&, d: Count) { c.rays += d.rays; c.suns += d.suns; c.holes += d.holes; c.poor += d.poor; c.cracks += d.cracks; c.checks += d.checks; c.wishes += d.wishes; c.missing += d.missing; c.load += d.load; c.lent += d.lent; c.scouts += d.scouts; c.unready += d.unready; c.fills += d.fills; }
+fn add(c: Count&, d: Count) { c.rays += d.rays; c.suns += d.suns; c.holes += d.holes; c.poor += d.poor; c.cracks += d.cracks; c.checks += d.checks; c.wishes += d.wishes; c.missing += d.missing; c.load += d.load; c.lent += d.lent; c.scouts += d.scouts; c.unready += d.unready; c.fills += d.fills; c.bounces += d.bounces; }
 fn count_of(turn: i32) -> Count {           // of a finished picture, at most seven ago
     let at = 512 + (turn & 7) as i64 * 16;
     let w = phone::TOLD;
-    return Count { phone::word(w, at), phone::word(w, at + 1), phone::word(w, at + 2), phone::word(w, at + 3), phone::word(w, at + 4), phone::word(w, at + 5), phone::word(w, at + 6), phone::word(w, at + 7), phone::word(w, at + 8), phone::word(w, at + 9), phone::word(w, at + 10), phone::word(w, at + 11), phone::word(w, at + 12) };
+    return Count { phone::word(w, at), phone::word(w, at + 1), phone::word(w, at + 2), phone::word(w, at + 3), phone::word(w, at + 4), phone::word(w, at + 5), phone::word(w, at + 6), phone::word(w, at + 7), phone::word(w, at + 8), phone::word(w, at + 9), phone::word(w, at + 10), phone::word(w, at + 11), phone::word(w, at + 12), phone::word(w, at + 14) };
 }
 fn sunlight(p: phone::Push) -> phone::Push {
     var q = p;

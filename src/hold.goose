@@ -17,6 +17,8 @@ fn goal_now(h: Hold&) -> f64 {
     if h.slow == 60 && h.colour > 0.93 * h.slow_at { h.slow = 240; }              // half a second, and it is not faster: a hot chip stays slow, however much it has to do
     return if h.slow > 0 && h.slow < 240 { goal * WAKING } else { goal };         // for 2 seconds at most, and 10 seconds later again
 }
+let BOUNCE = 0.8;                          // the work for a ray of bounced light, with its own light ray
+let FOR_BOUNCES = 0.12;                    // so much of the work for rays goes there (kosmos.goose)
 let FILL = 0.2;                            // the work to fill a crack, in rays
 let MISSING = 0.12;                         // When fewer rays than that miss their stone, every second new pixel gets no ray but is filled. Else each one asks for its stone, or a
                                             // coarse hill would stand before the sky for longer
@@ -53,7 +55,7 @@ fn learn(old: f64&, new: f64, up: f64) { old += (new - old) * (if new > old { up
 // `ms`: move, settle, rays, light, make, colour, enlarge, of a finished picture with so many pixels and room for so much work.
 fn learned(h: Hold&, ms: const f64[:], c: rays::Count, pixels: f64, room: f64) {
     let pixel = (ms[0] + ms[1] + ms[5]) / pixels;
-    let ray = (ms[2] + ms[3]) / (c.load + FILL * c.fills + 0.001 * pixels);
+    let ray = (ms[2] + ms[3]) / (c.load + FILL * c.fills + BOUNCE * c.bounces + 0.001 * pixels);
     let made = min(c.wishes as f64, limit(h));
     let colour = ms[5] / pixels;
     var sum = 0.0;
@@ -70,13 +72,13 @@ fn learned(h: Hold&, ms: const f64[:], c: rays::Count, pixels: f64, room: f64) {
 }
 // What this much work would take on the owner's phone, in ms for each part. The prices are those of its report, run 3 in docs/11, with its chip at full speed. For chips made of
 // software, which have other prices: so a test there has as little time as a phone. Since 0.1.8 a ray also asks the rule of the ground (about 40 waves), and a crack asks it (28
-// waves). Those two are not measured but counted: a wave is about 156 simple sums, and the phone did 124 of them in a ns.
+// waves). Those two are not measured but counted: a wave is about 156 simple sums, and the phone did 124 of them in a ns. The same goes for bounced light: a pixel asks four tiles for it, about 180 sums.
 let RAY_NS = 50.0;
 let FILL_NS = 35.0;
 fn on_phone(c: rays::Count, wishes: f64, pixels: f64) -> f64[7] {
     let ns = 0.000001 * 569344 / rays::world.room;                               // to ms. Pictures here may be smaller than those of the phone
     let n = pixels;
-    let out: f64[7] = [2.0 * n * ns, 3.6 * n * ns, (c.rays * (137.0 + RAY_NS) + c.fills * FILL_NS) * ns, 0.03 + (c.suns + c.scouts) * 137.0 * ns, 0.02 + min(c.wishes as f64, wishes) * 390.0 * ns, 0.8 * n * ns, 0.68];
+    let out: f64[7] = [2.0 * n * ns, 3.6 * n * ns, (c.rays * (137.0 + RAY_NS) + c.fills * FILL_NS) * ns, 0.03 + (c.suns + c.scouts + 1.5 * c.bounces) * 137.0 * ns + (if rays::world.kosmos { 0.05 } else { 0.0 }), 0.02 + min(c.wishes as f64, wishes) * 390.0 * ns, (if rays::world.kosmos { 2.3 } else { 0.8 }) * n * ns, 0.68];
     return out;
 }
 // Nodes for one picture: what fits into its time, and into the memory that is left. A node takes 2 to 3 places there, and three pictures are on their way at once.
@@ -100,7 +102,7 @@ fn finer(fine: f64, asked: f64, nodes: f64) -> f64 { return if asked > nodes { m
 // The next picture: its size is set, and its rays are given back.
 fn choose(h: Hold&) -> rays::Share {
     var width = rays::world.width;
-    if !h.known { return rays::Share { check: 512, wishes: rays::world.room / 280, .. }; }
+    if !h.known { return rays::Share { check: 512, wishes: rays::world.room / 280, bounces: if rays::world.kosmos { rays::world.pixels / 64 / 4 } else { 0 }, .. }; }
     let step = step_size();
     let goal = goal_now(h);
     let most = rays::world.most_width;
@@ -137,6 +139,8 @@ fn choose(h: Hold&) -> rays::Share {
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
     let late = (if rays::world.kosmos { 1.09 } else { LATE }) * hold::goal;
     if others + can * h.ray > late { can = max((late - others) / h.ray, (if rays::world.kosmos { 0.25 } else { 0.6 }) * good); }     // while you zoom out, all four edges are new at once
+    let bounces = if rays::world.kosmos && !rays::world.tiny { clamp(FOR_BOUNCES * (if h.poor > 0.1 { 0.3 } else { 1.0 }) * can / BOUNCE, n / 64 / 64, n / 64 / 3) } else { 0.0 };
+    can = max(can - BOUNCE * bounces, 0.5 * can);
     can = max(can - FILL * h.fills * n, 0.5 * can);                               // the cracks are filled whatever happens
     let scouts = clamp(FOR_SCOUTS * can / 100, 2, 64) as i64;                     // looking ahead comes first. A group is 64 rays, and light rays from half of them
     let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), 0.25, 1);   // then new places: they show nothing right yet
@@ -144,5 +148,5 @@ fn choose(h: Hold&) -> rays::Share {
     let poor = clamp(0.7 * left / max(h.poor * n, 1), 0.02, 1);
     left = max(left - poor * h.poor * n, 0);
     let again = clamp(left / n / (1 + 4 * h.lent), 0.5 * AGAIN, MOST_AGAIN);
-    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (if rays::world.kosmos { max(can - 100 * scouts, 0.3 * can) } else { can * 1.2 }) as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING, .. };
+    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (if rays::world.kosmos { max(can - 100 * scouts, 0.3 * can) } else { can * 1.2 }) as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING, bounces: bounces as! i32, .. };
 }

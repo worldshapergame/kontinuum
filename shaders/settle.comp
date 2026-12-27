@@ -133,8 +133,17 @@ void main() {
         how = 3u << 22;                                                         // it lights its neighbours, too
         fresh_too = fresh ? 1u << 25 : 0u;                                      // and what its neighbours know says nothing about how far it is
     } else if (not_yet) {
-        atomicAdd(poor, 1u);
-        ray = dice < uint(pc.poor);
+        // One pixel of 4 x 4 goes ahead. While it still finds that finer stone is missing, the others need the same stone, too: their rays would only find that out again. They wait
+        // until it sees everything. So all the rays there is time for go down into the tree, one level with each picture.
+        bool goes = true;
+        if ((pc.flags & 1024) != 0 && (s.y & (POOR | UNLIT)) == POOR && !crack && from.x >= 0 && (h >> 20 & 15u) != 0u) {
+            uint turn = uint(pc.turn) >> 6;
+            ivec2 first = (pixel & ~3) + ivec2(turn * 3u + 1u & 3u, (turn >> 2) + 1u & 3u), old = from + first - pixel;
+            if (first != pixel && first.y < pc.height && all(greaterThanEqual(old, ivec2(0))) && old.x < pc.was_width && old.y < pc.was_height)
+                goes = (seen[pc.at_before + place_in(old, pc.was_width)].y & (POOR | GUESS)) == 0u;
+        }
+        if (goes) atomicAdd(poor, 1u);
+        ray = goes && dice < uint(pc.poor);
         if ((s.y & UNLIT) != 0u) how = 1u << 22;                                // it waits for its light: asks the sun itself
         else if (crack) how = 1u << 24;                                         // the light is that of its neighbour, one pixel away
     } else {                                                                    // each pixel once while pc.check_at goes from 0 to 65536

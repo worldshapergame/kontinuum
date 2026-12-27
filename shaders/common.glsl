@@ -46,6 +46,9 @@
 #ifndef WAYS_W
 #define WAYS_W readonly
 #endif
+#ifndef TILES_W
+#define TILES_W readonly
+#endif
 #ifndef FREES_W
 #define FREES_W readonly
 #endif

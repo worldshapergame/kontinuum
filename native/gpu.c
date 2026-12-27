@@ -43,7 +43,7 @@ DECLARE(GetInstanceProcAddr) DECLARE(CreateInstance) DECLARE(EnumerateInstanceVe
 DECLARE(GetPhysicalDeviceSurfaceSupportKHR) DECLARE(GetPhysicalDeviceSurfaceCapabilitiesKHR) DECLARE(GetPhysicalDeviceSurfaceFormatsKHR)
 DECLARE(GetPastPresentationTimingGOOGLE) DECLARE(GetRefreshCycleDurationGOOGLE)
 
-enum { SLOTS = 3, STAMPS = 64, IMAGES = 8, BUFFERS = 18, CAMERAS = 13, EYES = 64, EYE = 160, PIPES = 64, PUSH = 128 };
+enum { SLOTS = 3, STAMPS = 64, IMAGES = 8, BUFFERS = 19, CAMERAS = 13, EYES = 64, EYE = 160, PIPES = 64, PUSH = 128 };
 enum { AT_PICTURE_WRITE = 11, AT_PICTURE_READ = 12 };
 
 static struct {

@@ -1,0 +1,64 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Bounced light, 1 of 2: every tile looks up what the tiles of the last picture knew about its place, and some of them ask for a ray.
+// pc.holes: how many of 65536 ask. pc.room: no more than that. flags 512: the stone was changed, so what is known counts less.
+#define SEEN_W readonly
+#define CONTROL_W
+#define LIST_W
+#define TILES_W
+#include "common.glsl"
+#include "tiles.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+void main() {
+    ivec2 tile = ivec2(gl_GlobalInvocationID.xy), many = ivec2(pc.width, pc.height) >> 3;
+    if (any(greaterThanEqual(tile, many))) return;
+    uint me = uint(tile.y * many.x + tile.x), at = TILES_AT(pc.at_now) + me;
+    Tile t = Tile(vec4(0.0), -1.0, 0.0, 0u, 0u);
+    uvec2 s = uvec2(0u);
+    const int spots[5] = int[5](4 * 8 + 4, 2 * 8 + 2, 5 * 8 + 6, 6 * 8 + 1, 1 * 8 + 6);
+    for (int k = 0; k < 10; k++) {                                              // the middle, or another one if there is sky. At last also one where no ray was yet
+        int spot = spots[k % 5];
+        s = seen[pc.at_now + int(me) * 64 + spot];
+        if ((s.y & EMPTY) == 0u && (k > 4 || (s.y & GUESS) == 0u)) { t.deep = deep_of(s.x); t.spot = uint(spot); t.look = s.y & 0x3fffffu; break; }
+    }
+    if (t.deep >= 0.0) {
+        Camera c = cameras[pc.now], was = cameras[pc.before];
+        vec2 pixel = vec2(tile * 8 + ivec2(t.spot & 7u, t.spot >> 3)) + 0.5;
+        vec3 n = direction(t.look);
+        t.light = vec4(UNKNOWN, 0.5 * UNKNOWN * n);
+        if ((pc.flags & 16) == 0) {
+            // Where was this place in the picture before? The way back from there to here is known (carry), this turns it around.
+            float more = max(t.deep - 100.0, 0.0), z = exp2(t.deep - more);
+            vec3 p = vec3(pixel * z, z) - vec3(c.move[0].w, c.move[1].w, c.move[2].w);
+            vec3 q = vec3(dot(c.back[0].xyz, p), dot(c.back[1].xyz, p), dot(c.back[2].xyz, p)) * c.back[0].w;
+            if (q.z > 1.0) {
+                float deep = log2(q.z) + more, sum = 0.0, count = 0.0, around = 0.0, any = 0.0;
+                vec2 old = q.xy / q.z, f = old / 8.0 - 0.5;
+                ivec2 corner = ivec2(floor(f)), most = ivec2(pc.was_width, pc.was_height) / 8 - 1;
+                f -= vec2(corner);
+                vec4 light = vec4(0.0);
+                if (all(greaterThan(old, vec2(-8.0))) && all(lessThan(old, vec2(most * 8 + 16)))) for (int k = 0; k < 4; k++) {
+                    ivec2 o = ivec2(k & 1, k >> 1), v = clamp(corner + o, ivec2(0), most);
+                    Tile l = tiles[TILES_AT(pc.at_before) + uint(v.y * (pc.was_width >> 3) + v.x)];
+                    if (l.deep < 0.0) continue;
+                    around += l.light.x * min(l.count, 1.0); any += min(l.count, 1.0);
+                    vec2 spot = vec2(v * 8 + ivec2(l.spot & 7u, l.spot >> 3)) + 0.5;
+                    vec2 a = (old - vec2(pc.was_width, pc.was_height) * 0.5) * was.ahead.w, b = (spot - vec2(pc.was_width, pc.was_height) * 0.5) * was.ahead.w;
+                    vec3 here = was.ahead.xyz + was.right.xyz * a.x - was.up.xyz * a.y, there = (was.ahead.xyz + was.right.xyz * b.x - was.up.xyz * b.y) * exp2(clamp(l.deep - deep, -3.0, 3.0));
+                    float off = dot(n, there - here) / (6.0 * was.ahead.w);
+                    float w = ((o.x == 0 ? 1.0 - f.x : f.x) * (o.y == 0 ? 1.0 - f.y : f.y) + 0.001) / (1.0 + off * off * off * off) * min(l.count, 1.0);
+                    light += l.light * w; count += l.count * w; sum += w;
+                }
+                if (sum > 0.02) { t.light = light / sum; t.count = count / max(sum, 0.5); }
+                else if (any > 0.5) { around /= any; t.light = vec4(around, 0.5 * around * n); t.count = 0.6; }                // something new stands here: about as light as what was here
+            }
+        }
+        if ((pc.flags & 512) != 0) t.count = min(t.count, 12.0);
+        uint turn = mixed(uvec3(tile, 9)) + uint(pc.turn) * uint(pc.holes) & 0xffffu;                // each one in its turn, the new ones more often
+        if (turn < uint(pc.holes) * (t.count < 8.0 ? 4u : 1u)) {
+            uint i = atomicAdd(control.bounces, 1u);
+            if (i < uint(pc.room)) list[AT_TILES + i] = me;
+        }
+    }
+    tiles[at] = t;
+}

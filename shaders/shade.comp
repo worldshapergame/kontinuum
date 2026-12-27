@@ -4,6 +4,7 @@
 // planet when it has become smaller than a pixel.
 #include "common.glsl"
 #include "colour.glsl"
+#include "tiles.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = 11, rgba8) writeonly uniform image2D picture;
 // A round thing in the sky with this radius (as a tangent). Never smaller than a pixel and a half, or it would twinkle and go out.
@@ -16,10 +17,17 @@ vec3 dot_of(vec3 d, vec3 to, float radius, float pixel, vec3 colour, bool glows)
 }
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    uint l = seen[pc.at_now + place(pixel)].y;
-    vec3 colour = colour_of(l);
-    if ((pc.flags & 1024) != 0 && (l & EMPTY) != 0u) {
-        Camera c = cameras[pc.now];
+    uvec2 s = seen[pc.at_now + place(pixel)];
+    uint l = s.y;
+    Camera c = cameras[pc.now];
+    vec3 colour;
+    if ((pc.flags & 1024) == 0) colour = colour_of(l);
+    else if ((l & EMPTY) == 0u) {
+        vec3 n = direction(l);
+        float knows, bounced = light_on(light_at(c, vec2(pixel) + 0.5, deep_of(s.x), n, TILES_AT(pc.at_now), knows), n);
+        colour = stone_in(l, n, bounced);
+    } else {
+        colour = vec3(0.0);
         vec3 d = look_along(c, vec2(pixel) + 0.5);
         colour += dot_of(d, CUBE(0).to_sun.xyz, CUBE(0).to_sun.w, c.ahead.w, vec3(1.0, 0.96, 0.88), true);
         if ((pc.flags & 2048) != 0) colour += dot_of(d, -CUBE(0).up.xyz, CUBE(0).sky.x, c.ahead.w, vec3(0.5, 0.48, 0.45) * (0.5 + 0.5 * dot(CUBE(0).up.xyz, vec3(pc.a, pc.b, pc.c))), false);

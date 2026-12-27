@@ -35,7 +35,7 @@ void main() {
         told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
         told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;
         told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 12u] = control.fills;
-        told[at + 13u] = control.cut_all; told[at + 14u] = control.bounces; control.cut_all = 0u;
+        told[at + 13u] = control.cut_all; told[at + 14u] = min(control.bounces, uint(pc.step)); control.cut_all = 0u;
     }
     if ((pc.flags & 2) != 0) {
         for (int s = 0; s < 8; s++) if (int(control.free_blocks[s]) < 0) control.free_blocks[s] = 0u;
