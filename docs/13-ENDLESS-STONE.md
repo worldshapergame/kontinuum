@@ -128,6 +128,17 @@ The same journeys in a small picture, 3 seconds each. Here you see how much stay
 | Turning fast | 40 s | 60 % |
 | Zooming in, ten times nearer each second | 30 s | 60 % |
 
+**Six minutes of play** (calculated, in a small picture of 128 x 280 pixels). Again and again: walk, turn fast, zoom in, carve and add, look, zoom out, far out into space, home, sprint. Of 43,189 pictures, 0 came late:
+
+| Minute | A picture takes | Slowest of 100 | Late | Most memory used | Strokes | File |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2.35 ms | 5.33 ms | 0 of 7,189 | 60 % | 16 | 968 bytes |
+| 2 | 2.30 ms | 4.56 ms | 0 of 7,200 | 60 % | 22 | 1,219 bytes |
+| 4 | 2.41 ms | 5.03 ms | 0 of 7,200 | 60 % | 48 | 2,518 bytes |
+| 6 | 2.41 ms | 4.80 ms | 0 of 7,200 | 58 % | 62 | 3,252 bytes |
+
+So nothing gets slower or fuller in this time. I wanted ten minutes, but one minute of play takes about seven minutes here, so I stopped after six. And this says nothing about heat: only your phone can show that.
+
 **Can you get lost far out in space?** Yes, you could, until 27 December. I found three mistakes and repaired them. Each now has its own test:
 
 | What went wrong | Why | Now |
