@@ -390,8 +390,12 @@ fn make_way() {                             // the same without a new tree: the 
 fn first_look(round: i64, anew: bool) {
     if round == 0 { if anew { start_tree(); } else { make_way(); } }
     let part: i32 = if round < 8 { 64 } else if round < 12 { 16 } else { 5 };
-    picture(Share { holes: 65536 / part, poor: if round < 12 { 11000 / part } else { 5000 }, all: true, dark: round < 12, .. }, round == 0, false);     // 5000: a pixel with coarse blocks looks again in every second round
+    picture(Share { holes: 65536 / part, poor: if round < 12 { 11000 / part } else { 5000 }, all: true, dark: round < 7, .. }, round == 0, false);     // 5000: a pixel with coarse blocks looks again in every second round
 }
+
+// The last thing before that first picture: every pixel that has no stone or no sunlight yet gets its ray. The second time for those whose stone came only now.
+let LAST_LOOKS = 2;
+fn last_look() { picture(Share { all: true, .. }, false, false); }
 
 // Looks along the way of a view until next to no detail is missing. Each round sends rays only where the last one found something missing.
 // `most`: seconds after which it stops, even if something is missing.

@@ -29,8 +29,8 @@ The app plays by itself: walk, look around, zoom in, carve, add, zoom in further
 | 9 | 99.97 % | 6.7 ms | 8.0 ms | 1.8 | 40 % | 1,199 |
 | 10 | 99.97 % | 6.7 ms | 7.8 ms | 1.9 | 40 % | 1,336 |
 
-- These ten minutes ran as ten runs of one minute. Each begins with all the strokes of the minutes before it, but with fresh memory.
-- An hour earlier the same ten minutes ran in one piece, without the last two repairs below: 99.85 % in time, at worst 1.1 % late in ten seconds, and the memory never above 45 %.
+- These ten minutes ran as ten runs of one minute. Each begins with all the strokes of the minutes before it, but with fresh memory. The repair of the very first picture came after them. It changes nothing once pictures are shown.
+- An hour earlier the same ten minutes ran in one piece, without the last three repairs below: 99.85 % in time, at worst 1.1 % late in ten seconds, and the memory never above 45 %.
 - In this small picture 3 % of the pixels are wrong on average while everything moves. In your size it is less, see the next table.
 
 It does not get worse with time: nothing piles up. The picture uses the time that is there, so 7 ms is on purpose.
@@ -48,7 +48,7 @@ It does not get worse with time: nothing piles up. The picture uses the time tha
 | Zooming out from 160 nm, second 30 | 0 of 360 | 7.7 ms | 2.1 | 50 % | 1.3 % |
 | Running, second 53 | 0 of 360 | 7.6 ms | 2.1 | 42 % | 0.7 % |
 
-"Slowest": 99 % of the pictures are faster. After these runs two things changed (the last two mistakes below). Second 30 was measured again after the first of them, the others were not.
+"Slowest": 99 % of the pictures are faster. After these runs three things changed (the last three mistakes below). Second 30 was measured again after the first of them, the others were not.
 
 "Wrong" counts pixels that are not where the exact calculation says, to 2 %, as an average over the three seconds. It does not say how that looks: most of them are ridges near the skyline.
 
@@ -86,7 +86,8 @@ At each size the picture is compared with the exact calculation, which knows no 
 - **Carved stone was wrong after zooming in 100,000 times** and more. The graphics chip has 7 digits, and there they were all used up. Now the processor works out that one number exactly. Before 24 % of the pixels were wrong there.
 - **Black specks in the shade while zooming in.** Light that nobody had measured yet counted as darkness. In the small picture 15 % of the stone was black, now 0.1 %.
 - **Dots in the shade** for half a second after a jump. Each pixel asked for new light only every 64 pictures, now every 16.
-- **Stone fragments in the sky** for one second after a jump deep into the stone, for example when a file is opened there. A ray stopped at the first stone that was not made yet, and in the deep there are 40 levels to climb. Now it asks for more of them at once. After that the sky is clean, and it costs 0.46 s instead of 0.32 s (calculated for your phone) before it is shown.
+- **Stone fragments in the sky** for one second after a jump deep into the stone, for example when a file is opened there. A ray stopped at the first stone that was not made yet, and in the deep there are 40 levels to climb. Now it asks for more of them at once.
+- **The very first picture was dark and full of dots,** because most pixels still waited for their sunlight. Now each pixel gets its ray and its light before anything is shown. On the ground the first picture is complete. Deep in the stone, part of the sunny side follows within a few tenths of a second. Calculated for your phone, all that takes 0.54 s on the ground and 0.63 s in the deep, before it was 0.3 s.
 - **Too much light at the wrong moment.** The rays for the light between stones got their share of the time that was wished for, not of the time that was left. When much was new, they made the picture 0.3 to 1 ms too long. In the hardest ten seconds 3.8 % were late, now 0.3 %.
 - **Far out in space the height was read from beyond the end of a table.** At one stop, 15,271 light-years, the test found garbage.
 - **Strokes were gone after opening the app again.** The file had them, but the tree began to grow before the graphics chip knew them. Found on the virtual phone. Now a test looks at it every time.

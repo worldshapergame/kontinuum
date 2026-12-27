@@ -377,6 +377,13 @@ fn arrived(anew: bool) -> bool {
         rounds += 1;
         if play::ready(rounds, ms / 1000, c.missing) { break; }
     }
+    for i in rays::LAST_LOOKS {
+        kosmos::look();
+        if !phone::begin() { return false; }
+        rays::last_look();
+        if !phone::end() { return false; }
+        for x in hold::on_phone(rays::count_of(rays::world.turn - 1), 1e9, rays::world.pixels) { ms += x; }
+    }
     print("  a new place: ", rounds, " rounds, ", ms, " ms, nodes ", rays::live(), ", missing ", rays::count_of(rays::world.turn - 1).missing, ", ", rays::count_of(rays::world.turn - 1));
     play::jumped = false;
     return true;
