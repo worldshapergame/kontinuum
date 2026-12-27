@@ -179,8 +179,9 @@ static void see_strokes(const Waves &w, const Place &from_middle, int exact) {
             const double here = h <= 0 ? size_of(v) : h >= 1 ? size_of(from_b) : size_of(flat);
             e.off = (here - r) * step;
             const double waves = ldexp(w.rest[e.j], LONGEST - e.j);
-            // With 53 digits a field is right to about square / radius * 2^-50. That is enough unless the eye is very close to a large stroke.
-            if ((dot(v, v) + long2) / r * step * 0x1p-49 < ldexp(1, exact + 6)) {
+            // With 53 digits a field is right to about square / radius * 2^-50. That is enough unless the eye is very close to a large stroke. From farther away than its size it is always
+            // enough; and the long numbers must not be used there, because the square of the way, counted in steps of a tiny stroke, does not fit into them.
+            if (here > 2 * r || (dot(v, v) + long2) / r * step * 0x1p-49 < ldexp(1, exact + 6)) {
                 const double sign = e.carve ? -1 : 1, by = step / (2 * r);
                 e.a = sign * (dot(v, v) - r * r) * by - waves;
                 e.b = sign * (dot(from_b, from_b) - r * r) * by - waves;
