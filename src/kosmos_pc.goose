@@ -275,6 +275,7 @@ fn one_with(down: bool, x: f64, y: f64, fresh: bool) -> rays::Count {
     return rays::count_of(rays::world.turn - 1);
 }
 fn rest(many: i64) { for i in many { one(rays::Share { .. }, false); } }
+fn look_again(many: i64) { for i in many { one(rays::Share { check: 1310, .. }, false); } }      // 2 of 100 old pixels in each picture, as the app does. So what was made coarse on a slow chip gets fine
 
 // Carves, adds, saves, loads and takes back, at one size.
 fn works(size: f64, name: i64) -> i32 {
@@ -435,20 +436,20 @@ fn long_run(minutes: i64) -> i32 {
         let clock = 1 - 0.4 * clamp((minute - 2) / 2, 0, 1);
         let ns = ns_ / clock;
         if i >= 4 { let turn = rays::world.turn - 3; let k = (turn & 7) as i64; kosmos::learned(h, cost[(i - 3) % 8 * 7..(i - 3) % 8 * 7 + 7], turn, pixels[k], rooms[k]); }
+        if i % 7200 == 7000 { hand::taking = 1; }
+        var down = false; var x = 0.0; var y = 0.0;                              // the finger comes before the plan for the picture, as in the app
+        if t >= 9 && t < 11 { hand::wanted = hand::CARVE; down = t < 10.9; x = 0.2 + 0.3 * (t - 9); y = 0.5 + 0.1 * sin(3 * t); }
+        if t >= 13 && t < 15 { hand::wanted = hand::ADD; down = t < 14.9; x = 0.8 - 0.3 * (t - 13); y = 0.6 + 0.08 * cos(4 * t); }
+        if down { hand::did(if hand::busy { hand::MOVED } else { hand::DOWN }, x, y); } else if hand::busy { hand::did(hand::UP, x, y); }
         hold::extra = hand::needs(h.node);
         let s = hold::choose(h);
-        var down = false; var x = 0.0; var y = 0.0;
         if t < 3 { move_on(0, t); }
         else if t < 5 { move_on(1, t); }
         else if t < 9 { kosmos::zoom(0.45, 0.6, clamp((deep_in[round % 8] - kosmos::you.size) / max(9 - t, 0.1), -10, 10) * dt); }
-        else if t < 11 { hand::wanted = hand::CARVE; down = t < 10.9; x = 0.2 + 0.3 * (t - 9); y = 0.5 + 0.1 * sin(3 * t); }
-        else if t < 13 { kosmos::glide(kosmos::you.ahead, kosmos::log2_(2 * dt) + kosmos::you.size); }
-        else if t < 15 { hand::wanted = hand::ADD; down = t < 14.9; x = 0.8 - 0.3 * (t - 13); y = 0.6 + 0.08 * cos(4 * t); }
-        else { kosmos::zoom(0.5, 0.5, clamp((far_out[(round + 1) % 8] - kosmos::you.size) / max(20 - t, 0.1), -10, 10) * dt); }
-        if i % 7200 == 7000 { hand::taking = 1; }
+        else if t >= 11 && t < 13 { kosmos::glide(kosmos::you.ahead, kosmos::log2_(2 * dt) + kosmos::you.size); }
+        else if t >= 15 { kosmos::zoom(0.5, 0.5, clamp((far_out[(round + 1) % 8] - kosmos::you.size) / max(20 - t, 0.1), -10, 10) * dt); }
         kosmos::keep_out();
         kosmos::aim();
-        if down { hand::did(if hand::busy { hand::MOVED } else { hand::DOWN }, x, y); } else if hand::busy { hand::did(hand::UP, x, y); }
         hand::step();
         if !phone::begin() { return 1; }
         let k = (rays::world.turn & 7) as i64;
@@ -505,7 +506,7 @@ fn light_in_grooves() -> i32 {
             kosmos::anchored = false; kosmos::forget_all = true;
             kosmos::keep_out();
             rays::set_size(hold::usual_size());
-            kosmos::first_view(0.5);
+            kosmos::first_view(-1);             // the worst case: no time for more than the very first pictures. With a time here, the result would depend on how busy this computer is
             for i in 4 {
                 slowly(if i == 0 { 6 } else { 30 }, "");
                 let bad, sky = against_rule(2);
@@ -515,17 +516,15 @@ fn light_in_grooves() -> i32 {
                 save(str("groove", s, "_", i));
             }
         }
-        rest(60);
+        if s < 4 { rest(60); } else { look_again(120); }
         save(str("groove", s));
         let bad, sky = against_rule(3);
         let dark = light_against_rule(3);
+        let leans = lean_against_rule(3);
         let m = compared(1);
         save(str("groove", s, "_right"));
-        let bad1, sky1 = against_rule(3);
-        let leans = lean_against_rule(3);
-        print("  leans wrong in a new picture ", leans, " %");
+        print(if s < 4 { "stroke " } else { "opened again " }, s, ": against the rule: shape ", bad, " % wrong, leans ", leans, " % wrong, light ", dark, " % wrong; against a new picture: ", m.far_shape, " % and ", m.far_light, " %");
         if leans > 5 { wrong += 1; print("  WRONG"); }
-        print(if s < 4 { "stroke " } else { "opened again " }, s, ": against the rule: shape ", bad, " % wrong, light ", dark, " % wrong; against a new picture: ", m.far_shape, " % and ", m.far_light, " %; the new picture against the rule: ", bad1, " % and ", light_against_rule(3), " %");
         if bad > 5 || dark > 2 { wrong += 1; print("  WRONG"); }
     }
     // Closer, with the fingers on a groove: the same questions, right after the zoom and a little later.

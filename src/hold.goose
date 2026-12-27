@@ -148,15 +148,16 @@ fn choose(h: Hold&) -> rays::Share {
     let late = LATE * hold::goal;
     if others + can * h.ray > late {
         // In a kosmos 120 pictures a second come first. Zooming out at full speed, 7 of 100 pixels are new in each picture. And one that has just got larger is torn everywhere, but what
-        // belongs there stands right beside it: it can wait.
-        can = max((late - others) / h.ray, (if smallest == 12 { 0.6 } else if h.changed == 0 { 0.1 } else { 0.3 }) * good);
+        // belongs there stands right beside it: it can wait. When you come out of a small groove, everything is new for a moment: then never more than 0.15 for each pixel.
+        can = max((late - others) / h.ray, if smallest == 12 { 0.6 * good } else { min((if h.changed == 0 { 0.1 } else { 0.3 }) * good, 0.15 * n) });
     }
     can = max(can - FILL * h.fills * n, 0.5 * can);                               // the cracks are filled whatever happens
     let scouts = clamp(FOR_SCOUTS * can / 100, 2, 64) as i64;                     // looking ahead comes first. A group is 64 rays, and light rays from half of them
     let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), if smallest < 12 { 0.1 } else { 0.25 }, 1);   // then new places: they show nothing right yet
     var left = max(can - 100 * scouts - 2 * holes * h.holes * n, 0.05 * can);
-    let poor = clamp(0.7 * left / max(h.poor * n, 1), 0.02, 1);
-    left = max(left - poor * h.poor * n, 0);
+    let waiting = if smallest < 12 { max(h.poor, 0.7 * h.holes) } else { h.poor };          // a new place without a ray is one of the nearly right ones in the next picture. Without this they all got theirs at once: 21 ms
+    let poor = clamp(0.7 * left / max(waiting * n, 1), 0.02, 1);
+    left = max(left - poor * waiting * n, 0);
     let again = clamp(left / n / (1 + 4 * h.lent), 0.5 * AGAIN, MOST_AGAIN);
     return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (can * 1.2) as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING, .. };
 }
