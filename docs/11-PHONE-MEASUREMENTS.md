@@ -14,20 +14,24 @@ Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). 
 
 The app plays by itself: walk, look around, zoom in, carve, add, zoom in further, zoom out until the planet is a dot, go home, run. That is one minute, ten times. The picture here is small (96 x 208 pixels) and each pixel costs as much more, because the same in your size takes six hours here.
 
-**99.85 % of 72,000 pictures would be in time** (8.33 ms). In the worst ten seconds 1.1 % were late.
+**99.97 % of 72,000 pictures would be in time** (8.33 ms): 23 were late. In the worst ten seconds 0.3 % were late.
 
 | Minute | In time | Middle | 99 % are faster than | Voxel, in pixels | Memory for stone | Pieces of strokes |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 99.83 % | 7.5 ms | 8.2 ms | 2.0 | 40 % | 138 |
-| 2 | 99.70 % | 6.9 ms | 8.3 ms | 1.9 | 40 % | 303 |
-| 3 | 99.95 % | 6.8 ms | 8.1 ms | 1.9 | 45 % | 468 |
-| 4 | 99.87 % | 7.0 ms | 8.2 ms | 1.9 | 40 % | 592 |
-| 5 | 99.80 % | 6.9 ms | 8.3 ms | 1.9 | 40 % | 761 |
-| 6 | 99.82 % | 7.0 ms | 8.2 ms | 1.9 | 40 % | 915 |
-| 7 | 99.85 % | 7.1 ms | 8.3 ms | 1.9 | 40 % | 1,053 |
-| 8 | 99.92 % | 7.4 ms | 8.1 ms | 2.0 | 40 % | 1,191 |
-| 9 | 99.90 % | 6.9 ms | 8.2 ms | 1.8 | 40 % | 1,326 |
-| 10 | 99.87 % | 6.9 ms | 8.2 ms | 1.9 | 40 % | 1,468 |
+| 1 | 99.96 % | 7.3 ms | 7.7 ms | 1.9 | 42 % | 138 |
+| 2 | 99.97 % | 6.7 ms | 7.9 ms | 1.8 | 40 % | 309 |
+| 3 | 99.96 % | 6.8 ms | 7.8 ms | 1.8 | 46 % | 433 |
+| 4 | 99.97 % | 6.8 ms | 8.0 ms | 1.8 | 40 % | 543 |
+| 5 | 99.97 % | 6.8 ms | 7.9 ms | 1.9 | 40 % | 697 |
+| 6 | 99.94 % | 6.8 ms | 7.8 ms | 1.8 | 39 % | 853 |
+| 7 | 99.97 % | 7.2 ms | 7.8 ms | 2.0 | 40 % | 944 |
+| 8 | 99.99 % | 7.3 ms | 7.8 ms | 1.9 | 40 % | 1,067 |
+| 9 | 99.97 % | 6.7 ms | 8.0 ms | 1.8 | 40 % | 1,199 |
+| 10 | 99.97 % | 6.7 ms | 7.8 ms | 1.9 | 40 % | 1,336 |
+
+- These ten minutes ran as ten runs of one minute. Each begins with all the strokes of the minutes before it, but with fresh memory.
+- An hour earlier the same ten minutes ran in one piece, without the last two repairs below: 99.85 % in time, at worst 1.1 % late in ten seconds, and the memory never above 45 %.
+- In this small picture 3 % of the pixels are wrong on average while everything moves. In your size it is less, see the next table.
 
 It does not get worse with time: nothing piles up. The picture uses the time that is there, so 7 ms is on purpose.
 
@@ -35,7 +39,16 @@ It does not get worse with time: nothing piles up. The picture uses the time tha
 
 384 x 840 pixels, three seconds at each of these moments.
 
-LARGETABLE
+| Moment | Too late | Slowest | Voxel, in pixels | Memory for stone | Wrong |
+| --- | --- | --- | --- | --- | --- |
+| Walking and looking, second 1 | 0 of 360 | 7.7 ms | 1.8 | 46 % | 0.5 % |
+| Carving, second 12 | 2 of 360 | 7.8 ms | 1.0 | 33 % | 0.3 % |
+| Adding stone, second 15 | 1 of 360 | 7.6 ms | 1.3 | 42 % | 0.5 % |
+| Zooming in to 2 atoms, second 21 | 0 of 360 | 7.6 ms | 2.5 | 35 % | 0.4 % |
+| Zooming out from 160 nm, second 30 | 0 of 360 | 7.7 ms | 2.1 | 50 % | 1.3 % |
+| Running, second 53 | 0 of 360 | 7.6 ms | 2.1 | 42 % | 0.7 % |
+
+"Slowest": 99 % of the pictures are faster. After these runs two things changed (the last two mistakes below). Second 30 was measured again after the first of them, the others were not.
 
 "Wrong" counts pixels that are not where the exact calculation says, to 2 %, as an average over the three seconds. It does not say how that looks: most of them are ridges near the skyline.
 
@@ -73,6 +86,8 @@ At each size the picture is compared with the exact calculation, which knows no 
 - **Carved stone was wrong after zooming in 100,000 times** and more. The graphics chip has 7 digits, and there they were all used up. Now the processor works out that one number exactly. Before 24 % of the pixels were wrong there.
 - **Black specks in the shade while zooming in.** Light that nobody had measured yet counted as darkness. In the small picture 15 % of the stone was black, now 0.1 %.
 - **Dots in the shade** for half a second after a jump. Each pixel asked for new light only every 64 pictures, now every 16.
+- **Stone fragments in the sky** for one second after a jump deep into the stone, for example when a file is opened there. A ray stopped at the first stone that was not made yet, and in the deep there are 40 levels to climb. Now it asks for more of them at once. After that the sky is clean, and it costs 0.46 s instead of 0.32 s (calculated for your phone) before it is shown.
+- **Too much light at the wrong moment.** The rays for the light between stones got their share of the time that was wished for, not of the time that was left. When much was new, they made the picture 0.3 to 1 ms too long. In the hardest ten seconds 3.8 % were late, now 0.3 %.
 - **Far out in space the height was read from beyond the end of a table.** At one stop, 15,271 light-years, the test found garbage.
 - **Strokes were gone after opening the app again.** The file had them, but the tree began to grow before the graphics chip knew them. Found on the virtual phone. Now a test looks at it every time.
 - **"Back to my body" froze the app.** A picture waited for a signal that never came. Also found there.
