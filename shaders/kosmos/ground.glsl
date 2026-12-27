@@ -108,6 +108,7 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
         if (go == 0 || go == tries - 1 && abs(off) < max(best, 0.5 * two_pixels * t)) { best = abs(off); best_t = t; best_slope = slope; best_worked = worked; }
         if (go < tries - 1) t = clamp(t + off / max(-dot(slope, d), 0.05), from, to);
     }
+    if (best_t != t) { at = d * best_t + eye_rest; p = eye + uvec3(ivec3(floor(at))); p1 = up(p, f); }       // and the shade is the one from there
     t = best_t; slope = best_slope; worked = best_worked; off = best / (two_pixels * t);
     uint shade = uint(chance(corner_below(p, p1, p1, least + 1), least + 1 + base) * 2.49 + 2.5);
     return pack_look(normalize(slope), worked ? WORKED + (shade & 1u) : shade);
