@@ -40,7 +40,7 @@ void main() {
         control.redo_x = control.redos; control.redo_y = control.redo_z = 1u;
     }
     if ((pc.flags & 8) != 0) {
-        control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = control.glow_x = control.glows = 0u;
+        control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = control.glow_x = control.glows = control.bright = control.brights = 0u;
         control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = control.glow_y = control.glow_z = 1u;
         control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = 0u;
         uint node = 0u;
@@ -77,6 +77,6 @@ void main() {
         told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
         told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;
         told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts + 2u * control.glows; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 12u] = control.fills;
-        told[at + 13u] = control.live; told[at + 14u] = control.glows; told[at + 15u] = control.redos;
+        told[at + 13u] = control.bright / max(control.brights, 1u); told[at + 14u] = control.glows; told[at + 15u] = control.redos;
     }
 }

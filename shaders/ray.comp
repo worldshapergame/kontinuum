@@ -55,8 +55,8 @@ void main() {
             bool fine_now = !hole && (was.y & POOR) != 0u && !f.missing && (e >> 24 & 1u) == 0u;
             if ((f.marks & N_SUN) != 0u) s.y = s.y & ~LENT | LIT;
             else if (dot(direction(f.look), vec3(pc.a, pc.b, pc.c)) <= 0.0) s.y &= ~(LIT | LENT);
-            else if (asks || fine_now) mine[atomicAdd(many, 1u)] = e;
-            else if (hole || !same) s.y |= UNLIT;
+            else if ((asks || fine_now) && (pc.flags & 4096) == 0) mine[atomicAdd(many, 1u)] = e;
+            else if (hole || !same || asks || fine_now) s.y |= UNLIT;         // flags 4096: nobody asks the sun in this picture
         }
         seen[i] = s;
         if ((pc.flags & 1024) != 0) {

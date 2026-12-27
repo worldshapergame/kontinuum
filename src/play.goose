@@ -23,7 +23,8 @@ let TOOL = 9;                               // 0: the finger looks around, 1: it
 let TOUCH = 10; let TOUCH_X = 11; let TOUCH_Y = 12;
 let HOME = 13; let NEW = 14;                // tapped: back to the body; a new kosmos
 let HOLD = 15;                              // the buttons + and -: 1, -1
-var keys: f64[16] = [0; 16];
+let TEST = 16;                              // tapped: ten minutes of play without a person, or the end of them
+var keys: f64[18] = [0; 18];
 
 let FASTEST = 4.0;                          // times e^this a second larger, while + is held
 var zooming: f64 = 0; var held: f64 = 0; var waiting: f64 = 0;       // the speed of that now; for how long the button is held; what a pinch still has to do
@@ -103,6 +104,33 @@ fn follow(s: const rays::Share&) { pace = if s.holes < 40000 { max(pace * 0.96, 
 let AT_START = 0.25;                        // seconds that go into the stone before the first picture is shown
 let DRAG = 7.7;                             // the finger turns the head so many times as far as it moves over the picture (as in Trivox). A planet it holds: once
 
+// ── Ten minutes without a person ────────────────────────────────────────────────────────
+
+// So the picture rate can be measured the same way on every phone, and in the tests on a computer. Each minute: a walk, a look around, down to the grains, carving and adding stone
+// there, further down, out until the planet is a dot and further, back to the body, and a run to a new place.
+let LAPS = 10.0; let LAP = 60.0;
+fn by_itself(t: f64, tapped: bool&) {       // tapped: of this minute, already
+    for i in 18 { keys[i] = 0; }
+    let s = t % LAP;
+    if s < 1 { tapped = false; }
+    if s < 5 { keys[STICK_Y] = 0.75; if s > 2 { keys[TURN_X] = 0.004; } }
+    else if s < 8 { keys[TURN_X] = 0.009 * sin((s - 5) * 2.1); keys[TURN_Y] = 0.003 * cos((s - 5) * 2.1); }
+    else if s < 11 { keys[HOLD] = 1; }
+    else if s < 17 {                        // strokes of nearly a second, first out of the stone, then onto it
+        keys[TOOL] = if s < 14 { 2.0 } else { 1.0 };
+        keys[TOUCH] = if s % 1 < 0.85 { 1.0 } else { 0.0 }; keys[TOUCH_X] = 0.5 * cos(s * 2.6 + t * 0.01); keys[TOUCH_Y] = -0.3 + 0.25 * sin(s * 2.6);
+    }
+    else if s < 24 { keys[ZOOM] = 0.02; keys[ZOOM_X] = 0.2 * sin(t); keys[ZOOM_Y] = -0.2; }
+    else if s < 27 { keys[TURN_X] = 0.006; }
+    else if s < 46 { keys[HOLD] = -1; }
+    else if s < 48 { keys[TURN_X] = 0.01; keys[TURN_Y] = 0.002; }
+    else if s < 51 { keys[HOLD] = 1; }
+    else if !tapped { keys[HOME] = 1; tapped = true; }
+    else if s > 52 { keys[STICK_Y] = 0.95; keys[STICK_X] = 0.2; keys[TURN_X] = 0.002; }
+}
+var testing: f64 = 0;                       // since when, 0: no test
+var last_test: u8[>..];                     // what the last one measured
+
 // ── The file ────────────────────────────────────────────────────────────────────────────
 
 var path: u8[>..];
@@ -170,6 +198,7 @@ fn report(version: const u8[:]) -> u8[>..] {
     out.append(str("the file: ", size, " bytes, ", place::count(), " pieces of strokes, start number ", place::started(), "\nnearest to the stone: "));
     kosmos::put_length(out, kosmos::in_metres(deepest)); out.append(", farthest from it: "); kosmos::put_length(out, kosmos::in_metres(farthest));
     out.append("\n");
+    if last_test.len > 0 { out.append("\nTEN MINUTES WITHOUT A PERSON\n"); out.append(last_test); }
     return out;
 }
 // The words on the screen: how much of the world fits into the width of the picture where one looks.
@@ -182,6 +211,7 @@ fn tell_size() {
     words.append(" across");
     tell(0, words);
     words.clear();
+    if testing > 0 { words.append("Test, minute "); words.append(str(minutes.len + 1)); words.append(": "); }
     if one.pictures > 30 { numbers::put(words, fps(one), 0); words.append(" pictures a second, "); }
     words.append(str("file ", size, " bytes"));
     tell(1, words);
@@ -190,7 +220,7 @@ fn tell_size() {
 // How long stone stays that nobody looks at, in steps of 32 pictures: the fuller the memory, the shorter.
 fn keep_stone() { let u = hold::used(); rays::world.forget = if u < 0.4 { 40 } else if u < 0.6 { 12 } else if u < 0.75 { 5 } else { 2 }; }
 
-fn read_pad() { for i in 16 { keys[i] = finger(i as! i32); } }
+fn read_pad() { for i in 18 { keys[i] = finger(i as! i32); } }
 
 // The eye is somewhere else at once. For a quarter of a second at most the picture before stays on the screen, while the stone here is made: so nobody sees coarse blocks.
 fn arrive(anew: bool) -> bool {
@@ -208,6 +238,26 @@ fn arrive(anew: bool) -> bool {
     return true;
 }
 
+fn own_file() { path.clear(); folder(path); path.append("/kosmos.kosmos"); }
+// The test has a kosmos of its own, so nothing happens to the one of the person.
+fn test_begins(now: f64) {
+    save(); path.clear(); folder(path); path.append("/test.kosmos");
+    place::clear(); place::start(0);
+    kosmos::stand(); begin_again();
+    minutes.clear(); one = Minute { .. }; last_shown = 0; last_test.clear();
+    testing = now;
+}
+fn test_ends() {
+    testing = 0;
+    var pictures = 0.0; var seconds = 0.0; var in_time = 0.0;
+    if one.seconds > 5 { minutes.push(one); }
+    for m, i in minutes { line(last_test, m, i); pictures += m.pictures; seconds += m.seconds; in_time += m.good; }
+    put(last_test, "all of it: ", pictures / max(seconds, 1), 1); put(last_test, " pictures a second, in time ", 100 * in_time / max(pictures, 1), 2); last_test.append(str(" %, ", place::count(), " pieces of strokes, file "));
+    save(); last_test.append(str(size, " bytes\n"));
+    minutes.clear(); one = Minute { .. }; last_shown = 0;
+    own_file(); find(); begin_again();
+}
+
 // 1: something did not work, `phone::trouble` says what. 2: the person left.
 fn run(version: const u8[:]) -> i32 {
     if !phone::gpu_open() { return 1; }
@@ -216,18 +266,18 @@ fn run(version: const u8[:]) -> i32 {
     if software { hold::goal = 250; }
     phone::wish(2);
     rays::world.sun_there = true;
-    path.clear(); folder(path); path.append("/kosmos.kosmos");
+    own_file();
     let whole = find();
     begin_again();
     about.clear(); phone::about(about); phone::gpu_about(about);
-    minutes.clear(); one = Minute { .. }; last_shown = 0;
+    minutes.clear(); one = Minute { .. }; last_shown = 0; testing = 0;
     read_pad();                              // forget what was done before
     var h = hold::Hold { .. };
     rays::set_size(hold::least_size());
     if !arrive(true) { return 1; }
     phone::forget_shown();
     let start = phone::now();
-    var t = 0.0; var k = 0; var told = 0.0; var saved = start; var shown: f64[>..] = []; var full = 0;
+    var t = 0.0; var k = 0; var told = 0.0; var saved = start; var shown: f64[>..] = []; var full = 0; var tapped = false;
     var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];
     if !whole { tell(1, "The old file could not be read. It is kept."); told = 4; }
     while !phone::stopped() {
@@ -237,7 +287,9 @@ fn run(version: const u8[:]) -> i32 {
             let i = (turn & 7) as i64;
             var ms: f64[7] = [0; 7]; var sum = 0.0;
             for j in 7 { ms[j] = phone::ms(j as! i32); sum += ms[j]; }
-            hold::learned(h, ms, rays::count_of(turn), pixels[i], rooms[i]);
+            let c = rays::count_of(turn);
+            hold::learned(h, ms, c, pixels[i], rooms[i]);
+            rays::open_up(c, 1.0 / 120);
             one.ms += sum; one.slow = max(one.slow, sum); one.width += rays::world.width; one.fine += h.fine; one.clock += if h.colour > 0 { h.best / h.colour } else { 1.0 }; one.used += hold::used();
         }
         full = if hold::used() > 0.95 { full + 1 } else { 0 };

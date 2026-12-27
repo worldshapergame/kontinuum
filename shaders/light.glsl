@@ -4,6 +4,11 @@
 #define LAMPS_ALL 65536u
 #define SUNSHINE 2.2
 #define STARS 0.03              // the light of the stars, from everywhere: so a deep hole is not quite black
+// Not evenly: they stand close together in a band around the whole sky, most of all on one side of it, as our galaxy does. So stone has a bright and a dark side in the shade, too.
+float stars(vec3 d) {
+    float band = 1.0 - abs(dot(d, vec3(0.48, 0.62, -0.6207))), side = 0.5 + 0.5 * dot(d, vec3(-0.6, 0.76, 0.2951));
+    return STARS * (0.2 + 6.6 * band * band * side * side);
+}
 #define AGE uint(pc.turn >> 5 & 0x3fffff)
 struct Lamp { uint at, key; };
 Lamp lamp_of(uvec3 c, int level, uint face) {
@@ -21,9 +26,8 @@ uint face_of(vec3 n) {
 int lamp_size(float far) { return max(int(floor(log2(max(16.0 * cameras[pc.now].ahead.w * far, 1.0)) + 0.5)), 1); }
 
 // How much light lies there: y: how sure that is, 0 to 1.
-vec2 lamps_near(int w, vec3 x, vec3 n, int size) {
+vec2 lamps_facing(int w, vec3 x, uint face, int size) {
     float wide = exp2(float(size));
-    uint face = face_of(n);
     vec3 low = x - 0.5 * wide, whole = floor(low);
     Spot s = spot(w, ivec3(whole), low - whole);
     uvec3 c = cell_of(s, size);
@@ -43,6 +47,19 @@ vec2 lamps_near(int w, vec3 x, vec3 n, int size) {
             sum += vec2(uintBitsToFloat(e.y), 1.0) * weight;
             break;
         }
+    }
+    return sum.y > 0.0 ? vec2(sum.x / sum.y, sum.y) : vec2(0.0);
+}
+vec2 lamps_near(int w, vec3 x, vec3 n, int size) { return lamps_facing(w, x, face_of(n), size); }
+// The same for stone that faces between those directions: so one sees its shape in the shade, too.
+vec2 lamps_around(int w, vec3 x, vec3 n, int size) {
+    vec3 part = n * n;
+    part = max(part - 0.04, 0.0); part /= part.x + part.y + part.z;
+    vec2 sum = vec2(0.0);
+    for (int i = 0; i < 3; i++) {
+        if (part[i] <= 0.0) continue;
+        vec2 one = lamps_facing(w, x, uint(i * 2 + (n[i] > 0.0 ? 0 : 1)), size) ;
+        sum += vec2(one.x * one.y, one.y) * part[i];
     }
     return sum.y > 0.0 ? vec2(sum.x / sum.y, sum.y) : vec2(0.0);
 }

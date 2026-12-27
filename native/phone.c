@@ -30,7 +30,7 @@ static double numbers[16];
 static int wanted;                                                 // which wish the shell should fulfil
 
 void step(const char *what, const char *name);
-bool walk_wanted(void);                                           // native/walk.c
+int walk_wanted(void);                                            // native/walk.c
 bool k_stopped(void) { return atomic_load(&stop_now); }
 double k_float(uint32_t w) { float f; memcpy(&f, &w, 4); return f; }
 double k_ask(int32_t what) {
@@ -106,7 +106,7 @@ static void *work(void *nothing) {
     open_notes();
     if (notes) memset(notes, 0, NOTE);
     step("getting", "ready");
-    int how = walk_wanted() ? walk_about() : check();
+    int kind = walk_wanted(), how = kind == 2 ? play_about() : kind == 1 ? walk_about() : check();
     if (notes) memset(notes, 0, NOTE);
     gs_i64 n = 0;
     const uint8_t *text = check_report(&n);

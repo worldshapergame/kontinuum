@@ -47,7 +47,7 @@ void main() {
         d = normalize(d);
         vec3 from = floor(at + n * (6.0 * size + 2.0));
         Found f = walk(w, ivec3(from), w, d, 0.0, 3.0 * size, 0.08, common_with(w, ivec3(from)), planet_ends(w, from, d));
-        float light = STARS;
+        float light = stars(d);
         bool sure = !f.missing;
         if (f.t < 1e29) {
             light = 0.0;
@@ -71,9 +71,13 @@ void main() {
             int wide = lamp_size(far_off);
             vec3 whole = floor(at);
             Spot here = spot(w, ivec3(whole), at - whole);
-            uint face = face_of(n);
-            give(cell_of(here, wide), wide + 16 * w + FR.how.x, face, light);
-            give(cell_of(here, wide + 2), wide + 2 + 16 * w + FR.how.x, face, light);     // for places that are new: a rough answer at once
+            uint dice = mixed(uvec3(k, h, 9));
+            for (int i = 0; i < 3; i++) {                                        // for each side that this light falls on, the more often the steeper it falls
+                if (abs(d[i]) * 1023.0 < float(dice >> (10 * i) & 1023u)) continue;
+                uint face = uint(i * 2 + (d[i] > 0.0 ? 0 : 1));
+                give(cell_of(here, wide), wide + 16 * w + FR.how.x, face, light);
+                give(cell_of(here, wide + 2), wide + 2 + 16 * w + FR.how.x, face, light);     // for places that are new: a rough answer at once
+            }
         }
         atomicAdd(done, 1u);
     }

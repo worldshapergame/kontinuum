@@ -279,7 +279,7 @@ fn picture(share: Share, fresh: bool, tell: bool) {
     p.room = if share.room > 0 { share.room } else { 2 * world.room };
     p.shift_x = shift_x; p.shift_y = shift_y;
     if world.sun_there { p.reach = world.open_eye as f32; }
-    p.flags = (if world.sun_there { 1024 } else { 0 }) + (if fresh { 8 + 16 } else { 8 }) + (if share.all { 64 } else { 0 }) + (if share.half { 256 } else { 0 });
+    p.flags = (if world.sun_there { 1024 } else { 0 }) + (if fresh { 8 + 16 } else { 8 }) + (if share.all { 64 } else { 0 }) + (if share.half { 256 } else { 0 }) + (if share.dark { 4096 } else { 0 });
     let hands = place::count() > 0;
     phone::stamp();
     tidy(p);
@@ -344,13 +344,19 @@ let REDOS = 8;
 let SWEEP_AT = 228; let REDO_AT = 240;      // where sweep_x and redo_x are in CONTROL
 let LAMPS: i64 = 65536;
 fn live() -> i64 { phone::word(phone::CONTROL, 54) }       // places for nodes that are in use
-struct Count { rays: i64 = 0, suns: i64 = 0, holes: i64 = 0, poor: i64 = 0, cracks: i64 = 0, checks: i64 = 0, wishes: i64 = 0, missing: i64 = 0, load: i64 = 0, lent: i64 = 0, scouts: i64 = 0, unready: i64 = 0, fills: i64 = 0, glows: i64 = 0 }
+struct Count { rays: i64 = 0, suns: i64 = 0, holes: i64 = 0, poor: i64 = 0, cracks: i64 = 0, checks: i64 = 0, wishes: i64 = 0, missing: i64 = 0, load: i64 = 0, lent: i64 = 0, scouts: i64 = 0, unready: i64 = 0, fills: i64 = 0, glows: i64 = 0, bright: i64 = 0 }
 // pixels of one picture; wishes: nodes; missing: rays that met missing detail; load: work for rays; lent: pixels with the light of a neighbour; scouts: rays that looked ahead; unready: how many of them met missing detail; glows: rays from stone to stone
 fn add(c: Count&, d: Count) { c.rays += d.rays; c.suns += d.suns; c.holes += d.holes; c.poor += d.poor; c.cracks += d.cracks; c.checks += d.checks; c.wishes += d.wishes; c.missing += d.missing; c.load += d.load; c.lent += d.lent; c.scouts += d.scouts; c.unready += d.unready; c.fills += d.fills; c.glows += d.glows; }
 fn count_of(turn: i32) -> Count {           // of a finished picture, at most seven ago
     let at = 512 + (turn & 7) as i64 * 16;
     let w = phone::TOLD;
-    return Count { phone::word(w, at), phone::word(w, at + 1), phone::word(w, at + 2), phone::word(w, at + 3), phone::word(w, at + 4), phone::word(w, at + 5), phone::word(w, at + 6), phone::word(w, at + 7), phone::word(w, at + 8), phone::word(w, at + 9), phone::word(w, at + 10), phone::word(w, at + 11), phone::word(w, at + 12), phone::word(w, at + 14) };
+    return Count { phone::word(w, at), phone::word(w, at + 1), phone::word(w, at + 2), phone::word(w, at + 3), phone::word(w, at + 4), phone::word(w, at + 5), phone::word(w, at + 6), phone::word(w, at + 7), phone::word(w, at + 8), phone::word(w, at + 9), phone::word(w, at + 10), phone::word(w, at + 11), phone::word(w, at + 12), phone::word(w, at + 14), phone::word(w, at + 13) };
+}
+// The eye opens in the shade and closes in the sun, as real ones do: in one or two seconds. bright: how bright the stone in the picture is, in thousandths. 550 is a place in the sun.
+fn open_up(c: Count, dt: f64) {
+    if c.bright <= 0 { return; }
+    let wish = clamp(220.0 / c.bright, 1, 6);
+    world.open_eye *= exp((log(wish) - log(world.open_eye)) * min(1.0, (if wish < world.open_eye { 4.0 } else { 1.5 }) * dt));
 }
 fn sunlight(p: phone::Push) -> phone::Push {
     var q = p;

@@ -19,7 +19,7 @@ fn goal_now(h: Hold&) -> f64 {
     if h.slow == 60 && h.colour > 0.93 * h.slow_at { h.slow = 240; }              // half a second, and it is not faster: a hot chip stays slow, however much it has to do
     return cool * (if h.slow > 0 && h.slow < 240 { goal * WAKING } else { goal });         // for 2 seconds at most, and 10 seconds later again
 }
-let GLOW = 0.004;                          // the work for the light from other stone, in rays for each pixel
+let GLOW = 0.007;                          // the work for the light from other stone, in rays for each pixel
 let FILL = 0.2;                            // the work to fill a crack, in rays
 let MISSING = 0.12;                         // When fewer rays than that miss their stone, every second new pixel gets no ray but is filled. Else each one asks for its stone, or a
                                             // coarse hill would stand before the sky for longer
@@ -56,7 +56,7 @@ fn learn(old: f64&, new: f64, up: f64) { old += (new - old) * (if new > old { up
 // `ms`: move, settle, rays, light, make, colour, enlarge, of a finished picture with so many pixels and room for so much work.
 fn learned(h: Hold&, ms: const f64[:], c: rays::Count, pixels: f64, room: f64) {
     let pixel = (ms[0] + ms[1] + ms[5]) / pixels;
-    let ray = (ms[2] + ms[3]) / (c.load + FILL * c.fills + 0.001 * pixels + (if rays::world.sun_there { 2 * c.glows + GLOW * pixels } else { 0.0 }));
+    let ray = (ms[2] + ms[3]) / (c.load + FILL * c.fills + 0.001 * pixels + (if rays::world.sun_there { GLOW * pixels } else { 0.0 }));
     let made = min(c.wishes as f64, limit(h));
     let colour = ms[5] / pixels;
     var sum = 0.0;
@@ -76,7 +76,7 @@ fn learned(h: Hold&, ms: const f64[:], c: rays::Count, pixels: f64, room: f64) {
 // waves). Those two are not measured but counted: a wave is about 156 simple sums, and the phone did 124 of them in a ns.
 let RAY_NS = 50.0;
 let FILL_NS = 35.0;
-let GLOW_NS = 45.0;                         // Stage 1, a guess: a pixel looks up the light that lies on its stone: 8 to 16 places in a table, and a place in the tree took 3 to 4 ns
+let GLOW_NS = 80.0;                         // Stage 1, a guess: a pixel looks up the light that lies on its stone: 8 to 24 places in a table, and a place in the tree took 3 to 4 ns
 fn on_phone(c: rays::Count, wishes: f64, pixels: f64) -> f64[7] {
     let ns = 0.000001 * 569344 / rays::world.room;                               // to ms. Pictures here may be smaller than those of the phone
     let n = pixels;

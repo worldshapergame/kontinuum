@@ -1,12 +1,15 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 // Each pixel reads the light that lies on its stone (light.glsl), one of the 64 pixels of each tile in each picture, and goes towards what it finds there. A group works on 8 x 8 tiles.
+// The same pixels tell how bright the picture is, so that the eye can open in the shade (rays::open_up).
 #define GLOW_W
+#define CONTROL_W
 #include "common.glsl"
 #include "relief.glsl"
 #include "light.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
-void main() {
+shared uint bright, many;
+void light_up() {
     uint which = (uint(pc.turn) >> 2) * 7u & 15u;                              // four pictures: one pixel in each square of 4 x 4
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy) * 8 + ivec2(which & 3u, which >> 2) + ivec2(pc.turn & 1, pc.turn >> 1 & 1) * 4;
     if (pixel.x >= pc.width || pixel.y >= pc.height) return;
@@ -18,12 +21,24 @@ void main() {
     G_SPOT(s, c, w, at, l)
     vec3 n = direction(s.y);
     int size = lamp_size(length(at));
-    vec2 light = lamps_near(w, at, n, size);
+    float sun = (s.y & LIT) != 0u ? SUNSHINE * max(dot(n, vec3(pc.a, pc.b, pc.c)), 0.0) : 0.0;
+    vec2 light = sun > 0.3 ? lamps_near(w, at, n, size) : lamps_around(w, at, n, size);       // beside the sun nobody sees the difference
     if (light.y < 0.3) {
-        vec2 rough = lamps_near(w, at, n, size + 2);
+        vec2 rough = lamps_around(w, at, n, size + 2);
         light = light.y + rough.y > 0.0 ? vec2((light.x * light.y + rough.x * rough.y) / (light.y + rough.y), light.y + rough.y) : light;
     }
-    if (light.y <= 0.0) return;
-    float old = glow_of(g);
-    glow[i] = pack_glow((g & G_KNOWN) != 0u ? mix(old, light.x, 0.5) : light.x) | G_KNOWN | g & G_COARSE;
+    if (light.y > 0.0) {
+        light.x = (g & G_KNOWN) != 0u ? mix(glow_of(g), light.x, 0.5) : light.x;
+        glow[i] = pack_glow(light.x) | G_KNOWN | g & G_COARSE;
+    } else light.x = STARS;
+    if ((s.y & UNLIT) != 0u) return;
+    atomicAdd(bright, uint((sun + light.x) * 500.0));                          // of stone that gives back a half, in thousandths
+    atomicAdd(many, 1u);
+}
+void main() {
+    if (gl_LocalInvocationIndex == 0u) bright = many = 0u;
+    barrier();
+    light_up();
+    barrier();
+    if (gl_LocalInvocationIndex == 0u && many > 0u) { atomicAdd(control.bright, bright); atomicAdd(control.brights, many); }
 }

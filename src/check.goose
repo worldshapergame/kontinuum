@@ -9,8 +9,9 @@ import rays;
 import hold;
 import trial;
 import walk;
+import play;
 
-let VERSION = "0.1.8";
+let VERSION = "0.2.0";
 let IN_TIME = 0.0125;                       // seconds: later than this after the one before, a picture missed its 120th of a second
 let BUDGET = 8.333;
 let CLEAN = 10.0;                           // per cent of the picture in blotches (rays::Match): so few are hard to see while it moves
@@ -207,7 +208,7 @@ fn live(way: i64, w: const Way&, h: hold::Hold&) -> Live {
         let now = phone::now() - start;
         if now > w.seconds || phone::stopped() { break; }
         // A full tree cannot make the ground before the eye any more: a gray block would cover the view. So this way ends before that.
-        if phone::word(phone::CONTROL, 0) > 0.9 * rays::world.most { out.early = true; break; }
+        if rays::live() > 0.9 * rays::world.most { out.early = true; break; }
         if !phone::frame() { break; }                                            // last: a picture of the screen that is taken has to be shown, too
         if now as i64 / 3 != told { told = now as i64 / 3; phone::say(str("5 of 5: ", w.name), str(w.what, " Look for: jumps, smears, gray or black holes.\n", (w.seconds - now) as i64 + 1, " seconds left")); }
         if k >= 3 {                          // the picture three before this one is finished now
@@ -248,7 +249,7 @@ fn live(way: i64, w: const Way&, h: hold::Hold&) -> Live {
     out.height = (hold::pixels_of(max(out.width, 8)) / max(out.width, 8)) as i64 as! i32;
     out.fine = numbers::middle(fines); out.clock = numbers::middle(clocks);
     out.rays = 100 * rays_all / max(counted, 1); out.made = (made / max(counted, 1)) as i64;
-    out.used = phone::word(phone::CONTROL, 0) * 16.0 / 1048576;
+    out.used = rays::live() * 16.0 / 1048576;
     phone::say(str("5 of 5: ", w.name), "Checking the last picture. This may take up to a minute.");
     if !phone::stopped() { out.at_end = rays::compared(1, true, 120); }                      // was the last picture right?
     out.unsure = rays::world.unsure;
@@ -507,6 +508,13 @@ fn warmth(v: f64) -> u8[>..] { if v < 0 { return str("unknown"); } return num(v,
 export fn walk_about() -> i32 {
     let how = walk::run();
     if how == 1 { var why: u8[>..] = []; phone::trouble(why); phone::say("Walk", why); }
+    phone::gpu_close();
+    return how;
+}
+// The endless stone (src/play.goose).
+export fn play_about() -> i32 {
+    let how = play::run(VERSION);
+    if how == 1 { var why: u8[>..] = []; phone::trouble(why); phone::say("Kontinuum", why); }
     phone::gpu_close();
     return how;
 }

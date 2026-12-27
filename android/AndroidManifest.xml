@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Stage 0. It asks for no permission at all, so it cannot send anything anywhere.
+<!-- Stage 0 and 1. It asks for no permission at all, so it cannot send anything anywhere.
      It does not call itself a game (appCategory): phones of Xiaomi seem to hold unknown games at 60 pictures a second.
      extractNativeLibs: the Goose compiler lies in the app as a program, and Android only starts programs that are real files. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.brainiac.kontinuum">
@@ -25,6 +25,11 @@
         </activity>
         <activity
             android:name=".WalkActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|density|keyboard|keyboardHidden|navigation|touchscreen|colorMode" />
+        <activity
+            android:name=".KosmosActivity"
             android:exported="false"
             android:screenOrientation="portrait"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|density|keyboard|keyboardHidden|navigation|touchscreen|colorMode" />

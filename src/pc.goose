@@ -23,6 +23,7 @@ export fn pc_check(software: bool, only: i32, fine: f64) -> i32 {
     if only >= 30 && only < 40 { return hands(only - 30); }
     if only == 40 { return played(fine); }
     if only == 41 { return kept(); }
+    if only == 42 { return stands_at(fine as i64); }
     if only >= 100 { return replay(only / 100 - 1, (only % 100) / 10.0, fine); }
     if only >= 8 { return fits(only - 8); }
     if only >= 4 { return pretend(only - 4); }
@@ -360,7 +361,6 @@ fn arrived(anew: bool) -> bool {
         if !phone::end() { return false; }
         let c = rays::count_of(rays::world.turn - 1);
         for x in hold::on_phone(c, 1e9, rays::world.pixels) { ms += x; }
-        print("    round ", rounds, ": ", ms, " ms, ", c);
         rounds += 1;
         if rounds > 15 && c.missing <= rays::few() { break; }
     }
@@ -368,42 +368,27 @@ fn arrived(anew: bool) -> bool {
     play::jumped = false;
     return true;
 }
-// Someone plays (src/play.goose), and every picture costs what it would cost on the owner's phone. minutes: how long each part goes on, times its normal length.
-fn played(long: f64) -> i32 {
+// The ten minutes of play::by_itself, and every picture costs what it would cost on the owner's phone. minutes: how many of them. One line for every ten seconds.
+fn played(minutes: f64) -> i32 {
     var wrong: i32 = 0;
     rays::world.sun_there = true;
     kosmos::stand(); play::begin_again();
     rays::set_size(hold::least_size());
     var h = hold::Hold { .. };
     var cost: f64[>..] = []; var pixels: f64[>..] = []; var counts: rays::Count[>..] = []; var rooms: f64[>..] = [];
-    let names: const u8[:][16] = ["standing", "looking around", "walking", "zooming in", "carving there", "deeper", "looking around", "carving there", "out to space", "around the planet", "carving from space", "to galaxies", "and back", "back to the body", "running", "standing"];
-    let seconds: f64[16] = [1, 2, 2, 3, 2, 8, 2, 2, 24, 3, 2, 12, 14, 1, 3, 2];
-    let k = &play::keys;
-    var now = 0.0; var all_late = 0.0; var all = 0.0;
-    kosmos::look();
+    var all_late = 0.0; var all = 0.0; var tapped = false; var waits = 0.0;
     if !arrived(true) { return 1; }
-    for name, part in names {
-        for i in 16 { play::keys[i] = 0; }
-        let many = (seconds[part] * 120 * long) as i64;
-        var sums: f64[>..] = []; var width = 0.0; var fine = 0.0; var asked = 0.0; var late = 0.0; var glows = 0.0; var holes = 0.0; var parts: f64[7] = [0; 7];
-        let from = phone::now();
-        for i in many {
-            let t = i / 120.0;
-            if part == 1 || part == 6 { play::keys[play::TURN_X] = 0.6 / 120 * cos(t * 2); play::keys[play::TURN_Y] = 0.2 / 120 * cos(t * 3); }
-            if part == 2 { play::keys[play::STICK_Y] = 0.75; }
-            if part == 14 { play::keys[play::STICK_Y] = 0.9; play::keys[play::STICK_X] = 0.1; }
-            if part == 3 { play::keys[play::HOLD] = if i < many - 60 { 1.0 } else { 0.0 }; }
-            if part == 5 { play::keys[play::ZOOM] = 0.02; play::keys[play::ZOOM_X] = 0.1; play::keys[play::ZOOM_Y] = -0.1; }
-            if part == 8 || part == 11 { play::keys[play::HOLD] = -1; }
-            if part == 12 { play::keys[play::HOLD] = 1; }
-            if part == 9 { play::keys[play::TURN_X] = 0.01; play::keys[play::TURN_Y] = 0.002; }
-            if part == 4 || part == 7 || part == 10 { play::keys[play::TOOL] = if t < 1 * long { 2.0 } else { 1.0 }; play::keys[play::TOUCH] = if t % 1 < 0.9 { 1.0 } else { 0.0 }; play::keys[play::TOUCH_X] = 0.4 * cos(t * 3); play::keys[play::TOUCH_Y] = -0.2 + 0.2 * sin(t * 3); }
-            play::keys[play::HOME] = if part == 13 && i == 0 { 1.0 } else { 0.0 };
-            now += 1.0 / 120;
+    let parts = (minutes * 6 + 0.5) as i64;
+    for part in parts {
+        var sums: f64[>..] = []; var width = 0.0; var fine = 0.0; var asked = 0.0; var late = 0.0; var glows = 0.0; var holes = 0.0; var each: f64[7] = [0; 7];
+        let from = phone::now(); var nearest = 1000.0; var farthest = 0.0;
+        for i in 1200 {
+            let now = part * 10.0 + i / 120.0;
             if counts.len >= 4 { let n = counts.len - 3; hold::learned(h, cost[n * 7..n * 7 + 7], counts[n], pixels[n], rooms[n]); }
             let s = hold::choose(h);
+            play::by_itself(now, tapped);
             play::follow(s);
-            play::act(1.0 / 120, now);
+            play::act(1.0 / 120, now + 1);
             play::keep_stone();
             if play::jumped { if !arrived(false) { return 1; } }
             kosmos::look();
@@ -412,26 +397,27 @@ fn played(long: f64) -> i32 {
             if !phone::end() { return 1; }
             let c = rays::count_of(rays::world.turn - 1);
             let n = rays::world.pixels as f64;
-            let one = hold::on_phone(c, s.wishes, n);
             var sum = 0.0;
-            for x, j in one { sum += x; cost.push(x); parts[j] += x; }
+            for x, j in hold::on_phone(c, s.wishes, n) { sum += x; cost.push(x); each[j] += x; }
             counts.push(c); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
-            sums.push(sum); width += rays::world.width; fine += h.fine; asked += c.wishes; glows += c.glows; holes += 100 * c.holes / n; if sum > 8.333 { late += 1; if late < 9 || i % 60 == 0 { print("    late ", i, " ms ", sum, " rays ", c, " ray ", h.ray * 1e6, " holes ", h.holes, " poor ", h.poor, " share ", s); } }
+            rays::open_up(c, 1.0 / 120);
+            sums.push(sum); width += rays::world.width; fine += h.fine; asked += c.wishes; glows += c.glows; holes += 100 * c.holes / n; if sum > 8.333 { late += 1; }
+            nearest = min(nearest, kosmos::view.high); farthest = max(farthest, kosmos::view.high);
         }
         let off = rays::depths(1);
-        save_picture(str("played", part / 10, part % 10, ".rgba"));
+        if part < 12 { save_picture(str("played", part / 10, part % 10, ".rgba")); }
         var text: u8[>..] = [];
-        text.append(name); text.append(", "); kosmos::put_length(text, kosmos::in_metres(kosmos::view.high)); text.append(" high: late ");
-        let n = many as f64;
-        let v = [100 * late / n, numbers::middle(sums), numbers::at_share(sums, 0.99), width / n, fine / n, asked / n, holes / n, glows / n, 100 * hold::used(), off[0], (phone::now() - from) * 1000 / n];
-        let w: const u8[:][11] = ["", " %, ms ", " slowest ", ", width ", ", voxel ", ", nodes ", ", new % ", ", light rays ", ", memory % ", ", wrong % ", ", here ms "];
+        text.append(str(part / 6 + 1, ":", part % 6, "0  ")); kosmos::put_length(text, kosmos::in_metres(nearest)); text.append(" to "); kosmos::put_length(text, kosmos::in_metres(farthest)); text.append(" high: late ");
+        let n = 1200.0;
+        let v = [100 * late / n, numbers::middle(sums), numbers::at_share(sums, 0.99), width / n, fine / n, asked / n, holes / n, glows / n, 100 * hold::used(), off[0], rays::world.open_eye, (phone::now() - from) * 1000 / n];
+        let w: const u8[:][12] = ["", " %, ms ", " slowest ", ", width ", ", voxel ", ", nodes ", ", new % ", ", light rays ", ", memory % ", ", wrong % ", ", eye ", ", here ms "];
         for x, j in v { text.append(w[j]); numbers::put(text, x, if j == 1 || j == 2 || j == 4 || j == 9 { 2 } else { 1 }); }
-        text.append(str(", pieces ", place::count(), ", unit ", kosmos::view.unit, ", pace ", (play::pace * 100) as i64, ", parts"));
-        for x in parts { text.push(' '); numbers::put(text, x / n, 1); }
+        text.append(str(", pieces ", place::count(), ", parts"));
+        for x in each { text.push(' '); numbers::put(text, x / n, 1); }
         print(text);
         all_late += late; all += n;
     }
-    print("in time ", 100 - 100 * all_late / all, " % of ", all as i64, " pictures");
+    print("in time ", 100 - 100 * all_late / all, " % of ", all as i64, " pictures; ", place::count(), " pieces");
     if all_late > 0.03 * all { print("  WRONG: this would not hold 120"); wrong += 1; }
     var text: u8[>..] = [];
     phone::trouble(text);
@@ -442,4 +428,40 @@ fn played(long: f64) -> i32 {
 fn kept() -> i32 {
     if place::test_file() != 0 { print("  WRONG: the kosmos file"); return 1; }
     return 0;
+}
+
+// One stop of a zoom, to look at: so many steps of 1.5 down (or up, below 0), and what the phone would show there after 0.25 s, 1 s and 3 s.
+fn stands_at(steps: i64) -> i32 {
+    rays::world.sun_there = true;
+    kosmos::stand(); play::begin_again();
+    let v = &kosmos::view;
+    let down = steps > 0;
+    for i in (if down { steps } else { -steps }) { kosmos::zoom(v, if down { 1.5 } else { 1 / 1.5 }, 0, -0.3); if !down { kosmos::lean(v, -0.4, 10); } kosmos::level(v, 0.2); }
+    var h = hold::Hold { .. };
+    var cost: f64[>..] = []; var pixels: f64[>..] = []; var counts: rays::Count[>..] = []; var rooms: f64[>..] = [];
+    rays::set_size(rays::world.most_width);
+    if !arrived(true) { return 1; }
+    let long = if rays::world.room > 100000 { 180 } else { 360 };
+    var late = 0; var slowest = 0.0;
+    for i in long {
+        if i == 1 || i == long / 3 || i == long - 1 { save_picture(str("at", steps, "_", if i == 1 { 0 } else if i < long - 1 { 1 } else { 2 }, "_", rays::world.width, "x", rays::world.height, ".rgba")); }
+        if counts.len >= 4 { let n = counts.len - 3; hold::learned(h, cost[n * 7..n * 7 + 7], counts[n], pixels[n], rooms[n]); }
+        let s = hold::choose(h);
+        kosmos::look();
+        if !phone::begin() { return 1; }
+        rays::picture(s, false, false);
+        if !phone::end() { return 1; }
+        let c = rays::count_of(rays::world.turn - 1); let n = rays::world.pixels as f64;
+        var sum = 0.0;
+        for x in hold::on_phone(c, s.wishes, n) { sum += x; cost.push(x); }
+        counts.push(c); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
+        rays::open_up(c, 1.0 / 120);
+        if sum > 8.333 { late += 1; }
+        slowest = max(slowest, sum);
+    }
+    let off = rays::depths(1);
+    var text: u8[>..] = [];
+    kosmos::put_length(text, kosmos::in_metres(v.high));
+    print(text, " high: wrong ", off[0], " % by ", off[2], ", stone ", off[1], " %, late ", late, " of ", long, ", slowest ", slowest, " ms, voxel ", h.fine, ", width ", rays::world.width, ", nodes ", rays::live(), ", eye ", rays::world.open_eye);
+    return if off[0] > 2 { 1 } else { 0 };
 }
