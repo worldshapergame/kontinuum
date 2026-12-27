@@ -25,6 +25,7 @@ shared uint mask[2];
 shared uint first, old_first, old_mask[2], keep_block;
 shared vec3 out_of;
 shared float shade;
+shared uint parts_near[512], any_near[16];        // strokes: for each sixteen parts, which ones come near this node; and which of these sixteens are not empty
 
 struct Job { int w, cell, longest, far; float c; uvec3 corner; vec3 to, in16; } job;       // longest: the longest wave there is, far: the longest that is worked out here, both as 2^i units
 int wave_of(int i) { return HERE.scale.y - 16 * job.w - i; }
@@ -86,13 +87,10 @@ float field(vec3 off, uint two, out vec3 way, out bool sun) {
     } else if (base == 2u) s = -1e30;
 
     uint clusters = HERE.windows[w].count, from = HERE.windows[w].first;
-    float reach = 3.5 * job.c;
-    for (uint k = 0u; k < clusters; k++) {
-        vec4 q = HERE.clusters[from + k];
-        if (q.w < 1e29 && distance(q.xyz, job.to) > q.w + reach) continue;      // no part of these sixteen comes near this node
-        for (uint e = (from + k) * 16u; e < (from + k) * 16u + 16u; e++) {
-            uint info = HERE.prims[e].info;
-            if (info == 0u) break;
+    for (uint word = 0u; word * 32u < clusters; word++) for (uint bits = any_near[word]; bits != 0u; bits &= bits - 1u) {
+        uint k = word * 32u + uint(findLSB(bits));
+        for (uint near = parts_near[k]; near != 0u; near &= near - 1u) {        // in the order in which the hand made them
+            uint e = (from + k) * 16u + uint(findLSB(near)), info = HERE.prims[e].info;
             vec3 n = HERE.prims[e].n, l = HERE.prims[e].along;
             float curve = HERE.prims[e].curve, per = HERE.prims[e].per, here;
             vec3 x = n + r * curve, rr = r;
@@ -191,6 +189,22 @@ void main() {
     int top = min(job.far, job.longest);
     vec3 off = (vec3(i & 3u, i >> 2 & 3u, i >> 4) - 1.5) * job.c;                // from the middle of the node to the middle of the cell
 
+    // Which parts of strokes come near this node? Sorted out once for all its cells: with many strokes in view this is most of the work.
+    for (uint k = i; k < HERE.windows[job.w].count; k += 64u) {
+        uint at = HERE.windows[job.w].first + k, near = 0u;
+        vec4 q = HERE.clusters[at];
+        if (q.w > 1e29 || distance(q.xyz, job.to) < q.w + 3.5 * job.c) for (uint e = 0u; e < 16u; e++) {
+            uint info = HERE.prims[at * 16u + e].info;
+            if (info == 0u) break;
+            vec3 l = HERE.prims[at * 16u + e].along;
+            float curve = HERE.prims[at * 16u + e].curve;
+            vec3 x = HERE.prims[at * 16u + e].n + job.to * curve;               // from its first end to the middle of the node, in its radii
+            x -= l * clamp(dot(x, l) * HERE.prims[at * 16u + e].per, 0.0, 1.0);
+            if ((info & 2u) != 0u || length(x) < 1.25 + 7.0 * job.c * curve) near |= 1u << e;       // 1.25: its waves and craters. The sun always counts
+        }
+        parts_near[k] = near;
+    }
+
     // The straight waves, one for each thread, from the shortest on.
     if (i < uint(LINES)) {
         int k = job.cell + NEARBY + int(i);
@@ -231,6 +245,11 @@ void main() {
     job.in16 = vec3(0.5);
     if (job.cell + 4 <= top) { uvec3 c; vec3 f; in_grid(wave_of(job.cell + 4), job.cell + 4, eye, middle, job.to, c, f); job.in16 = f; }
     barrier();
+    if (i < 16u) {
+        uint some = 0u;
+        for (uint k = i * 32u; k < min(i * 32u + 32u, HERE.windows[job.w].count); k++) if (parts_near[k] != 0u) some |= 1u << (k & 31u);
+        any_near[i] = some;
+    }
     if (i == 0u) {                                                               // each entry becomes the sum of itself and all shorter ones; and the shade, from the longest down
         float tone = HERE.waves[max(wave_of(top), 0)].tone;
         for (int k = LINES - 1; k >= 0; k--) if ((LONGEST - wave_of(job.cell + NEARBY + k) & 1) == 0 && job.cell + NEARBY + k <= top) tone = tone_after(tone, evens[k]);

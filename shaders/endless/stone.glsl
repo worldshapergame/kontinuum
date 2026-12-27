@@ -85,7 +85,8 @@ struct World {
     ivec4 touch;                // x: 1: carved, 2: added, 0: nothing. y, z: a pixel that the processor wants to know. w: the smallest window that holds the touch
     Window windows[64];
     Wave waves[928];
-    vec4 clusters[512];
+    vec4 clusters[512];         // for each sixteen parts of strokes: a ball around them
+    vec4 groups[512];           // the same for eight of those, in the place of the first one
     Prim prims[8192];
 };
 layout(std430, binding = 8) readonly buffer Worlds { World worlds[4]; };
