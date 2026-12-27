@@ -15,16 +15,37 @@ Stage 1. **No number in this part is from your phone.** All of them come from th
 | Carve and add | One stroke and the next picture shows it. After a stroke at most 0.4 of 100 points are by far off |
 | The file | New: 125 bytes. 40 long strokes: 1,156 bytes. 3,192 of 3,192 files that I damaged on purpose were noticed |
 | No loading | The first picture is a whole one. On the virtual phone there is no loading screen either |
-| 120 pictures a second | Calculated: yes. [Ten minutes of play](#ten-minutes-of-play) |
+| 120 pictures a second | Calculated: yes, also on a hot chip, but it is close. [Ten minutes of play](#ten-minutes-of-play) |
 | Processor | 0.36 ms for a picture while walking, 1.9 ms while zooming with 356 lines of strokes. On this computer |
 
 ### Ten minutes of play
 
 One program plays without a stop, always the same minute: look around, walk, zoom in, look, carve, zoom out to space, turn fast, Home, walk slowly. The stone, its memory and all strokes stay from minute to minute. The pretend chip runs at full speed for 4 minutes, at 80 % for 3 and at 65 % for 3, as a phone that gets hot. In time means less than 8.33 ms.
 
-@TEN@
+| Minute | Speed of the chip | Middle | 99 of 100 below | Slowest | Too late | Missed the screen | Width of the picture | Strokes, file |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 100 % | 6.87 ms | 8.37 ms | 9.37 ms | 1.2 % | 0 | 384 | 1, 257 bytes |
+| 2 | 100 % | 6.83 ms | 8.60 ms | 10.76 ms | 2.4 % | 0 | 384 | 2, 323 bytes |
+| 3 | 100 % | 6.74 ms | 8.45 ms | 11.15 ms | 1.5 % | 0 | 378 | 3, 381 bytes |
+| 4 | 100 % | 6.72 ms | 8.35 ms | 9.81 ms | 1.2 % | 0 | 379 | 4, 463 bytes |
+| 5 | 80 % | 6.78 ms | 8.38 ms | 11.69 ms | 1.2 % | 0 | 345 | 5, 533 bytes |
+| 6 | 80 % | 6.27 ms | 8.26 ms | 13.21 ms | 0.8 % | 1 | 320 | 6, 588 bytes |
+| 7 | 80 % | 6.40 ms | 8.16 ms | 11.30 ms | 0.6 % | 0 | 320 | 7, 647 bytes |
+| 8 | 65 % | 6.29 ms | 8.36 ms | 9.45 ms | 1.1 % | 0 | 296 | 8, 694 bytes |
+| 9 | 65 % | 6.26 ms | 8.60 ms | 11.40 ms | 1.8 % | 0 | 288 | 9, 776 bytes |
+| 10 | 65 % | 6.12 ms | 8.57 ms | 17.70 ms | 1.9 % | 1 | 288 | 10, 839 bytes |
 
-@TENWORDS@
+**All together:** 71,995 pictures. 98.6 of 100 were ready in time, and 2 of all of them missed the screen: a late picture can still be shown in time when those before it were early. The memory changed its half 52 times without a stop. Every minute went from less than a millionth of a metre up to at least 3 km.
+
+These pictures were small, 96 x 210 points, or ten minutes would have taken two hours here. Your phone draws 16 times as many. Some work does not grow with the picture, but my price list multiplies it as if it did. So the table is rather too bad:
+
+| One minute with pictures twice as wide | 99 of 100 below | Too late | Missed the screen |
+| --- | --- | --- | --- |
+| Full speed, all of it | 8.04 ms | 0.06 % | 0 |
+| 80 % speed, a quarter of each movement | 8.30 ms | 0.7 % | 0 |
+| 65 % speed, a quarter of each movement | 8.24 ms | 0.5 % | 0 |
+
+The goal in [04](04-KEEPING-120.md#when-is-it-120) is 99 of 100 in time after ten minutes. With the larger pictures it is reached, with the small ones it is missed by a little. **Only your phone can decide it.**
 
 ### Each movement alone
 

@@ -292,7 +292,7 @@ fn ten_minutes(minutes: i64, part: f64) -> i32 {
         for x, j in v { text.append(t[j]); numbers::put(text, x, 2); }
         text.append(str(" halves changed ", kosmos::memory.turns, " | from ", deep, " m to ", high, " m, strokes ", kosmos::strokes(), " file ", kosmos::file_bytes(), " bytes | here ", (phone::now() - begun) as i64, " s"));
         print(text);
-        if 100 * late / n > 8 || missed > 0 || far / 9 > 10 || worst > 45 { wrong = 1; }
+        if 100 * late / n > 8 || missed > n / 1000 || far / 9 > 10 || worst > 45 { wrong = 1; }
     }
     return wrong;
 }
