@@ -28,6 +28,14 @@ void light_up() {
         light = light.y + rough.y > 0.0 ? vec2((light.x * light.y + rough.x * rough.y) / (light.y + rough.y), light.y + rough.y) : light;
     }
     if (light.y > 0.0) {
+        // Its three neighbours get the same, if they face the same way and are as far away: so each pixel hears of new light after 16 pictures, not 64, and no dots show in the shade.
+        for (int k = 1; k < 4; k++) {
+            int j = pc.at_now + place(pixel ^ ivec2(k & 1, k >> 1));
+            uvec2 o = seen[j];
+            uint was = glow[j];
+            if ((o.y & (EMPTY | GUESS)) == 0u && (was & G_SUN) == 0u && dot(direction(o.y), n) > 0.98 && abs(deep_of(o.x) - deep_of(s.x)) < 0.07)
+                glow[j] = pack_glow((was & G_KNOWN) != 0u ? mix(glow_of(was), light.x, 0.5) : light.x) | G_KNOWN | was & G_COARSE;
+        }
         light.x = (g & G_KNOWN) != 0u ? mix(glow_of(g), light.x, 0.5) : light.x;
         glow[i] = pack_glow(light.x) | G_KNOWN | g & G_COARSE;
     } else light.x = STARS;

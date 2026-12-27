@@ -69,12 +69,13 @@ What the endless stone (version 0.2.0) really writes. These sizes are exact, the
 
 | | Size |
 | --- | --- |
-| A new kosmos: start number, rules version, where your body and your eye are | 105 bytes |
-| One stroke piece, on average | about 2.9 bytes |
-| Ten minutes of play by the test, with carving and adding in every minute | PLAYED |
-| 2,040 pieces at random places | 2,997 bytes |
+| A new kosmos: start number, rules version, where your body and your eye are | 85 to 105 bytes |
+| One minute of play by the test: 149 pieces | 699 bytes |
+| Five minutes: 667 pieces | 2,649 bytes |
+| **Ten minutes, with carving and adding in every minute: 1,319 pieces** | **5,031 bytes** |
+| One piece, on average | 2.9 bytes in long strokes, 3.8 bytes in that play |
 
-- **A stroke of your hand becomes pieces.** Each piece is a line with a thickness. Stored is only how a piece differs from the one before, packed bit by bit. A stroke of a second is 5 to 20 pieces, so about 15 to 60 bytes.
+- **A stroke of your hand becomes pieces.** Each piece is a line with a thickness. Stored is only how a piece differs from the one before, packed bit by bit. A stroke of a second is 5 to 20 pieces, so about 15 to 80 bytes.
 - **Places are exact.** Each one has 256 bits per direction, but only the bits that matter for the size of the stroke are written.
 - **Opening it** takes about 0.13 s for 500 pieces and 0.5 s for 2,040 on the test computer. Nearly all of that is putting the strokes in order again, not reading.
 - **Saving:** the whole file is written beside the old one, flushed, and then takes its place. The one before stays as `.old`. It is so small that this happens after every stroke, so the separate journal from the plan is not needed yet.

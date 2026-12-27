@@ -124,9 +124,9 @@ The smallest thing that proves the engine.
 | No end to the zoom | Built. Tested from 10^-38 m to 65 thousand million light-years above the stone |
 | Path tracer | Built. Sun with true shadows, light from stone to stone, starlight |
 | Carve and add stone, at any size | Built |
-| Save and load, a few KB | Built. TENBYTES |
+| Save and load, a few KB | Built. A new kosmos has about 90 bytes. After ten minutes of play with 1,319 pieces of strokes: 5,031 bytes |
 | No loading | Built. No loading screen. After opening the app, and after "Back to my body", the old picture stays for about a third of a second |
-| 120 pictures a second after ten minutes | **Only your phone can show it.** Calculated with the costs of your phone: TENTIME % of the pictures in ten minutes are in time |
+| 120 pictures a second after ten minutes | **Only your phone can show it.** Calculated with the costs of your phone: 99.85 % of the pictures in ten minutes are in time |
 
 ### Your part
 

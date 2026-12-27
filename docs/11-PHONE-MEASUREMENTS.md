@@ -14,7 +14,22 @@ Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). 
 
 The app plays by itself: walk, look around, zoom in, carve, add, zoom in further, zoom out until the planet is a dot, go home, run. That is one minute, ten times. The picture here is small (96 x 208 pixels) and each pixel costs as much more, because the same in your size takes six hours here.
 
-TENTABLE
+**99.85 % of 72,000 pictures would be in time** (8.33 ms). In the worst ten seconds 1.1 % were late.
+
+| Minute | In time | Middle | 99 % are faster than | Voxel, in pixels | Memory for stone | Pieces of strokes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 99.83 % | 7.5 ms | 8.2 ms | 2.0 | 40 % | 138 |
+| 2 | 99.70 % | 6.9 ms | 8.3 ms | 1.9 | 40 % | 303 |
+| 3 | 99.95 % | 6.8 ms | 8.1 ms | 1.9 | 45 % | 468 |
+| 4 | 99.87 % | 7.0 ms | 8.2 ms | 1.9 | 40 % | 592 |
+| 5 | 99.80 % | 6.9 ms | 8.3 ms | 1.9 | 40 % | 761 |
+| 6 | 99.82 % | 7.0 ms | 8.2 ms | 1.9 | 40 % | 915 |
+| 7 | 99.85 % | 7.1 ms | 8.3 ms | 1.9 | 40 % | 1,053 |
+| 8 | 99.92 % | 7.4 ms | 8.1 ms | 2.0 | 40 % | 1,191 |
+| 9 | 99.90 % | 6.9 ms | 8.2 ms | 1.8 | 40 % | 1,326 |
+| 10 | 99.87 % | 6.9 ms | 8.2 ms | 1.9 | 40 % | 1,468 |
+
+It does not get worse with time: nothing piles up. The picture uses the time that is there, so 7 ms is on purpose.
 
 ### The same play in the size of your phone
 
@@ -56,6 +71,8 @@ At each size the picture is compared with the exact calculation, which knows no 
 - **The eye fell into the stone and sank there without an end.** The first run of ten minutes showed it, in minute 2. Where more than 64 strokes lay on each other, the newest ones were not seen by the zoom. Now it sees all, and an eye that is in the stone always comes out. The same ten minutes also run without pictures now, in seconds: the eye may never be in the stone.
 - **A stroke was drawn as the ball at one of its ends** when the eye was beyond that end. A dam looked like a row of balls. The test did not see it, because the exact calculation had the same mistake. Now two calculations that work in different ways check each other: 1,315 lines through 400 strokes.
 - **Carved stone was wrong after zooming in 100,000 times** and more. The graphics chip has 7 digits, and there they were all used up. Now the processor works out that one number exactly. Before 24 % of the pixels were wrong there.
+- **Black specks in the shade while zooming in.** Light that nobody had measured yet counted as darkness. In the small picture 15 % of the stone was black, now 0.1 %.
+- **Dots in the shade** for half a second after a jump. Each pixel asked for new light only every 64 pictures, now every 16.
 - **Far out in space the height was read from beyond the end of a table.** At one stop, 15,271 light-years, the test found garbage.
 - **Strokes were gone after opening the app again.** The file had them, but the tree began to grow before the graphics chip knew them. Found on the virtual phone. Now a test looks at it every time.
 - **"Back to my body" froze the app.** A picture waited for a signal that never came. Also found there.

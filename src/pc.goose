@@ -25,6 +25,7 @@ export fn pc_check(software: bool, only: i32, fine: f64) -> i32 {
     if only == 44 { return played(1.0 / 6, fine); }
     if only == 46 { return played(0.42, fine); }
     if only == 45 { short = 360; return played(1.0 / 6, fine); }
+    if only == 48 { return played(1, fine); }
     if only == 41 { return kept(); }
     if only == 42 { return stands_at(fine as i64); }
     if only == 43 { return comes_back(); }
