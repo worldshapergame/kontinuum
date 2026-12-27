@@ -44,10 +44,16 @@ void main() {
         Found f = Found(SKY, 0, 0u, 0, false, 0, 0);
         int from = band_of(start);
         if (start < 1e6) f = walk(from, vec3(0.0), d, start < 0.0 ? 0.0 : in_band(start, from), 0.0, size * pc.fine, 99);
-        bool sure;
+        bool sure, over, missed = f.missing;
         float deep;
-        uvec2 s = see(f, d, len, size, deep, sure);
-        if (f.missing) atomicAdd(missing, 1u);
+        uvec2 s = see(f, d, len, size, deep, sure, over);
+        for (int go = 0; go < 3 && over; go++) {                                // it passes above the ground: on, behind this coarse cell
+            int steps = f.steps, reads = f.reads;
+            f = walk(f.band, vec3(0.0), d, f.t + float(1u << f.cell), 0.0, size * pc.fine, 99);
+            f.steps += steps; f.reads += reads;
+            s = see(f, d, len, size, deep, sure, over);
+        }
+        if (missed) atomicAdd(missing, 1u);
         if (!is_sky(s.y)) {
             bool hole = (e >> 23 & 1u) != 0u, asks = (e >> 22 & 1u) != 0u;
             bool same = !hole && !is_sky(was.y) && abs(doublings_of(was.x) - deep) < 0.03;
