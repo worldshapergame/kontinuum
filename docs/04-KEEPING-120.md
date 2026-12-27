@@ -62,7 +62,10 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 
 - **Bounced light** gets at most a fifth of the time for rays, and next to nothing while a picture is full of new places.
 - **The hand** gets a fifth of a picture, and only every third picture: 40 times a second is enough for a finger. A large stroke would make some 40,000 pieces of the tree new, which takes your phone about 15 ms. So the coarse ones are made at once, and the finest ones in the next pictures, only where somebody looks.
-- **The zoom buttons never go faster than the chip can follow.** If pictures take longer than 7.7 ms, the zoom gets slower, down to a quarter of its speed.
+- **The zoom buttons never go faster than the chip can follow.** They start with 45 % of their speed. If pictures take longer than 7.7 ms, the zoom gets slower, down to a quarter. If there is time, it reaches full speed in less than a second.
+- **It learns how wrong its guess was.** Before each picture it guesses how long that will take. If the last ones took longer than guessed, so much time stays free.
+- **New stone grows step by step.** A picture makes at most a fifth more of it than the last ones needed. A burst waits 8 ms for the next picture, and nobody sees that.
+- **Voxels come to rest.** When nothing new comes into view, they shrink to one pixel and stay there. Before, their size went up and down between 2 and 3 pixels, for as long as new stone was made.
 - **The memory forgets** what nobody sees, a little in each picture. So there is no moment any more when the stone has to be made anew.
 - **It watches the heat now.** Android says how close the phone is to slowing down: 1 means that it does. From 0.85 on, each picture gets less work, up to a quarter less. A cooler chip that keeps its speed shows more than a hot one that lost it.
 

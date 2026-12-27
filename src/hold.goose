@@ -186,7 +186,7 @@ fn choose(h: Hold&) -> rays::Share {
     let good = least_work(h) * n;
     var can = max((goal - others) / h.ray, good);                                 // work for rays
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
-    let late = LATE * hold::goal + 0.3 - min(h.over, 0.9);
+    let late = LATE * hold::goal - min(h.over, 0.9);
     if others + can * h.ray > late { can = max((late - others) / h.ray, LEAST * good); }
     h.said[h.chosen % 8] = others + can * h.ray; h.chosen += 1;
     if h.cuts { h.poor = max(h.poor, 0.6 * h.cut); }                              // the next pictures have to look at some of that again

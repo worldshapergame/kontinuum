@@ -39,7 +39,7 @@ If you get lost far outside: the moon keeps a thin amber ring around it, and "Go
 - The long numbers are slow. So most pictures start from the last place that was worked out exactly and add the difference. In a test with 18,000 pictures on the way down and up, only 49 needed the long numbers.
 - **The memory forgets** what nobody has looked at for a while, a little in each picture. So it never gets full, and there is no stop to make the stone anew.
 
-The code: `native/deep.cpp` with `long.h` and `waves.h`, `shaders/walk.glsl`, `shaders/make.comp`, `shaders/sweep.comp`.
+The code: `native/deep.cpp` with `long.h` and `waves.h`, `shaders/walk.glsl`, `shaders/see.glsl`, `shaders/make.comp`, `shaders/sweep.comp`.
 
 ## The light
 
@@ -59,7 +59,7 @@ The code: `shaders/light.glsl`, `bounce.comp`, `far.comp`, `warm.glsl`, `shade.c
 - Where strokes meet, the rounded edge is made of all of them together. You can zoom into such an edge as deep as anywhere else. (At first it ended there at 10^-17 metres. A test found it, and it is fixed.)
 - If you add so much stone that it would cover your eye, it pushes you out of the way.
 - Fresh stone has the same rough detail as the old one, at every size below its own.
-- Around a stroke only the parts of the tree are made again that knew the old stone. **The coarse part comes at once, the finest one some pictures later**, so that a large stroke cannot make a picture late.
+- Around a stroke only the parts of the tree are made again that knew the old stone. **The coarse part comes at once, the finest one some pictures later**, so that a large stroke cannot make a picture late. A pixel that got only the coarse part is asked again until it is fine.
 - The largest stroke has a radius of about 300 km. Added stone ends 85 km above the ground: there the cube that holds the moon ends.
 - Up to 4,096 pieces of strokes can matter in one view, and up to 16,384 in one kosmos. A finger stroke has 5 to 40 pieces. Stage 2 has to raise that.
 
