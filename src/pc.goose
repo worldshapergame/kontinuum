@@ -5,6 +5,7 @@ import rays;
 import numbers;
 import math;
 import hold;
+import pc_endless;
 
 // Gives back how many things were wrong. `only`: 0 to 3 one view, 4 to 7 a pretend phone, 8 to 10 the memory, from 100 on a replay (all below), -1 all views.
 // `fine`: the largest voxel, in pixels.
@@ -222,3 +223,5 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
     phone::save(phone::TOLD, rays::world.room as i64 * 4, str("replay", way, "_", rays::world.width, "_right.rgba"));
     return 0;
 }
+
+export fn pc_endless(what: i32, a: f64, b: f64) -> i32 { return pc_endless::run(what, a, b); }

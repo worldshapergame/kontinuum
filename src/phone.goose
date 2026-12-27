@@ -45,6 +45,7 @@ extern fn word(at: i32, index: i64) -> u32 = "k_word";
 extern fn set_word(at: i32, index: i64, w: u32) = "k_set_word";
 extern fn camera(index: i32, c: const Camera&) = "k_camera";
 extern fn pictures(width: i32, height: i32, last_width: i32, last_height: i32) -> bool = "k_pictures";
+extern fn last_step(endless: bool) = "k_last_step";                 // before `pictures`: which shader enlarges the picture, that of Stage 1 or that of Stage 0
 extern fn pipe(name: const u8[:]) -> i32 = "k_pipe";
 extern fn begin() -> bool = "k_begin";
 extern fn stamp() = "k_stamp";
@@ -57,6 +58,7 @@ extern fn draw_last(push: const Push&) = "k_draw_last";
 extern fn end() -> bool = "k_end";
 extern fn ms(index: i32) -> f64 = "k_ms";
 extern fn copy_picture(last: bool, to: i32) = "k_copy_picture";
+extern fn keep_shaders() = "k_keep_shaders";    // the driver has translated all of them: so the next start is quicker
 extern fn save(from: i32, bytes: i64, path: const u8[:]) = "k_save";
 
 // the screen
