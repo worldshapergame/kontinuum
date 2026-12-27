@@ -10,11 +10,12 @@ uvec2 see(Found f, vec3 d, float len, float size, out float deep, out bool sure,
     int b = band_at(f.band);
     bool by_hand = (nodes[f.node].w & BY_HAND) != 0u;
     uint op, look;
-    if (cell < 8.0 * size * t) look = on_ground(b, d, t, t - 2.0 * cell, t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, by_hand, off, op);
-    else {                                                                      // still very coarse: the true ground is too far away to be found from here
-        look = look_at(b, d * t, 2.0 * size * t, by_hand, 8.0 * cell, op);
-        if (f.missing) { float there = t; uint other; on_ground(b, d, there, t - 2.0 * cell, t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, by_hand, off, other); }
-    }
+    float ground = t;
+    bool near = cell < 8.0 * size * t;                                          // else it is still very coarse: the true ground is too far away to be found from here
+    off = 0.0;
+    if (near || f.missing) look = on_ground(b, d, ground, t - 2.0 * cell, t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, by_hand, off, op);
+    if (near) t = ground;
+    else look = look_at(b, d * t, 2.0 * size * t, by_hand, 8.0 * cell, op);
     over = f.missing && op != OP_GLOW && off > 1.0;
     deep = to_doublings(t / len, f.band);
     if (op == OP_GLOW) {

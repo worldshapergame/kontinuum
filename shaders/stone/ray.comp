@@ -42,16 +42,17 @@ void main() {
         int i = pc.at_now + place(pixel);
         uvec2 was = seen[i];
         Found f = Found(SKY, 0, 0u, 0, false, 0, 0);
-        int from = band_of(start);
-        if (start < 1e6) f = walk(from, vec3(0.0), d, start < 0.0 ? 0.0 : in_band(start, from), 0.0, size * pc.fine, 99);
-        bool sure, over, missed = f.missing;
-        float deep;
-        uvec2 s = see(f, d, len, size, deep, sure, over);
-        for (int go = 0; go < 3 && over; go++) {                                // it passes above the ground: on, behind this coarse cell
-            int steps = f.steps, reads = f.reads;
-            f = walk(f.band, vec3(0.0), d, f.t + float(1u << f.cell), 0.0, size * pc.fine, 99);
-            f.steps += steps; f.reads += reads;
+        int from = band_of(start), steps = 0, reads = 0;
+        float t = start < 0.0 ? 0.0 : in_band(start, from), deep;
+        bool sure, over, missed = false;
+        uvec2 s;
+        for (int go = 0; go < 4; go++) {
+            if (start < 1e6) f = walk(from, vec3(0.0), d, t, 0.0, size * pc.fine, 99);
+            steps += f.steps; reads += f.reads;
+            missed = missed || f.missing;
             s = see(f, d, len, size, deep, sure, over);
+            if (!over) break;
+            from = f.band; t = f.t + float(1u << f.cell);                       // it passes above the ground: on, behind this coarse cell
         }
         if (missed) atomicAdd(missing, 1u);
         if (!is_sky(s.y)) {
@@ -67,7 +68,7 @@ void main() {
         } else if (!sure) s = uvec2(was.x, was.y | GUESS | UNLIT);              // the stone of a whole band is not there yet: this is no sky
         seen[i] = s;
 #ifdef TELL
-        atomicAdd(told[0], uint(f.steps)); atomicAdd(told[1], uint(f.reads)); atomicAdd(told[2], 1u); atomicAdd(told[3], start <= 0.0 ? 1u : 0u);
+        atomicAdd(told[0], uint(steps)); atomicAdd(told[1], uint(reads)); atomicAdd(told[2], 1u); atomicAdd(told[3], start <= 0.0 ? 1u : 0u);
 #endif
     }
     barrier();
