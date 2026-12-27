@@ -228,7 +228,7 @@ fn picked(turn: i32) -> Pick {
     let at = 640 + (turn & 7) as i64 * 8;
     let where = phone::word(phone::TOLD, at); let look = phone::word(phone::TOLD, at + 1);
     let many = phone::word(phone::TOLD, at + 5) as f64;
-    return Pick { deep: pow(2, ((where >> 14) as f64 + 0.5) / 4096), sky: (look & 0x40000000) != 0, sun: (look & 0x41ffffff) == 0x1ffffff, sun_seen: phone::word(phone::TOLD, at + 3), bright: if many > 0 { pow(phone::word(phone::TOLD, at + 4) / many / 4096, 2) } else { 0 }, stone: many as f64 / max(rays::world.pixels, 1) };
+    return Pick { deep: pow(2, ((where >> 14) as f64 + 0.5) / 4096), sky: (look & 0x40000000) != 0, sun: (look & 0x41ffffff) == 0x1ffffff, sun_seen: phone::word(phone::TOLD, at + 3), bright: if many > 0 { pow(phone::word(phone::TOLD, at + 4) / many / 4096, 2) } else { 0 }, stone: many / max(rays::world.pixels, 1) };
 }
 
 var complete: Exact;                        // the yardstick itself against the rule

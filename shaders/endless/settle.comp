@@ -37,6 +37,11 @@ bool other_light(ivec2 old, uint than) {      // does this old pixel see stone w
     return (o & (EMPTY | GUESS)) == 0u && !is_sun(o) && ((o ^ than) & LIT) != 0u;
 }
 
+// When not all new pixels can have a ray, whole tiles get theirs, and the others wait for the next picture. So a pixel that is to be filled has both its neighbours at once.
+// Each tile has its turn at regular times, not by luck.
+bool has_turn(ivec2 p) { return (mixed(uvec3(p >> 3, 11)) + uint(pc.turn) * 40503u & 0xffffu) < uint(pc.holes); }
+bool will_know(ivec2 p) { return claim(p) != NOBODY || has_turn(p); }
+
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     uint me = gl_LocalInvocationIndex;
@@ -44,7 +49,7 @@ void main() {
     barrier();
 
     uvec2 s = uvec2(0u, EMPTY | GUESS | UNLIT);
-    bool hole = (pc.flags & 16) != 0, crack = false, fill = false;
+    bool hole = (pc.flags & 16) != 0, crack = false, fill = false, later = false;
     uint across = 0u;                                                           // 1: it lies between the pixels above and below, not left and right
     ivec2 from = ivec2(-9);                                                     // the old pixel that this one comes from
     // In a fast fall nothing that was seen from much farther away is good enough any more. pc.a: how many of the pixels have to ask again. The mark stays until a ray was there.
@@ -99,7 +104,14 @@ void main() {
                         if (sides > 1 && pc.a > 0.0) { s = old_of(beside, w, p); s = uvec2(pack_where(p.z, vec2(0.5)), s.y | POOR | LENT); }
                         else if (sides > 0 || dice_sky < pc.a * pc.c) s.y |= POOR;                      // far from all stone it is nearly always still sky
                     }
-                } else { hole = true; fill = (pc.flags & 256) != 0 && (pixel.x + pixel.y + pc.turn & 1) == 0 && pixel.x > 0 && pixel.x < pc.width - 1; s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT); }
+                } else {
+                    hole = true;
+                    if ((pc.flags & 256) != 0 && (pixel.x + pixel.y + pc.turn & 1) == 0 && pixel.x > 0 && pixel.x < pc.width - 1) {
+                        fill = will_know(pixel - ivec2(1, 0)) && will_know(pixel + ivec2(1, 0));
+                        later = !fill && !has_turn(pixel);                      // nobody counts it: its neighbours are counted, and it comes with them
+                    }
+                    s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT);
+                }
             }
         }
     }
@@ -126,8 +138,8 @@ void main() {
     if ((pc.flags & 64) != 0) fill = false;
     if (fill) mine_fill[atomicAdd(fills, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | across << 21;
     else if (hole) {
-        atomicAdd(holes, 1u);
-        ray = touched || dice < uint(pc.holes);                                 // what the hand did is never late
+        if (!later || touched) atomicAdd(holes, 1u);
+        ray = touched || has_turn(pixel);                                       // what the hand did is never late
         how = 3u << 22;                                                         // it lights its neighbours, too
     } else if (not_yet) {
         atomicAdd(poor, 1u);

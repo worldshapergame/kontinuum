@@ -43,6 +43,7 @@ struct Hold {
     calm: i64 = 0,                          // pictures in a row for which a larger one would have fitted
     since: i64 = 0, wait: i64 = 240,        // pictures since the last attempt with a larger picture, and how long to wait for the next one
     hard: i64 = 0,                          // pictures in a row that were too small for what is new
+    short: bool = false,                    // Stage 1: there is no time for a ray for each new pixel. So every second one is filled, also while the stone is not ready
     trial: i64 = 0,                         // pictures left of such an attempt
     slow: i64 = 0, slow_at: f64 = 0         // for how many pictures the chip has been slower than it can be, and what a colour took at the start of that
 }
@@ -153,8 +154,12 @@ fn choose(h: Hold&) -> rays::Share {
     let scouts = clamp(FOR_SCOUTS * can / 100, 2, 64) as i64;                     // looking ahead comes first. A group is 64 rays, and light rays from half of them
     let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), if h.strict { 0.02 } else { 0.25 }, 1);   // then new places: they show nothing right yet
     var left = max(can - 100 * scouts - 2 * holes * h.holes * n, 0.05 * can);
+    if h.strict {                                                                 // else new pixels would wait and wait: on a chip at half its speed, half of the picture in a fast turn
+        let every = 2 * h.holes * n * (if h.short { 2 } else { 1 });
+        h.short = every > (if h.short { 0.8 } else { 1.5 }) * (can - 100 * scouts);
+    }
     let poor = clamp((if h.strict { 0.85 } else { 0.7 }) * left / max(h.poor * n, 1), 0.02, 1);
     left = max(left - poor * h.poor * n, 0);
     let again = clamp(left / n / (1 + 4 * h.lent), 0.5 * AGAIN, MOST_AGAIN);
-    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (can * (if h.strict { 1.0 } else { 1.2 })) as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING, .. };
+    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (can * (if h.strict { 1.0 } else { 1.2 })) as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.short || h.missing < MISSING, .. };
 }
