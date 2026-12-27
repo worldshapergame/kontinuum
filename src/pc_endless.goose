@@ -159,7 +159,7 @@ fn doing(way: i64, t: f64, dt: f64) -> stone::Input {
     if way == 4 { i.zoom = -2.3 * dt; }                                                                                     // zooms out
     if way == 5 { let a = t * 2; i.hand = if t % 2 < 1.6 { if t % 4 < 2 { 1 } else { 2 } } else { 0 }; i.x = 0.5 + 0.25 * cos(a); i.y = 0.6 + 0.12 * sin(a * 1.3); }      // carves and adds
     if way == 6 { i.ahead = 0.98; }                                                                                         // flies: twice as fast each second
-    if way == 7 { i.zoom = if t < 0.28 { -144 * dt } else { 0.0 }; i.home = t >= 0.3 && t < 0.3 + dt; }                           // far out into space, and back to the body
+    if way == 7 || way == 16 { i.zoom = if t < 0.28 { -144 * dt } else { 0.0 }; i.home = t >= 0.3 && t < 0.3 + dt; }                           // far out into space, and back to the body
     if way >= 10 && way < 13 { let sticks: f64[3] = [0.2616, 0.5045, 0.7745]; i.ahead = sticks[way - 10]; }                               // straight ahead at 0.9, 2.5 and 8 m/s, as in the check of Stage 0
     return i;
 }
@@ -182,15 +182,17 @@ fn playing(t: f64, dt: f64) -> stone::Input {
     if s < 35 { return if t % 80 < 40 { doing(7, floor((s - 33) * rate + 0.5) / rate, dt) } else { stone::Input { home: s < 33 + dt, .. } }; }      // each second time first out into space. Then home, to the body
     return doing(12, s, dt);                                                    // sprints
 }
-// Many strokes in one place: 62 with 1,900 points, some carved and some added, all before the eye.
-fn many_strokes() {
+// Many strokes in one place, some carved and some added, all before the eye. 62 have 1,900 points. 400 have 12,400 and lie side by side on the ground, the oldest ones next to the eye.
+fn many_strokes(strokes: i64) {
     let flat = rays::unit(stone::ahead - stone::up * rays::dot(stone::ahead, stone::up));
-    for i in 62 {
+    let thick = if strokes == 62 { 1.0 } else { 3.0 };
+    for i in strokes {
         deep::copy(deep::HAND, deep::EYE);
-        let by = flat * (2.0 + 0.1 * i) + stone::right * (((i * 7) % 13 - 6) * 0.25) - stone::up * 1.7;
+        let by = if strokes == 62 { flat * (2.0 + 0.1 * i) + stone::right * (((i * 7) % 13 - 6) * 0.25) - stone::up * 1.7 } else { flat * (2.0 + 0.12 * (i / 3)) + stone::right * ((i % 3 - 1) * 1.9 - 0.9) - stone::up * 1.7 };
         deep::go(deep::HAND, by);
-        deep::stroke_begin(i % 2 == 0, deep::HAND, 0.05 + 0.01 * (i % 7));
-        for j in 30 { let step = stone::right * 0.06 + flat * (0.04 * sin(j * 0.5)); deep::go(deep::HAND, step); deep::stroke_go(deep::HAND); }
+        if strokes != 62 { deep::on_ground(deep::HAND, 0.02); }
+        deep::stroke_begin(i % 2 == 0, deep::HAND, (0.05 + 0.01 * (i % 7)) * thick);
+        for j in 30 { let step = (stone::right * 0.06 + flat * (0.04 * sin(j * 0.5))) * thick; deep::go(deep::HAND, step); deep::stroke_go(deep::HAND); }
     }
     var n = rays::Vec { 0, 0, 0 };
     let start = phone::now();
@@ -198,14 +200,16 @@ fn many_strokes() {
     print("the processor needs ", floor((phone::now() - start) * 20000) / 1000, " ms to say how far the stone is, with ", deep::about(deep::POINTS), " points of strokes");
 }
 fn journey(way: i64, seconds: f64, clock: f64) -> i32 {
-    let names: const u8[:][16] = ["look around", "turn fast", "walk", "zoom in", "zoom out", "carve", "fly", "out and home", "just opened", "stand", "slow, 0.9 m/s", "jog, 2.5 m/s", "sprint, 8 m/s", "ten minutes of play", "away for long", "62 strokes in view"];
+    let with_strokes: f64[3] = if way >= 15 { [2.4, 1.2, 2.1] } else { [1, 1, 1] };       // so many times longer take rays, light and nodes with 62 strokes in view, measured with lavapipe
+    let names: const u8[:][17] = ["look around", "turn fast", "walk", "zoom in", "zoom out", "carve", "fly", "out and home", "just opened", "stand", "slow, 0.9 m/s", "jog, 2.5 m/s", "sprint, 8 m/s", "ten minutes of play", "away for long", "62 strokes in view", "400 strokes, out and home"];
     let w = &rays::world;
     let speed = if clock > 0 && clock <= 1 { clock } else { 1.0 };
     let rate = 120.0 / max(clock, 1);
     if way == 2 || way == 6 || way == 13 { stone::quick = log(5.0); }
     if way >= 10 && way < 13 { let speeds: f64[3] = [0.9, 2.5, 8]; stone::quick = log(speeds[way - 10]); }
     stone::place_new(1);
-    if way == 15 { many_strokes(); }
+    if way == 15 { many_strokes(62); }
+    if way == 16 { many_strokes(400); }
     endless::go_to(stone::right, stone::up_of_view(), stone::ahead);
     if way == 8 { endless::most_rounds = endless::LEAST_ROUNDS; }     // what every phone gets done before its first picture
     let made = endless::build(stone::right, stone::up_of_view(), stone::ahead, 10000, if way == 8 { 2.0 } else { 1.0 }, true);
@@ -229,7 +233,7 @@ fn journey(way: i64, seconds: f64, clock: f64) -> i32 {
         let n = w.pixels as f64;
         let bounces = 6 * 64 * 1.5;
         let made_now = min(c.wishes as f64, s.wishes);
-        let one: f64[7] = [2.0 * n * ns + 0.05, 3.6 * n * ns, (c.rays * (RAY * ray_more + GROUND) + c.fills * GROUND) * ns, 0.03 + (c.suns + c.scouts + bounces) * RAY * ray_more * ns, 0.02 + made_now * NODE * node_more * ns, (0.8 + 0.4) * n * ns + 0.1, 0.68];
+        let one: f64[7] = [2.0 * n * ns + 0.05, 3.6 * n * ns, (c.rays * (RAY * ray_more + GROUND) + c.fills * GROUND) * ns * with_strokes[0], 0.03 + (c.suns + c.scouts + bounces) * RAY * ray_more * ns * with_strokes[1], 0.02 + made_now * NODE * node_more * ns * with_strokes[2], (0.8 + 0.4) * n * ns + 0.1, 0.68];
         var sum = 0.0;
         for x, j in one { sum += x / speed; cost.push(x / speed); parts[j] += x / speed; }
         counts.push(c); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
@@ -272,5 +276,5 @@ fn journey(way: i64, seconds: f64, clock: f64) -> i32 {
     for x, j in mv { text.append(mt[j]); numbers::put(text, x, 2); }
     print(text);
     return if m.seen > (if way >= 6 { 9.0 } else if w.most_width > 200 || (clock > 0 && clock < 1) { 7.3 } else { 3.0 }) ||      // as large as on the phone: not worse than Stage 0. A slow chip, flying low and ever faster, and the moment after landing from space are the hard ones. In Stage 0 the hardest moment had 7.3 (docs/11)
-         late / k > 0.02 || !forgets || phone::word(phone::CONTROL, 2) != 0 { print("  WRONG"); 1 } else { 0 };
+         late / k > 0.02 || endless::complete.wrong + endless::complete.through > 15 || !forgets || phone::word(phone::CONTROL, 2) != 0 { print("  WRONG"); 1 } else { 0 };
 }
