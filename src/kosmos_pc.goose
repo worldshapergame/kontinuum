@@ -472,7 +472,7 @@ fn long_run(minutes: i64) -> i32 {
             all_late += late; late = 0; width = 0; fine = 0; most_used = 0; worst = 0; sums.clear();
         }
     }
-    rest(120);
+    look_again(120);
     save("long");
     let bad, sky = against_rule(5);
     let m = compared(1);
