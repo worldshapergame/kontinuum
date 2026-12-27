@@ -1,0 +1,112 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: one ray for each pixel on the list. It starts just before the nearest thing that its neighbours see.
+// ASKS   puts missing detail on the list for make.comp       TELL   also counts
+#ifdef ASKS
+#define NODES_W
+#define WISH_W
+#endif
+#define MARKS
+#define PAGES_W
+#define CONTROL_W
+#define SEEN_W
+#define LIST_W
+#define TOLD_W
+#include "walk.glsl"
+#include "rule.glsl"
+#include "look.glsl"
+#include "ground.glsl"
+layout(local_size_x = 64) in;
+shared uint many, first, missing, mine[64], mine_far[64];
+
+void main() {
+    uint job = gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
+    if (me == 0u) many = missing = 0u;
+    barrier();
+    if (job < control.rays) {
+        uint e = list[job];
+        ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u);
+        Camera c = cameras[pc.now];
+        vec3 d = along(c, vec2(pixel) + 0.5);
+        float size = c.ahead.w, len = length(d), start = 0.0;                    // start: a logarithm, in units of the picture. 0: from the eye
+        d /= len;
+        bool nothing = false, known = false;
+        if ((e >> 21 & 1u) == 0u) {
+            uint near = NOBODY;
+            int n = 0;
+            if ((pc.flags & 16) == 0) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+                ivec2 p = pixel + ivec2(x, y);
+                if (outside(p)) continue;
+                uint w = blocks[place(p)];
+                if (w != NOBODY) { n++; near = min(near, w); }
+            }
+            known = n >= 5;
+            if (known) start = near_of(near) + log2(len * (0.998 - 4.0 * size));
+            else {
+                uint t = list[AT_START + uint((pixel.y >> 3) * (pc.width >> 3) + (pixel.x >> 3))];
+                nothing = t == 100000u;
+                start = float(t) * 0.001 - 0.001;
+            }
+            if (HERE.touch.x != 0) {                                            // what the hand added may be nearer than all that
+                float touch = max(length(HERE.touch_a.xyz) - length(HERE.touch_b.xyz - HERE.touch_a.xyz) - 1.3 * HERE.touch_a.w, 1.0);
+                if (nothing || log2(touch) < start) start = log2(touch);
+                nothing = false;
+            }
+        }
+        Found f = Found(-1.0, 0, 0u, false, 0, 0, 0, 0u);
+        vec3 n = vec3(0.0);
+        bool ground = false;
+        if (!nothing) {
+            int w = 0;
+            float t = 0.0;
+            if (start > 0.0) { float far = start + float(HERE.scale.z); w = window_for(far); t = exp2(far - float(16 * w)); }
+            for (int go = 0; go < 2; go++) {
+                f = walk(w, HERE.windows[w].eye, HERE.windows[w].part, d, t, 0.0, size * pc.fine, go == 0 && (mixed(uvec3(pixel, pc.turn)) & 7u) == 0u);
+                bool early = go == 0 && known && start > 0.0;
+                // From the front of the cell to the ground itself (ground.glsl). Where the stone is still very coarse, that is too far away to be found from here.
+                float cell = exp2(float(f.shift));
+                if (!sky_found(f) && !is_sun(f.look) && cell < 8.0 * size * f.t && plain_ground(f.w, d * f.t, cell)) {
+                    float finest = 2.0 * size * f.t * inversesqrt(clamp(-dot(direction(f.look), d), 0.1, 1.0)), off, at = f.t;
+                    if (on_ground(f.w, d, at, f.t - 2.0 * cell, f.t + 24.0 * cell, 8.0 * cell, size * f.t, finest, RAY_TRIES, n, off)) { ground = true; f.t = at; }
+                    else if (f.shift < 0 && off > 8.0) f.t = -1.0;                // it only gave up, high above the ground: that is the sky
+                }
+                // The points around may be a little too far away, most of all after a fast fall. Then this ray began inside the stone, or behind it: it stops at once, or sees the sky.
+                // So it begins again, at the eye.
+                if (!early || ground || !sky_found(f) && (f.w != w || f.t > t * 1.00001)) break;
+                w = 0; t = 0.0; start = 0.0;
+            }
+        }
+        int i = pc.at_now + place(pixel);
+        uvec2 was = seen[i], s = uvec2(0u, EMPTY);
+        bool hole = (e >> 23 & 1u) != 0u, asks = (e >> 22 & 1u) != 0u;
+        if (!sky_found(f)) {
+            float far = log2(max(f.t, 1.0)) + float(16 * f.w), deep = far - float(HERE.scale.z) - log2(len);
+            f.look = ground ? pack_look(n, f.look >> 20 & 31u) : fine_look(f.w, d * f.t, f.look, f.shift, 2.0 * size * f.t);
+            bool same = !hole && (was.y & EMPTY) == 0u && abs(log_deep_of(was.x) - deep) < 0.03;
+            if (same && f.missing && (was.y & (POOR | UNLIT)) == 0u) { s = was; atomicAdd(missing, 1u); }     // the stone here was forgotten while nobody looked closely: what is known stays
+            else {
+                s = uvec2(pack_deep(deep, vec2(0.5)), f.look | was.y & (LIT | LENT));
+                if (f.missing) { s.y |= POOR; atomicAdd(missing, 1u); }
+                // Light is never copied along from old pixels. Each group of 2 x 2 new pixels asks the sun, and so does every pixel whose stone has just become fine.
+                bool fine_now = !hole && (was.y & POOR) != 0u && !f.missing && (e >> 24 & 1u) == 0u;
+                if (is_sun(f.look)) s.y = SUN_LOOK | s.y & POOR;
+                else if (dot(direction(f.look), HERE.sun.xyz) <= 0.0) s.y &= ~(LIT | LENT);
+                else if (asks || fine_now) { uint k = atomicAdd(many, 1u); mine[k] = e; mine_far[k] = floatBitsToUint(far); }
+                else if (hole || !same) s.y |= UNLIT;
+            }
+        }
+        seen[i] = s;
+#ifdef TELL
+        atomicAdd(told[0], uint(f.steps)); atomicAdd(told[1], uint(f.reads)); atomicAdd(told[2], 1u); atomicAdd(told[3], start == 0.0 ? 1u : 0u);
+#endif
+    }
+    barrier();
+    if (me == 0u && missing > 0u) atomicAdd(control.missing, missing);
+    if (me == 0u && many > 0u) {
+        first = atomicAdd(control.suns, many);
+        uint from = first + 63u >> 6, to = first + many + 63u >> 6;
+        if (to > from) atomicAdd(control.sun_x, to - from);
+    }
+    barrier();
+    if (me < many) { list[AT_SUN + (first + me) * 2u] = mine[me]; list[AT_SUN + (first + me) * 2u + 1u] = mine_far[me]; }
+}

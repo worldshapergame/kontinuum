@@ -1,0 +1,83 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: small work for one thread, between the large ones. flags 1: start a new tree. flags 8: begin a picture: empty lists. flags 4: groups for the wishes, and the
+// numbers of this picture for the processor.
+#define NODES_W
+#define CONTROL_W
+#define WISH_W
+#define TOLD_W
+#define PAGES_W
+#define TABLES_W
+#include "stone.glsl"
+layout(local_size_x = 1) in;
+shared uvec3 low_at[64], high_at[64];
+void main() {
+    if ((pc.flags & 1) != 0) {                                                  // node 0 is the home cube; it is the first wish
+        control.in_use = FIRST_CHILD; control.nodes_full = 0u; control.asked_lost = 0u; control.made = 0u; control.swept = 0u; control.broom = 2u; control.pages_used = FIRST_CHILD / PAGE;
+        for (int i = 0; i < 8; i++) control.spare[i] = 0;
+        nodes[0] = uvec4(0u, 0u, ASKED, 0u);
+        pages[0] = pages[1] = uvec4(0u);
+        wish[0] = uvec4(uint(HOME), 0u, 0u, 0u);
+        control.asked = 1u; control.late = 0u; control.mended = control.mend_next = 0u;
+    }
+    if ((pc.flags & 4096) != 0) {                                               // the hand has changed the stone. Down from the root to the smallest node that holds the whole touch
+        Camera c = cameras[pc.now];
+        float unit = exp2(float(HERE.scale.z - 16 * HERE.touch.w)), wide = 1.3 * HERE.touch_a.w * unit;
+        vec3 a = in_world(c, HERE.touch_a.xyz) * unit, b = in_world(c, HERE.touch_b.xyz) * unit;
+        int w = HERE.touch.w;
+        uvec3 eye = HERE.windows[w].eye;
+        low_at[w] = go_from(eye, HERE.windows[w].part + min(a, b) - wide);
+        high_at[w] = go_from(eye, HERE.windows[w].part + max(a, b) + wide);
+        for (int k = w; k < HOME; k++) { low_at[k + 1] = HERE.windows[k].up + (low_at[k] >> 16); high_at[k + 1] = HERE.windows[k].up + (high_at[k] >> 16); }
+        uint node = 0u;
+        uvec4 job = uvec4(uint(HOME), 0u, 0u, 0u);
+        bool on = true;
+        for (int k = HOME; k >= w && on; k--) for (int shift = k == HOME ? 30 : 28; shift >= 14 && on; shift -= 2) {
+            uvec3 p = low_at[k], other = (p ^ high_at[k]) >> shift, d = p >> shift & 3u;
+            uvec4 n = nodes[node];
+            bool high = d.z > 1u;
+            uint word = high ? n.y : n.x, bit = d.x | d.y << 2 | (d.z & 1u) << 4, below = (1u << bit) - 1u;
+            on = (other.x | other.y | other.z) == 0u && n.z >= FIRST_CHILD && (word >> bit & 1u) != 0u;
+            if (on) {
+                node = n.z + (high ? uint(bitCount(n.x) + bitCount(n.y & below)) : uint(bitCount(n.x & below)));
+                on = nodes[node].z >= LAST;
+                if (on) job = uvec4(p.x & ~63u | uint(k), p.yz, pack_node(node, shift));
+            }
+        }
+        wish[MEND_AT] = job;
+        control.mended = nodes[node_of(job.w)].z >= LAST ? 1u : 0u;             // nobody has worked it out yet: then there is nothing to mend
+        control.mend_next = 0u;
+        control.mend_x = control.mended; control.mend_y = control.mend_z = 1u;
+    }
+    if ((pc.flags & 8192) != 0) {                                               // one step deeper
+        uint n = min(control.mend_next, MEND_ROOM);
+        control.mended = n; control.mend_next = 0u;
+        control.mend_x = min(n, 1024u); control.mend_y = (n + 1023u) / 1024u; control.mend_z = 1u;
+    }
+    if ((pc.flags & 8) != 0) {
+        control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = 0u;
+        control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = 1u;
+        control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = 0u;
+        control.bounces = control.bounce_missing = control.touched = 0u;
+        for (int w = 0; w < WINDOWS; w++) tables.full[w] = uvec4(0u, 0u, 30u, 0u);
+    }
+    if ((pc.flags & 4) != 0) {
+        uint asked = control.asked + control.late, first = min(control.asked, WISH_PART), n = first + min(control.late, WISH_PART);
+        control.make_count = n; control.make_first = first; control.make_most = uint(pc.wishes);      // the coarsest places first
+        control.make_x = min(n, 1024u); control.make_y = (n + 1023u) / 1024u; control.make_z = 1u;
+        control.asked = control.late = 0u;
+        control.pages_used = min(control.pages_used, uint(pages.length()));
+        control.broom = 2u + (control.broom - 2u + SWEPT_AT_ONCE) % max(control.pages_used - 2u, 1u);       // sweep.comp goes on from there
+        uint at = 512u + uint(pc.turn & 7) * 16u;                               // the last eight pictures
+        told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
+        told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;
+        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts + control.bounces; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 12u] = control.fills;
+        ivec2 p = clamp(HERE.touch.yz, ivec2(0), ivec2(pc.width, pc.height) - 1);     // what does the processor want to know about?
+        uvec2 s = seen[pc.at_now + place(p)];
+        at = 640u + uint(pc.turn & 7) * 8u;
+        told[at] = s.x; told[at + 1u] = s.y; told[at + 2u] = control.touched; told[at + 3u] = control.sun_seen;
+        at += 4u;
+        told[at] = control.bright; told[at + 1u] = control.bright_count;       // of the picture before: this one has no colours yet
+        control.bright = control.bright_count = control.sun_seen = 0u;
+    }
+}

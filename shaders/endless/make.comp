@@ -1,0 +1,306 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: makes one node that a ray asked for, or gives children to one that was fine enough until now. Which of its 64 cells touch the stone?
+// Long waves are nearly straight inside one node: the threads work them out once, one wave each, in the middle of the node. Only the shorter ones are worked out for each cell.
+// Waves that are more than a thousand times as long as the way from the eye come from the processor, as one slope and one height. So nothing here needs many digits.
+// DIVE: a new tree. The next node to make is always the one around the eye, so it needs no rays to get down there.
+// MEND: the hand has changed the stone. Nodes near the touch are worked out anew; their children are kept wherever they are still right.
+#define NODES_W
+#define CONTROL_W
+#define PAGES_W
+#if defined MEND || defined DIVE
+#define WISH_W
+#endif
+#include "stone.glsl"
+#include "rule.glsl"
+layout(local_size_x = 64) in;
+#define NEARBY 6                // waves from here on (2^6 cells long) are straight inside a node; the craters of 2^7 and 2^9 cells are not
+#define LINES 40
+shared vec4 line[LINES];        // slope, and height in units
+shared float evens[LINES];
+shared vec4 balls[12];          // craters and boulders: middle, seen from the middle of the node, and radius
+shared float highs[12];         // how high, in units. 0: none
+shared float corners[16];
+shared uint mask[2];
+shared uint first, old_first, old_mask[2], keep_block;
+shared vec3 out_of;
+shared float shade;
+
+struct Job { int w, cell, longest, far; float c; uvec3 corner; vec3 to, in16; } job;       // longest: the longest wave there is, far: the longest that is worked out here, both as 2^i units
+int wave_of(int i) { return HERE.scale.y - 16 * job.w - i; }
+
+float between(int from, vec3 u) {
+    vec4 v = mix(vec4(corners[from], corners[from + 1], corners[from + 2], corners[from + 3]), vec4(corners[from + 4], corners[from + 5], corners[from + 6], corners[from + 7]), u.z);
+    vec2 w = mix(v.xz, v.yw, u.x);
+    return mix(w.x, w.y, u.y);
+}
+float ball_at(int k, vec3 off, inout vec3 lean) {
+    float high = highs[k], way;
+    if (high == 0.0) return 0.0;
+    vec4 b = balls[k];
+    float w = ball_height((off - b.xyz) / b.w, high, way);
+    lean += (off - b.xyz) * way / (b.w * b.w);
+    return w;
+}
+
+bool for_look = false;          // the pixels work out the slopes of smaller craters by themselves (look.glsl), so they are not in the look of the node
+// All waves up to 2^i units, at `off` from the middle of the node. lean: only the waves of 32 cells and more. near: those that differ from cell to cell.
+float near_waves(int i, vec3 off, uint two, inout vec3 lean) {
+    int cell = job.cell;
+    vec3 none = vec3(0.0);
+    float sum = 0.0;
+    if (cell + 1 <= i) sum += ball_at(int(two), off, none);
+    if (cell + 2 <= i) { vec3 f = off / (4.0 * job.c) + 0.5; sum += between(0, soft(f)) * 4.0 * job.c * exp2(float(-flat_wave(LONGEST - wave_of(cell + 2)))); }
+    if (cell + 3 <= i) sum += ball_at(8, off, none);
+    if (cell + 4 <= i) sum += between(8, soft(clamp(job.in16 + off / (16.0 * job.c), 0.0, 1.0))) * 16.0 * job.c * exp2(float(-flat_wave(LONGEST - wave_of(cell + 4))));
+    if (cell + 5 <= i) { if (for_look) sum += ball_at(9, off, none); else sum += ball_at(9, off, lean); }
+    if (cell + 7 <= i) { if (for_look) sum += ball_at(10, off, none); else sum += ball_at(10, off, lean); }
+    if (cell + 9 <= i) { if (for_look) sum += ball_at(11, off, none); else sum += ball_at(11, off, lean); }
+    return sum;
+}
+// The field at `off` from the middle of the node, as a distance in units. Below 0 is stone. way: which way out there. steep: how fast it changes.
+float field(vec3 off, uint two, out vec3 way, out bool sun) {
+    vec3 r = job.to + off, lean = vec3(0.0), none = vec3(0.0);
+    int w = job.w, top = min(job.far, job.longest);
+    float s = 1e30, long_part = job.c * 1024.0;
+    way = vec3(0.0); sun = false;
+    uint base = HERE.windows[w].base;
+    float all_near = near_waves(top, off, two, lean);
+    if (base == 0u) {
+        int j = wave_of(job.far);
+        vec3 n = HERE.ground.xyz;
+        vec4 lines = vec4(0.0);
+        float rest = 0.0;
+        if (top >= job.cell + NEARBY) lines = line[top - job.cell - NEARBY];
+        if (j >= 0) { rest = HERE.waves[j].rest * exp2(float(job.far)); n -= HERE.waves[j].lean; }
+        else rest = HERE.waves[0].rest * exp2(float(job.longest));
+        float curve = HERE.windows[w].curve;
+        vec3 x = HERE.ground.xyz + r * curve;
+        s = HERE.windows[w].ground + dot(n, r) + dot(r, r) * curve * 0.5 - (all_near + lines.w + dot(lines.xyz, off) - rest);
+        float steep = length(x);
+        s *= 2.0 / (1.0 + steep);
+        way = x / steep - lean - lines.xyz - (j >= 0 ? HERE.waves[j].lean : vec3(0.0));
+    } else if (base == 2u) s = -1e30;
+
+    uint clusters = HERE.windows[w].count, from = HERE.windows[w].first;
+    float reach = 3.5 * job.c;
+    for (uint k = 0u; k < clusters; k++) {
+        vec4 q = HERE.clusters[from + k];
+        if (q.w < 1e29 && distance(q.xyz, job.to) > q.w + reach) continue;      // no part of these sixteen comes near this node
+        for (uint e = (from + k) * 16u; e < (from + k) * 16u + 16u; e++) {
+            uint info = HERE.prims[e].info;
+            if (info == 0u) break;
+            vec3 n = HERE.prims[e].n, l = HERE.prims[e].along;
+            float curve = HERE.prims[e].curve, per = HERE.prims[e].per, here;
+            vec3 x = n + r * curve, rr = r;
+            float h = dot(x, l) * per;
+            if (h <= 0.0) here = HERE.prims[e].a;
+            else if (h >= 1.0) { here = HERE.prims[e].b; n -= l; x -= l; }
+            else { here = HERE.prims[e].side; n -= l * dot(n, l) * per; rr -= l * dot(r, l) * per; x = n + rr * curve; }
+            float steep = length(x), change = dot(n, rr) + dot(rr, rr) * curve * 0.5;
+            if ((info & 2u) != 0u) {                                            // the sun has no waves
+                float d = (here + change) * 2.0 / (1.0 + steep);
+                if (d < s) { s = d; way = x; sun = true; }
+                continue;
+            }
+            bool carve = (info & 4u) != 0u;
+            // Its waves: up to 2^i units long.
+            int j = int(info >> 8), i = HERE.scale.y - 16 * w - j, up_to = min(i, job.far);
+            vec3 more = vec3(0.0);
+            float waves = up_to >= top ? all_near : near_waves(up_to, off, two, more);
+            if (up_to >= top) more = lean;
+            vec4 lines = up_to >= job.cell + NEARBY ? line[up_to - job.cell - NEARBY] : vec4(0.0);
+            float rest;
+            if (i > job.far) {
+                int f = wave_of(job.far);
+                vec3 far_lean = HERE.waves[f].lean - HERE.waves[j].lean;
+                rest = HERE.waves[f].rest * exp2(float(job.far)) - dot(far_lean, r);
+                more += far_lean;
+            } else rest = HERE.waves[j].rest * exp2(float(i));
+            float d = (here + (carve ? -change : change) - (waves + lines.w + dot(lines.xyz, off) - rest)) * 2.0 / (1.0 + max(steep, 0.0));
+            if (carve ? d > s : d < s) { s = d; way = (carve ? -x : x) / max(steep, 0.001) - more - lines.xyz; sun = false; }
+        }
+    }
+    return s;
+}
+
+#define STACK (uint(free.length()) / 8u)
+uint take(uint many) {                                                          // a block for so many nodes. 0: there is none
+    uint need = many + PAGE - 1u >> 3;
+    for (uint size = need; size <= 8u; size++) {
+        int have = atomicAdd(control.spare[size - 1u], -1);
+        if (have > 0) { uint page = free[(size - 1u) * STACK + uint(have - 1)]; pages[page].y = size; atomicAdd(control.in_use, size * PAGE); return page * PAGE; }
+        atomicAdd(control.spare[size - 1u], 1);
+        if (size == need) {
+            uint page = atomicAdd(control.pages_used, need);
+            if (page + need <= uint(pages.length())) {
+                for (uint i = 1u; i < need; i++) pages[page + i] = uvec4(0u);
+                pages[page].y = need;
+                atomicAdd(control.in_use, need * PAGE);
+                return page * PAGE;
+            }
+        }
+    }
+    control.nodes_full = 1u;
+    return 0u;
+}
+uvec2 glow_above(uint node) {                                                   // the light that is known around this node: a first guess for what is inside it
+    uint page = node >> 3;
+    for (int i = 0; i < 8 && (pages[page].y & 15u) == 0u && page > 0u; i++) page--;
+    uvec2 g = pages[page].zw;
+    return uvec2(g.x, g.y & 0xffffu | uint(min(glow_count(g), 6.0)) << 16);
+}
+uint rank_in(uint a, uint b, uint i) { return i < 32u ? uint(bitCount(a & (1u << i) - 1u)) : uint(bitCount(a) + bitCount(b & (1u << (i & 31u)) - 1u)); }
+bool has(uint a, uint b, uint i) { return ((i < 32u ? a : b) >> (i & 31u) & 1u) != 0u; }
+
+#ifdef MEND
+float touch_off(vec3 r) {                                                       // from here to the axis of the last touch, in units, less its radius
+    float unit = exp2(float(HERE.scale.z - 16 * job.w));
+    vec3 a = in_world(cameras[pc.now], HERE.touch_a.xyz) * unit, l = in_world(cameras[pc.now], HERE.touch_b.xyz) * unit - a, v = r - a;
+    return length(v - l * clamp(dot(v, l) / max(dot(l, l), 1e-20), 0.0, 1.0)) - HERE.touch_a.w * unit;
+}
+#endif
+
+void main() {
+    uint number = gl_WorkGroupID.y * 1024u + gl_WorkGroupID.x, i = gl_LocalInvocationIndex;
+#ifdef MEND
+    uint list_now = MEND_AT + (uint(pc.flags) >> 10 & 1u) * MEND_ROOM, list_next = MEND_AT + (1u - (uint(pc.flags) >> 10 & 1u)) * MEND_ROOM;
+    if (number >= control.mended) return;
+    uvec4 w = wish[list_now + number];
+    uint node = node_of(w.w);
+#else
+    if (number >= control.make_count) return;
+    uvec4 w = wish[number < control.make_first ? number : WISH_PART + number - control.make_first];
+    uint node = node_of(w.w);
+    if (number >= control.make_most) { if (i == 0u) nodes[node].z -= 1u; return; }     // no time for it now: ASKED is NEW again, SPLIT is LAST again
+#endif
+    int size = shift_of(w.w);                                                    // 2^size units wide, its cells 2^cell
+    if (size == 0) size = 32;                                                    // the home cube
+    job.w = int(w.x & 63u);
+    job.cell = size - 2;
+    job.c = exp2(float(job.cell));
+    job.corner = size == 32 ? uvec3(0u) : w.xyz >> size << size;
+    uvec3 middle = job.corner + (1u << (size - 1)), eye = HERE.windows[job.w].eye;
+    job.to = from_to(eye, HERE.windows[job.w].part, middle);
+    float far = length(job.to) + 3.5 * job.c;
+    job.longest = HERE.scale.y - 16 * job.w;
+    job.far = int(ceil(log2(far))) + 10;
+    int top = min(job.far, job.longest);
+    vec3 off = (vec3(i & 3u, i >> 2 & 3u, i >> 4) - 1.5) * job.c;                // from the middle of the node to the middle of the cell
+
+    // The straight waves, one for each thread, from the shortest on.
+    if (i < uint(LINES)) {
+        int k = job.cell + NEARBY + int(i);
+        line[i] = vec4(0.0); evens[i] = 0.0;
+        if (k <= top && k != job.cell + 7 && k != job.cell + 9) {
+            uvec3 c; vec3 f; float even;
+            in_grid(wave_of(k), k, eye, middle, job.to, c, f);
+            vec4 v = wave_in(c, f, wave_of(k), even);
+            line[i] = vec4(v.xyz, v.w * exp2(float(k)));
+            evens[i] = even;
+        }
+    } else if (i < 52u) {                                                        // the craters and boulders of 2, 8, 32, 128 and 512 cells
+        int n = int(i) - 40, k = job.cell + (n < 8 ? 1 : 2 * n - 13);
+        highs[n] = 0.0;
+        balls[n] = vec4(0.0, 0.0, 0.0, 1.0);
+        if (k <= top) {
+            vec3 at = n < 8 ? (vec3(n & 1, n >> 1 & 1, n >> 2) - 0.5) * 2.0 * job.c : vec3(0.0);
+            uvec3 c; vec3 f; float high, length_of = exp2(float(k));
+            in_grid(wave_of(k), k, eye, n < 8 ? job.corner + (uvec3(n & 1, n >> 1 & 1, n >> 2) * 2u + 1u << job.cell) : middle, job.to + at, c, f);
+            vec4 b = ball_of(c, wave_of(k), high);
+            highs[n] = high * length_of;
+            balls[n] = vec4(at + (b.xyz - f) * length_of, max(b.w, 0.001) * length_of);
+        }
+    } else if (i < 64u) {
+        if (i < 54u) mask[i - 52u] = 0u;
+    }
+    {                                                                            // the corners of the waves of 4 and 16 cells
+        int n = int(i & 15u), k = job.cell + (n < 8 ? 2 : 4);
+        if (i < 16u) {
+            corners[n] = 0.0;
+            if (k <= top) {
+                uvec3 c; vec3 f;
+                in_grid(wave_of(k), k, eye, middle, job.to, c, f);
+                corners[n] = corner_of(c + uvec3(n & 1, n >> 1 & 1, n >> 2 & 1), uint(wave_of(k)));
+            }
+        }
+    }
+    job.in16 = vec3(0.5);
+    if (job.cell + 4 <= top) { uvec3 c; vec3 f; in_grid(wave_of(job.cell + 4), job.cell + 4, eye, middle, job.to, c, f); job.in16 = f; }
+    barrier();
+    if (i == 0u) {                                                               // each entry becomes the sum of itself and all shorter ones; and the shade, from the longest down
+        float tone = HERE.waves[max(wave_of(top), 0)].tone;
+        for (int k = LINES - 1; k >= 0; k--) if ((LONGEST - wave_of(job.cell + NEARBY + k) & 1) == 0 && job.cell + NEARBY + k <= top) tone = tone_after(tone, evens[k]);
+        if (job.cell + 4 <= top) tone = tone_after(tone, between(8, soft(clamp(job.in16, 0.0, 1.0))));
+        shade = tone;
+        for (int k = 1; k < LINES; k++) line[k] += line[k - 1];
+    }
+    barrier();
+
+    uint two = (i & 3u) >> 1 | (i >> 3 & 1u) << 1 | (i >> 5) << 2;
+    vec3 way;
+    bool sun;
+    float s = field(off, two, way, sun), steep = length(way);
+    float margin = left_of(LONGEST - wave_of(job.cell), job.c) + 0.95 * job.c * clamp(steep, 1.0, 4.0) + 0.5;     // shorter waves, the corners of the cell, and rounding
+    if (abs(s) < margin) atomicOr(mask[i >> 5], 1u << (i & 31u));
+    barrier();
+
+    if (i == 0u) {
+        for_look = true;
+        s = field(vec3(0.0), 0u, way, sun);
+        uint many = uint(bitCount(mask[0]) + bitCount(mask[1]));
+        uvec4 old = nodes[node];
+        float nearest = max(length(job.to) - 4.0 * job.c - pc.reach, 0.0);
+        bool split = many > 0u && job.c - 1.0 >= cameras[pc.now].ahead.w * pc.fine * nearest;
+        old_first = old.z; old_mask[0] = old.x; old_mask[1] = old.y;
+        first = LAST; keep_block = 0u;
+#ifdef MEND
+        if (old.z >= FIRST_CHILD && old.x == mask[0] && old.y == mask[1]) { first = old.z; keep_block = 1u; }
+        else split = split || old.z >= FIRST_CHILD && many > 0u;
+#endif
+        if (split && keep_block == 0u) {
+            uint at = take(many);
+            if (at != 0u) {
+                first = at;
+                pages[at >> 3] = uvec4(node, uint(pc.turn) << 4 | pages[at >> 3].y & 15u, glow_above(node));
+            }
+        }
+        nodes[node] = uvec4(mask[0], mask[1], first, sun ? SUN_LOOK : pack_look(normalize(way), uint(clamp(16.0 + 26.0 * shade, 0.0, 31.0))));
+        atomicAdd(control.made, 1u);
+    }
+    barrier();
+    if (first < FIRST_CHILD || !has(mask[0], mask[1], i)) return;
+    uint me = first + rank_in(mask[0], mask[1], i);
+#ifdef MEND
+    uvec4 was = keep_block != 0u ? nodes[me] : uvec4(0u);
+    if (keep_block == 0u) {
+        if (old_first >= FIRST_CHILD && has(old_mask[0], old_mask[1], i)) {      // still there: it moves to the new block with all that is below it
+            was = nodes[old_first + rank_in(old_mask[0], old_mask[1], i)];
+            if (was.z >= FIRST_CHILD) pages[was.z >> 3].x = me;
+        }
+        nodes[me] = was;
+    }
+    float wide = HERE.touch_a.w * exp2(float(HERE.scale.z - 16 * job.w));
+    if (touch_off(job.to + off) < 0.9 * job.c + 0.25 * wide && (was.z >= LAST || was.z == NEW)) {       // the touch reaches this child, too
+        uint n = (pc.flags & 2048) != 0 ? MEND_ROOM : atomicAdd(control.mend_next, 1u);
+        if (n >= MEND_ROOM) nodes[me] = uvec4(0u);                              // the last step: what is still old is thrown away, and rays ask for it again
+        else {
+            uvec3 p = job.corner + (uvec3(i & 3u, i >> 2 & 3u, i >> 4) << job.cell);
+            int in_window = job.w, child_size = job.cell;
+            if (child_size <= 14 && job.w > HERE.touch.w) { in_window--; p = p - HERE.windows[in_window].up << 16; child_size += 16; }
+            wish[list_next + n] = uvec4(p.x & ~63u | uint(in_window), p.yz, pack_node(me, child_size));
+        }
+    }
+#else
+    nodes[me] = uvec4(0u);
+#ifdef DIVE
+    if (eye >> job.cell == (job.corner >> job.cell) + uvec3(i & 3u, i >> 2 & 3u, i >> 4) && (job.w > 0 || job.cell > 1)) {
+        bool next = job.cell <= 14 && job.w > 0;                                 // in the next window
+        uvec3 p = next ? HERE.windows[job.w - 1].eye : eye;
+        nodes[me].z = ASKED;
+        wish[0] = uvec4(p.x & ~63u | uint(next ? job.w - 1 : job.w), p.yz, pack_node(me, next ? job.cell + 16 : job.cell));
+        control.asked = 1u;
+    }
+#endif
+#endif
+}

@@ -1,0 +1,20 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: every point that the last picture saw goes to the pixel where it is now. If two want the same pixel, the nearer one gets it. The sky is not carried: settle.comp
+// looks it up. As in Stage 0, only the lengths are counted in another unit.
+#define BLOCKS_W
+#include "stone.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (pixel.x >= pc.was_width || pixel.y >= pc.was_height) return;
+    uvec2 s = seen[pc.at_before + place_in(pixel, pc.was_width)];
+    if ((s.y & (EMPTY | GUESS)) != 0u) return;
+    vec3 p = carry(cameras[pc.now], pixel, s.x);
+    if (p.z < 2.0) return;
+    vec2 at = p.xy / p.z;
+    if (any(lessThan(at, vec2(0.0))) || any(greaterThanEqual(at, vec2(pc.width, pc.height)))) return;
+    ivec2 to = ivec2(at), from = pixel - usual(to) + 128;
+    if (any(lessThan(from, ivec2(0))) || any(greaterThan(from, ivec2(255)))) return;        // moved more than 127 pixels against the rest: a new ray finds it
+    atomicMin(blocks[place(to)], pack_near(p.z) << 16 | uint(from.y) << 8 | uint(from.x));
+}
