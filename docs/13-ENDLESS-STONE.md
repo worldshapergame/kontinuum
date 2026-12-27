@@ -180,7 +180,7 @@ The whole test from above was played there: stand, zoom in, carve, add, close, o
 - **If the chip gets hot** and falls to half its speed, 120 should still hold, but with a softer picture of 256 x 560 pixels. Since 0.1.4 the app asks Android for a fast chip. Whether your phone listens, the report shows.
 - **A few pixels keep a wrong shadow** for up to 4 seconds, most of all where you have just carved. Each pixel asks the sun again only that often.
 - **Faint light needs time.** Where no sun shines, light comes only from the stone around, and a patch gets about 9 rays a second for it. So for some seconds a night or a deep shadow looks blotchy.
-- **Now and then a small dark spot has no stone above it.** It is the shadow of a boulder that the rule nearly made. Light rays use larger voxels than your eye, and there such a place counts as stone. In one tested view I saw one, 10 pixels wide.
+- **Now and then a small dark spot has no stone above it.** It is the shadow of a boulder that the rule nearly made. Light rays use larger voxels than your eye, and there such a place counts as stone. In one tested view I saw one, 10 pixels wide. While new land is still coarse, for the first moment of a turn, you may even see such a boulder itself. Then it is gone.
 - **At great depth it is often dark.** Down in a crevice no sun arrives. Zoom out a bit and look for a lit slope.
 - **Stars are not drawn.** They only give a little light. They belong to a later stage.
 - **The planet does not turn,** so the sun stands still. Zoom out and walk around the planet to find the night.
