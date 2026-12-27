@@ -45,7 +45,7 @@ python3 scripts/build.py          the app for the phone
 python3 tests/run.py numbers      the long numbers and the kosmos file
 python3 tests/run.py endless      the endless stone: nine still views, on a graphics chip made of software
 python3 tests/run.py ways         twelve journeys: look around, turn fast, walk, zoom in, zoom out, carve, fly, out and home, stand still, and straight ahead at three speeds
-python3 tests/run.py home         back to the body from 27 places
+python3 tests/run.py home         back to the body from 30 places
 python3 tests/run.py              the ray tests of Stage 0
 python3 tests/run.py swift        the same with another compiler (also: newer, checked, large)
 python3 tests/run.py replay       the moving parts, with the times that your phone reported

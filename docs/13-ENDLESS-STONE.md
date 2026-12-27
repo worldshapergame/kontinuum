@@ -45,7 +45,7 @@ Please tell me about: stutter, blocks, smears, flicker, a warm phone, and if the
 
 **The numbers are long enough.** A place is three whole numbers of 1,024 bits each, four times as long as I had planned. The smallest step is 10^-272 metres, and the farthest place is 6 x 10^35 metres away, some 700 million times the width of the observable universe. It is one constant in the source (`LIMBS`), so a mod can make it longer.
 
-- Your zoom ends about 10^-267 metres above the stone. With + held all the time that takes more than two minutes, and there is nothing in physics that is so small.
+- Your zoom ends about 10^-267 metres above the stone. With + held all the time that takes more than two minutes, and there is nothing in physics that is so small. Outwards it stops at 10^18 light years.
 - Outwards you can go on until the planet is one point and then nothing, past the size of a galaxy (10^21 metres) and of the universe (10^27).
 
 **The graphics chip never sees these numbers.** For each picture it gets up to 60 windows around the eye, each 65,536 times as wide as the one before. Inside a window, places are whole numbers. So nothing shakes, at no depth.
@@ -128,7 +128,13 @@ The same journeys in a small picture, 3 seconds each. Here you see how much stay
 | Turning fast | 40 s | 60 % |
 | Zooming in, ten times nearer each second | 30 s | 60 % |
 
-**Can the planet get lost?** Yes, it could, until 27 December. If you stayed far out in space for some seconds, the app forgot all stone, as it should. But then it made the largest cells anew from out there, with numbers too large to be exact. They came out empty, and at home there was only black. Now they are counted from the middle of the planet, and nothing is made while the planet is too small to be seen. The test now goes out for 8 seconds, until all is forgotten, and comes home, and the planet is there again.
+**Can you get lost far out in space?** Yes, you could, until 27 December. I found three mistakes and repaired them. Each now has its own test:
+
+| What went wrong | Why | Now |
+| --- | --- | --- |
+| After some seconds far out, the planet was gone for good. At home it was black. | The app forgets stone that nobody sees. It made the largest cells anew from far away, with numbers too large to be exact, and they came out empty | Those cells are counted from the middle of the planet. Nothing is made while the planet is too small to be seen |
+| With added stone as small as a grain, **Back to my body** did not arrive. | From far out, the distance to such a tiny stroke did not fit into the long numbers. The app believed that stone was near | From farther away than two times its size, normal numbers are used. They are exact enough there |
+| Back in the body, you sometimes looked to another side. | "Forward" turned while the eye flew around the planet | The direction belongs to the place of the body |
 
 ### Is it clean while you walk? (counted)
 
@@ -153,7 +159,7 @@ You saw blotches while walking in version 0.1.6, and 0.1.8 repaired them in Stag
 - **The rule itself** was asked for up to 1,500 points of each view, with all 1,024 bits. No point was wrong, also in the last picture of each of the thirteen journeys. Only in the first moment after opening the app, 14 of 1,500 points were up to 9 pixels off. After half a second there was none. Typically a point is 0.02 to 0.3 pixels beside the true stone. That was 0.5 to 1 before the rays went on to the ground itself.
 - **Three translators for shaders** give the same picture: two versions of lavapipe, and SwiftShader. In 0.1.2 one of them had shown a mistake that the others hid.
 - **Vulkan's own checker** finds no mistake.
-- **Coming home** was tried from 27 places: from 10^-200 metres above the ground, from 10^30 metres away, and from behind the planet. It takes 1 to 1.8 seconds, and you always arrive.
+- **Coming home** was tried from 30 places, each with small and with large steps and with a tiny added stroke: from 10^-200 metres above the ground, from 10^30 metres away, and from behind the planet. It takes 1 to 2 seconds. You always arrive, and look to where you looked before.
 
 ### How large is the file? (measured)
 
@@ -196,4 +202,4 @@ Nothing here blocks the work. I chose what seemed best, and each is a small chan
 2. **How bright is the night?** Now you can see in it. True would be nearly black.
 3. **Gentle stone at depth.** Below a billionth of a metre the relief is flatter, so that light still gets there. The other choice is a wild sponge, mostly dark.
 4. **How large is the hand?** Now it is a small part of the screen, always the same. A slider could follow in Stage 2.
-5. **Does the zoom end at 10^-267 metres?** It is far below everything in physics. More digits cost a little time in each picture.
+5. **Where does the zoom end?** Inwards at 10^-267 metres, far below everything in physics. Outwards at 10^34 metres. That is 10^18 light years, ten million times as wide as all we can see of the universe. More digits cost a little time in each picture.
