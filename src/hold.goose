@@ -129,7 +129,7 @@ fn choose(h: Hold&) -> rays::Share {
         }
     }
     if width != rays::world.width {
-        if width > rays::world.width { h.holes += 0.05; h.poor += 0.07; }          // the old picture does not fill the larger one: it tears, and that is work for one picture
+        if width > rays::world.width { h.holes += 0.05; h.poor += 0.07; if smallest < 12 { h.holes += 0.03; h.fills += 0.15; } }      // the old picture does not fill the larger one: it tears, and that is work for one picture
         rays::set_size(width); h.changed = 0;
     }
 
@@ -144,10 +144,14 @@ fn choose(h: Hold&) -> rays::Share {
     var can = max((goal - others) / h.ray, good);                                 // work for rays
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
     let late = LATE * hold::goal;
-    if others + can * h.ray > late { can = max((late - others) / h.ray, 0.6 * good); }
+    if others + can * h.ray > late {
+        // In a kosmos 120 pictures a second come first. Zooming out at full speed, 7 of 100 pixels are new in each picture. And one that has just got larger is torn everywhere, but what
+        // belongs there stands right beside it: it can wait.
+        can = max((late - others) / h.ray, (if smallest == 12 { 0.6 } else if h.changed == 0 { 0.1 } else { 0.3 }) * good);
+    }
     can = max(can - FILL * h.fills * n, 0.5 * can);                               // the cracks are filled whatever happens
     let scouts = clamp(FOR_SCOUTS * can / 100, 2, 64) as i64;                     // looking ahead comes first. A group is 64 rays, and light rays from half of them
-    let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), 0.25, 1);   // then new places: they show nothing right yet
+    let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), if smallest < 12 { 0.1 } else { 0.25 }, 1);   // then new places: they show nothing right yet
     var left = max(can - 100 * scouts - 2 * holes * h.holes * n, 0.05 * can);
     let poor = clamp(0.7 * left / max(h.poor * n, 1), 0.02, 1);
     left = max(left - poor * h.poor * n, 0);

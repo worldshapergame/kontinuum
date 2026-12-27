@@ -213,6 +213,7 @@ let RING = 16;                              // rays::eyes are used from here on
 var sunward: rays::Vec;                     // the way from the planet to the sun
 var forget_all: bool = true;                // the tree is empty: make a new one
 var waking: i32 = 0;                        // so many pictures more in which the stone around the eye is made at once, from the largest cells down
+var light_takes: f64 = 0;                   // ms that these rays take now
 var light_share: f64 = 1;                   // how many of the wished light rays that bounce are sent
 let LIGHT_AT = 48 + 49 * 16 + 80 + 16;       // where their groups are counted in `State`
 var changes: i32 = 0;                       // places that change with the next picture
@@ -264,6 +265,7 @@ fn work_on() {
     }
 }
 
+var times: i32 = 1;                         // a test on software may ask for pictures that are so many times as wide and high
 fn open(software: bool) -> bool {
     sunward = rays::unit(rays::unit(rays::Vec { 0.3, 0.8, 0.52 }) * 0.32 + rays::unit(rays::Vec { 0.8, -0.2, -0.3 }) * 0.8);
     far::set_sun(sunward.x * SUN_FAR, sunward.y * SUN_FAR, sunward.z * SUN_FAR);
@@ -273,21 +275,21 @@ fn open(software: bool) -> bool {
     hold::smallest = 8;
     let w = &rays::world;
     w.sun = sunward;
-    w.most_width = if software { 128 } else { 512 };
-    w.most_height = if software { 280 } else { 1112 };
+    w.most_width = if software { 128 * times } else { 512 };
+    w.most_height = if software { 280 * times } else { 1112 };
     w.room = w.most_width * w.most_height;
     w.places = [0, w.room];
     rays::set_size(w.most_width);
     w.turn = 1; w.eye = RING; w.slot = 0; w.check_at = 0; w.scout_at = 0;
     let n = w.room as i64;
-    w.most = if software { 1048576 } else { 8388608 };                          // nodes: 128 MB
+    w.most = if software { 1048576 * times * times } else { 8388608 };                          // nodes: 128 MB
     let lists = 272384 + (w.most * 1.36) as i64;                          // see `State` in shaders/kosmos/places.glsl
     let fine = phone::buffer(phone::NODES, w.most * 16, false) && phone::buffer(phone::SEEN, n * 24, false) && phone::buffer(phone::CONTROL, 256, true)
         && phone::buffer(phone::WISHES, 1048576 * 16, false) && phone::buffer(phone::FAR, far::eye_bytes(), true) && phone::buffer(phone::LOOK, far::rule_bytes(), true)
         && phone::buffer(phone::LIGHT, 65536 * 16 + 9216 * 20, false)
         && phone::buffer(phone::BLOCKS, n * 4, false) && phone::buffer(phone::LARGE, lists + 65536, false) && phone::buffer(phone::LIST, n * 8 + n / 8, false)
         && phone::buffer(phone::TOLD, 16777216, true) && phone::buffer(phone::CAMERAS, 64 * 160, true)
-        && phone::pictures(w.most_width, w.most_height, if software { 240 } else { 960 }, if software { 520 } else { 2080 });
+        && phone::pictures(w.most_width, w.most_height, if software { 240 * times } else { 960 }, if software { 520 * times } else { 2080 });
     guard fine else { return false; }
     pipes = Pipes { move: phone::pipe("k_move"), settle: phone::pipe("k_settle"), fill: phone::pipe("k_fill"), thick: phone::pipe("k_thick"), ray: phone::pipe("k_ray"), sun: phone::pipe("k_sun"), scout: phone::pipe("k_scout"),
         plan: phone::pipe("k_plan"), make: phone::pipe("k_make"), redo: phone::pipe("k_redo"), sweep: phone::pipe("k_sweep"), drop: phone::pipe("k_drop"), beyond: phone::pipe("k_beyond"), light: phone::pipe("k_light"), bounce: phone::pipe("k_bounce"), shade: phone::pipe("k_shade"),
@@ -313,6 +315,7 @@ fn learned(h: hold::Hold&, ms: const f64[:], turn: i32, pixels: f64, room: f64) 
     redone = max(again, redone * 0.95);
     hold::learned(h, parts[..], c, pixels, room);
     if h.node > 0 { at_most = clamp(0.7 * (hold::goal - h.last - pixels * h.pixel - 0.25 * hold::goal) / h.node, 1000, 8000); }     // the last round has most of them, 70 %. A quarter of the time stays for rays and other nodes
+    light_takes = 2 * jobs * h.ray;
     let wished = jobs / max(light_share, 0.01);
     light_share = clamp(FOR_LIGHT * hold::goal / max(2 * wished * h.ray, 0.000001), 0.1, 1);
 }

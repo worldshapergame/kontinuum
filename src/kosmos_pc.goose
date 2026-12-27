@@ -369,7 +369,7 @@ fn opens(number: i64) -> i32 {
 }
 
 // So many minutes of play with the costs of the phone: looking, turning, walking, zooming from the ground into the deep and out to space, carving, adding and taking back. After two minutes the
-// chip gets hot and slower, down to 60 % of its best. Does every picture come in time, does the memory hold, and is the stone still right at the end? Pictures are small (128 x 280), and each
+// chip gets hot and slower, down to 60 % of its best. Does every picture come in time, does the memory hold, and is the stone still right at the end? Pictures are small (at most 256 x 560), and each
 // pixel costs 16 times as much for that.
 fn long_run(minutes: i64) -> i32 {
     kept::start = 7; far::start_number(7);
@@ -384,7 +384,8 @@ fn long_run(minutes: i64) -> i32 {
     var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];
     var late = 0; var all_late = 0; var width = 0.0; var fine = 0.0; var most_used = 0.0; var wrong: i32 = 0; var worst = 0.0; var second_worst: i64 = 0;
     let dt = 1.0 / 120;
-    let way_in: f64[5] = [2, 6, 4, 8, 3]; let way_out: f64[5] = [3, 5, 6, 4, 5];
+    // Where a round looks around and carves, as 2^n half millimetres: a step, 100 m, a hand, 30 km, standing, a flea, 2 m, the whole planet. In between it zooms as fast as that takes.
+    let far_out: f64[8] = [11, 18, 8, 27, 11, 1, 12, 33]; let deep_in: f64[8] = [5, 11, -14, 11, -40, -6, 3, 9];
     for i in minutes * 7200 {
         let t = (i % 2400) / 120.0; let round = i / 2400;                        // one round takes 20 seconds
         let minute = i / 7200.0;
@@ -396,11 +397,11 @@ fn long_run(minutes: i64) -> i32 {
         var down = false; var x = 0.0; var y = 0.0;
         if t < 3 { move_on(0, t); }
         else if t < 5 { move_on(1, t); }
-        else if t < 9 { if kosmos::you.size > 11 - 200 { kosmos::zoom(0.45, 0.6, -way_in[round % 5] * dt); } }
+        else if t < 9 { kosmos::zoom(0.45, 0.6, clamp((deep_in[round % 8] - kosmos::you.size) / max(9 - t, 0.1), -10, 10) * dt); }
         else if t < 11 { hand::wanted = hand::CARVE; down = t < 10.9; x = 0.2 + 0.3 * (t - 9); y = 0.5 + 0.1 * sin(3 * t); }
         else if t < 13 { kosmos::glide(kosmos::you.ahead, kosmos::log2_(2 * dt) + kosmos::you.size); }
         else if t < 15 { hand::wanted = hand::ADD; down = t < 14.9; x = 0.8 - 0.3 * (t - 13); y = 0.6 + 0.08 * cos(4 * t); }
-        else { if kosmos::you.size < 60 { kosmos::zoom(0.5, 0.5, way_out[round % 5] * dt); } }
+        else { kosmos::zoom(0.5, 0.5, clamp((far_out[(round + 1) % 8] - kosmos::you.size) / max(20 - t, 0.1), -10, 10) * dt); }
         if i % 7200 == 7000 { hand::taking = 1; }
         kosmos::keep_out();
         kosmos::aim();
@@ -420,14 +421,14 @@ fn long_run(minutes: i64) -> i32 {
         for v, j in ms { sum += v; if cost.len < 56 { cost.push(v); } else { cost[i % 8 * 7 + j] = v; } }
         sums.push(sum); if sum > 8.333 { late += 1; }
         if sum > worst { worst = sum; second_worst = i; }
-        if debug && sum > 9 { print("    late ", i, " round ", round, " second ", t, ": ms ", ms, " width ", rays::world.width, " ", c, " again ", again, " jobs ", jobs, " size ", kosmos::you.size - 11, " low ", kosmos::you.low, " path ", phone::word(phone::CONTROL, 20)); }
+        if debug && sum > 8.333 { print("    late ", i, " round ", round, " second ", t, ": ms ", ms, " width ", rays::world.width, " ", c, " again ", again, " jobs ", jobs, " size ", kosmos::you.size - 11, " low ", kosmos::you.low, " path ", phone::word(phone::CONTROL, 20)); }
         width += rays::world.width; fine += h.fine; most_used = max(most_used, hold::used());
         if i % 7200 == 7199 {
             print("minute ", i / 7200 + 1, ": clock ", clock, ", late ", late, " of 7200, middle ", numbers::middle(sums), " ms, slowest 1 % ", numbers::at_share(sums, 0.99), ", slowest ", worst, " (second ", (second_worst % 2400) / 120.0, " of round ", second_worst / 2400, "), width ", 100 * width / 7200 / rays::world.most_width, " %, voxel ", fine / 7200, ", memory at most ", 100 * most_used, " %, strokes ", far::strokes(), ", file ", kept::whole_file(hand::whole()), " bytes");
             all_late += late; late = 0; width = 0; fine = 0; most_used = 0; worst = 0; sums.clear();
         }
     }
-    rest(30);
+    rest(120);
     save("long");
     let bad, sky = against_rule(5);
     let m = compared(1);
@@ -487,6 +488,7 @@ fn light_in_grooves() -> i32 {
 // Pictures at many sizes, from the ground to space and into the deep, each traced from nothing and compared with the exact rule.
 export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
     var text: u8[>..] = [];
+    if only >= 70 && only < 80 { kosmos::times = 2; }                             // in very small pictures one group of rays is a large part of the work, and that would make some of them late
     if !phone::gpu_open() || !kosmos::open(software) { phone::trouble(text); print(text); return 1; }
     phone::gpu_about(text); print(text);
     var wrong: i32 = 0;
