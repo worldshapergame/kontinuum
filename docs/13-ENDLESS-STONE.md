@@ -1,0 +1,191 @@
+# The endless stone
+
+Stage 1, version 0.2.0. One bare planet, one sun, and no end in either direction. This page says how to use it, how it works, what was measured, and what is not proven yet.
+
+**Not proven yet: the speed on your phone.** Everything below was tried on a computer and on a virtual phone, whose graphics chip is made of software. How long a picture takes on your phone is **calculated** from what your phone measured in Stage 0. Only your report can show the truth.
+
+![Four pictures from the virtual phone: standing on the planet; a carved line and an added one in a view 29 millionths of a metre wide; the same after closing and opening the game; and a view 6 km wide](pictures/endless-stone.png)
+
+From the virtual phone, whose picture is only 128 pixels wide. Yours has at least 384 as long as the chip is fast enough. Left to right: standing; a carved and an added line, in a view 29 millionths of a metre wide; the same after closing and opening the game; 6 km wide.
+
+## Your test
+
+1. Open the app. You stand on the planet at once.
+2. **Zoom in** until you are tired of it: hold **+**, or pull two fingers apart.
+3. **Zoom out** to space: hold **−**. When the planet is too small to be seen, a small sign shows where it is.
+4. Tap **Carve** or **Add** and draw on the ground with one finger. Do it at different sizes: a scratch in a grain of sand, a trench through a mountain.
+5. Close the game and open it again. Everything should be where it was.
+6. Look at the size of the file. It always stands at the top.
+7. Play for **ten minutes**. Then open the menu (≡), tap **Copy report** and paste it here. The report shows each minute on its own.
+
+Please tell me about: stutter, blocks, smears, flicker, a warm phone, and if the controls feel right.
+
+## The controls
+
+| Touch | What it does |
+| --- | --- |
+| Stick, lower left, and ▲ ▼ | Move you, with the speeds of [walk mode](12-WALK-MODE.md) 0.1.7. When you are zoomed, everything is as much slower or faster as the ground is nearer or farther |
+| One finger | **Look:** looks around. **Carve** and **Add:** works on the stone |
+| Two fingers | Zoom at the place between them. They also turn the view |
+| + and − | Zoom while you hold them, faster after a moment |
+| Back to my body | Flies back to where you stand. Your body never moved and never changed its size |
+| ≡ | The menu: the file, the report, a new kosmos, and the two apps of Stage 0 |
+
+- The hand always has the same size **on the screen**. So it is a grain wide near a grain, and a mountain wide in front of a mountain.
+- Near the ground you walk on it: hills carry you up and down. Hold ▲ and you fly.
+- The words at the top say how wide the stone in the middle of the picture is, from side to side.
+
+## How it works
+
+**The planet is a rule.** It is a ball, 1,900 km wide, pushed in and out by an endless row of waves. Each wave is half as long as the one before. Every second one is not a wave but a scattering of craters and boulders. Nothing of this is stored. Any place at any size can be asked, and always gives the same answer.
+
+**Below a billionth of a metre the relief gets gentler:** half as steep, then a quarter, then an eighth. The reason: all slopes add up. With the same steepness everywhere, the stone would turn into a dark sponge far down. I saw that in a test and changed the rule.
+
+**The numbers are long enough.** A place is three whole numbers of 1,024 bits each, four times as long as I had planned. The smallest step is 10^-272 metres, and the farthest place is 6 x 10^35 metres away, some 700 million times the width of the observable universe. It is one constant in the source (`LIMBS`), so a mod can make it longer.
+
+- Your zoom ends about 10^-267 metres above the stone. With + held all the time that takes more than two minutes, and there is nothing in physics that is so small.
+- Outwards you can go on until the planet is one point and then nothing, past the size of a galaxy (10^21 metres) and of the universe (10^27).
+
+**The graphics chip never sees these numbers.** For each picture it gets up to 60 windows around the eye, each 65,536 times as wide as the one before. Inside a window, places are whole numbers. So nothing shakes, at no depth.
+
+**Memory forgets.** The tree of Stage 0 only grew until it was full. Now stone that nobody has seen for some seconds is given back, a small part in each picture. When the memory gets full, it forgets sooner.
+
+**Light comes from the stone, too.** Each patch of the world remembers the light that reaches it from all around. In every picture, 384 rays go out from random pixels, in any direction. Where one lands, it asks the sun, and adds what that place remembers. So light goes on from stone to stone, as often as it likes. That is why a crater is not black in its shadow.
+
+**The eye gets used to the dark,** as yours does. A night is dark, but you can see. All stars together are brighter here than in truth: otherwise the night side would be black for ever. That is the only lie in the light, and it is one number in `colour.glsl`.
+
+**Each pixel remembers its true place on the ground.** A ray meets a voxel first, up to a voxel and a half before the ground itself. So it goes on and asks the rule where the ground is. That matters when you walk: a point at the wrong distance slides over the ground, and that made the [blotches in version 0.1.6](11-PHONE-MEASUREMENTS.md#version-018-blotches-while-walking). New pixels that open between two old ones ask the rule, too, without a ray. Both ideas come from version 0.1.8. The one exception is stone near your carvings: there the point still stays at the front of its voxel.
+
+**What the hand did is a list.** A stroke is a row of points with a size. The surface of what you make gets its own small waves and craters, so you can zoom into it without end, too. In the picture after a touch, only the nodes that the touch reaches are made anew.
+
+**The file** holds the start number of the planet, your strokes, and where you are.
+
+- A point takes about **2 bytes**, because only the step from the last one is kept. A short stroke takes 15 to 35 bytes.
+- It is written after every stroke, completely, and only then replaces the old one. The one before is kept, too. If a file is damaged, the app notices and takes the one before.
+- If a file is from a newer version, it is put aside and never deleted.
+
+**No waiting, no holes.** What is not ready yet is shown coarser, never empty and never black. When you fall from space to the ground, all that was seen from far away is asked again at once.
+
+## What was measured
+
+Three kinds of numbers. Please do not mix them up:
+
+- **Counted:** how much work a picture is, and how right it is. That is the same on every chip.
+- **Calculated:** the time on your phone. It is the counted work, times what your phone needed for each piece of it in [run 3](11-PHONE-MEASUREMENTS.md). This holds only if the chip runs at full speed.
+- **Not known:** the true speed on your phone, and how it does after ten minutes.
+
+### Is it fast enough? (calculated)
+
+The goal is 8.33 ms for a picture, for 99 of 100 pictures. This table has the size of your phone, after 0.75 seconds. That is the hard moment, because the stone around you is not ready yet:
+
+| Journey | A picture takes | Slowest of 100 | In time | Picture width | Visibly wrong |
+| --- | --- | --- | --- | --- | --- |
+| Looking around | 6.90 ms | 7.35 ms | 100 % | 384 | 2.9 % |
+| Turning fast, 90 degrees a second | 6.98 ms | 7.26 ms | 100 % | 353 | 5.9 % |
+| The same, after 2.5 s | 7.20 ms | 7.43 ms | 100 % | 352 | 4.0 % |
+| Walking, 5 m/s | 6.63 ms | 7.18 ms | 100 % | 384 | 0.6 % |
+| Zooming in, ten times nearer each second | 6.43 ms | 7.45 ms | 100 % | 341 | 3.4 % |
+| Zooming out, ten times farther each second | 6.27 ms | 6.75 ms | 100 % | 269 | 6.0 % |
+| Carving and adding | 5.17 ms | 6.58 ms | 100 % | 384 | 0.0 % |
+| Flying low, twice as fast each second | 6.59 ms | 7.36 ms | 100 % | 360 | 3.1 % |
+| 10^17 metres out into space and home again, all in 1.45 s | 4.01 ms | 6.92 ms | 98.8 % (2 of 163 late) | 300 | 2.2 % |
+
+**If the chip gets hot.** In run 3 the chip of your phone ran at 45 to 69 % of its best speed. So I pretended that:
+
+| Journey, after 1.2 s | A picture takes | Slowest of 100 | In time | Picture width | Visibly wrong |
+| --- | --- | --- | --- | --- | --- |
+| Turning fast, chip at 60 % | 7.23 ms | 7.62 ms | 100 % | 257 | 4.6 % |
+| Turning fast, chip at 45 % | 7.77 ms | 7.93 ms | 100 % | 256 | 5.9 % |
+| Walking, chip at 45 % | 7.12 ms | 7.78 ms | 100 % | 257 | 1.3 % |
+
+So 120 should hold even then. The price is a softer picture, and at 45 % in a fast turn 7 % of the pixels are not seen yet.
+
+The same journeys in a small picture, 3 seconds each. Here you see how much stays wrong when the first moment is over:
+
+| Journey | Visibly wrong | Largest voxels, on average |
+| --- | --- | --- |
+| Looking around | 0.1 % | 1.0 pixel |
+| Turning fast | 0.1 % | 1.0 |
+| Walking | 0.5 % | 1.0 |
+| Zooming in | 0.1 % | 1.0 |
+| Zooming out | 0.1 % | 1.0 |
+| Carving and adding | 0.0 % | 1.0 |
+| Flying low, twice as fast each second | 2.7 % | 1.3 |
+| Out into space and home | 0.0 % | 1.4 |
+
+- **Visibly wrong:** more than 12 of 255 steps too bright or too dark, also against the pixels around. Stage 0 had 7.3 % in the first second of a fast turn.
+- **Flying low, faster and faster, stays the hardest case.** New land comes faster than the chip can make it, so it is coarse.
+
+**Does the memory hold?** These ran for longer. Before I repaired the forgetting, the memory was full after 10 seconds of walking. Now it goes up and down and never fills:
+
+| Journey | How long | Most memory used |
+| --- | --- | --- |
+| Walking | 60 s | 45 % |
+| Turning fast | 40 s | 60 % |
+| Zooming in, ten times nearer each second | 30 s | 60 % |
+
+### Is it clean while you walk? (counted)
+
+You saw blotches while walking in version 0.1.6, and 0.1.8 repaired them in Stage 0. The endless stone had both causes, too, and now has both repairs. Small blotches are patches of 4 x 4 pixels that are too bright or too dark, per cent of the picture, in the size of your phone:
+
+| Straight ahead, after 1 s | Endless stone, before | **Endless stone, now** | Stage 0, version 0.1.8 |
+| --- | --- | --- | --- |
+| Standing still | 0.0 % | **0.0 %** | 0.5 % |
+| Slow, 0.9 m/s | 0.6 % | **0.8 %** | 2.1 % |
+| Jog, 2.5 m/s | 1.2 % | **1.3 %** | 2.8 % |
+| Sprint, 8 m/s | 3.9 % | **2.0 %** | 2.8 % |
+| Sprint, after 2 s | 6.5 % | **4.7 %** | 3.8 % |
+| Turning fast | 18.2 % | **8.5 %** | 5.6 % |
+
+- **It never gets to 0 while you move, and that is right:** two correct pictures already differ by 1 to 2 %, because the grain is finer than a pixel.
+- **The two columns at the right do not compare exactly.** The stone of Stage 0 is another one.
+- **What stays:** in a sprint the finest grain comes a moment late, and behind an edge the new ground is ragged at first.
+
+### Is it right? (counted)
+
+- **Nine still views**, from 10^-30 metres above the stone to 500,000 km away. The picture is compared with one where every ray starts from zero: at most 0.003 % of the pixels differ visibly.
+- **The rule itself** was asked for up to 1,500 points of each view, with all 1,024 bits. No point was wrong, also in the last picture of each of the twelve journeys. Typically a point is 0.02 to 0.3 pixels beside the true stone. That was 0.5 to 1 before the rays went on to the ground itself.
+- **Three translators for shaders** give the same picture: two versions of lavapipe, and SwiftShader. In 0.1.2 one of them had shown a mistake that the others hid.
+- **Vulkan's own checker** finds no mistake.
+- **Coming home** was tried from 27 places: from 10^-200 metres above the ground, from 10^30 metres away, and from behind the planet. It takes 1 to 1.8 seconds, and you always arrive.
+
+### How large is the file? (measured)
+
+| Kosmos | Size |
+| --- | --- |
+| New, nothing done | about 315 bytes |
+| One stroke | 15 to 60 bytes more |
+| 62 strokes with 828 points | 1,654 bytes |
+
+3,000 broken files were tried, too. None made the app crash.
+
+### No loading?
+
+- The app works for **about a third of a second** (calculated) before it shows the first picture: at least 4 rounds, because after one round nearly everything is still noise. Then it goes on making the ground finer while you look. In the first pictures 5 % of the pixels are visibly wrong, after half a second 2.8 %, after one second 0.8 %.
+- From nothing, a whole view is ready after 6 to 21 rounds. It was up to 211 before I let the tree grow straight down to the eye.
+- **The very first start** after an installation takes longer, because the phone has to translate the shaders once. Then it keeps them. How long that is I cannot measure here.
+
+### On the virtual phone (Android 16, chip made of software)
+
+The whole test from above was played there: stand, zoom in, carve, add, close, open again, zoom out, fly home. The view and the file were the same after opening. It runs at 5 to 7 pictures a second there. That says nothing about your phone.
+
+## What is not good yet
+
+- **A sprint, or a sudden turn,** still has soft or ragged spots in new places for a moment.
+- **The first second** of a sudden turn, or of a fast zoom into new land, is coarse.
+- **If the chip gets hot** and falls to half its speed, 120 should still hold, but with a softer picture of 256 x 560 pixels. Since 0.1.4 the app asks Android for a fast chip. Whether your phone listens, the report shows.
+- **Faint light needs time.** Where no sun shines, light comes only from the stone around, and a patch gets about 9 rays a second for it. So for some seconds a night or a deep shadow looks blotchy.
+- **At great depth it is often dark.** Down in a crevice no sun arrives. Zoom out a bit and look for a lit slope.
+- **Stars are not drawn.** They only give a little light. They belong to a later stage.
+- **The planet does not turn,** so the sun stands still. Zoom out and walk around the planet to find the night.
+- **No undo yet.** It comes in Stage 2.
+
+## What you may want to decide
+
+Nothing here blocks the work. I chose what seemed best, and each is a small change.
+
+1. **Small and in time, or large and late?** When the chip is too slow, the picture gets smaller than 384 pixels, so that 120 holds. You said that 120 is essential, so I chose this. In Stage 0 it never got smaller.
+2. **How bright is the night?** Now you can see in it. True would be nearly black.
+3. **Gentle stone at depth.** Below a billionth of a metre the relief is flatter, so that light still gets there. The other choice is a wild sponge, mostly dark.
+4. **How large is the hand?** Now it is a small part of the screen, always the same. A slider could follow in Stage 2.
+5. **Does the zoom end at 10^-267 metres?** It is far below everything in physics. More digits cost a little time in each picture.
