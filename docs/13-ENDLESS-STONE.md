@@ -145,11 +145,19 @@ So nothing gets slower or fuller in this time. I wanted ten minutes, but one min
 | | Before | Now | With one stroke |
 | --- | --- | --- | --- |
 | How far is the stone? The main program asks that several times for each picture | 1.07 ms | 0.12 ms | 0.02 ms |
-| Making new stone, for each picture | 28 to 36 ms | 5 ms | 4 ms |
+| Making new stone, for each picture | 28 to 36 ms | 5.5 ms | 2.6 ms |
 | The whole picture | 130 ms | 56 ms | 39 ms |
 
 - These times are from a computer without a graphics chip, so only compare them with each other. The picture is the same as before, pixel by pixel.
-- A view full of strokes still costs about half as much again. On your phone the detail control sees that, because it measures the true time, and makes the picture a little softer.
+- **A view full of strokes still costs more:** the rays take 2.4 times as long, making stone 2.1 times, light 1.2 times (measured on the same computer).
+- **What does that mean on your phone?** I put these numbers into the calculation (an estimate). A picture would take 6.8 ms, the slowest of 100 would take 7.5 ms, and 100 % would come in time. The price is a softer picture: 321 pixels wide in place of 384, and voxels of 3 pixels in the first second and a half. In the first moment 10 % of the pixels are visibly wrong. That is worse than the hardest moment of Stage 0 (7.3 %).
+
+**And what if you go on carving, without a break?** Until 27 December there was room for 8,192 pieces of strokes in one view, and often each piece needs two places. So after 130 to 260 long strokes the oldest ones would have vanished before your eyes, and the sun from the sky. My tests did not see that, because they had at most 77 strokes. Now:
+
+- There is room for 32,768 pieces. That is enough for 500 to 1,000 long strokes in one view. Strokes that are too far away to be seen need none.
+- If even that is not enough, the oldest ones are still left out, but the sun stays. They are not lost: they stay in the file, and come back when you look at another place.
+- A new test has 400 strokes with 12,336 points before the eye. In the old version 177 of 913 points were not on the stone of the rule, in the new one 0. With fewer strokes the picture is the same as before, pixel by pixel.
+- With 400 strokes the main program needs about 0.5 ms to say how far the stone is (measured on this computer), and it asks that several times for each picture.
 
 **Can you get lost far out in space?** Yes, you could, until 27 December. I found three mistakes and repaired them. Each now has its own test:
 
@@ -179,7 +187,7 @@ You saw blotches while walking in version 0.1.6, and 0.1.8 repaired them in Stag
 ### Is it right? (counted)
 
 - **Nine still views**, from 10^-30 metres above the stone to 500,000 km away. The picture is compared with one where every ray starts from zero: at most 0.003 % of the pixels differ visibly.
-- **The rule itself** was asked for up to 1,500 points of each view, with all 1,024 bits. No point was wrong, also in the last picture of each of the fourteen journeys. Only in the first moment after opening the app, 14 of 1,500 points were up to 9 pixels off. After half a second there was none. Typically a point is 0.02 to 0.3 pixels beside the true stone. That was 0.5 to 1 before the rays went on to the ground itself.
+- **The rule itself** was asked for up to 1,500 points of each view, with all 1,024 bits. No point was wrong, also in the last picture of each of the fifteen journeys. Only in the first moment after opening the app, 14 of 1,500 points were up to 9 pixels off. After half a second there was none. Typically a point is 0.02 to 0.3 pixels beside the true stone. That was 0.5 to 1 before the rays went on to the ground itself.
 - **Three translators for shaders** give the same picture: two versions of lavapipe, and SwiftShader. In 0.1.2 one of them had shown a mistake that the others hid.
 - **Vulkan's own checker** finds no mistake.
 - **Coming home** was tried from 30 places, each with small and with large steps and with a tiny added stroke: from 10^-200 metres above the ground, from 10^30 metres away, and from behind the planet. It takes 1 to 2 seconds. You always arrive, and look to where you looked before.
