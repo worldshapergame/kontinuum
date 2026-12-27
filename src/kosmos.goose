@@ -304,6 +304,7 @@ fn first_picture() {
     // From the whole moon down to a groove are 25 steps of the tree and more, and each picture makes one. So first with very few pixels, that costs next to nothing. Then all of them,
     // and after that only those that are not finished.
     let wide = rays::world.width; let start = phone::now();
+    let patience = if phone::gpu_software() { 10.0 } else { 1.0 };               // seconds for each of the three: nobody shall wait long. A chip made of software is only there for tests
     for large in 3 {
         rays::set_size(if large == 0 { rays::world.most_width / 8 } else if large == 1 { rays::world.most_width / 4 } else { wide });
         for round in 60 {
@@ -313,7 +314,7 @@ fn first_picture() {
             if !phone::end() { return; }
             opening += 1;
             let c = rays::count_of(rays::world.turn - 1);
-            if c.missing <= rays::world.pixels / (if large == 2 { 500 } else { 50 }) || c.wishes == 0 || phone::now() - start > large + 1.0 { break; }
+            if c.missing <= rays::world.pixels / (if large == 2 { 500 } else { 50 }) || c.wishes == 0 || phone::now() - start > (large + 1) * patience { break; }
         }
     }
     first_light();
@@ -321,6 +322,7 @@ fn first_picture() {
 // The light from the stone around: where only one ray has asked for it, a patch is far too bright or too dark. So each patch asks many times before anyone sees the picture. Meanwhile
 // the eye gets used to the light that is there.
 let ROUNDS_OF_LIGHT = 16;
+let LOOK_AGAIN = 5000;                      // of 65536 pixels in each of them, and four times as many where the light is that of a neighbour and a shadow ends: there it was only a guess
 fn first_light() {
     let usual = rays::world.tiles;
     for i in ROUNDS_OF_LIGHT {
@@ -328,7 +330,7 @@ fn first_light() {
         rays::world.tiles = 1;
         rays::go_to(rays::world.pose);
         if phone::stopped() || !phone::begin() { break; }
-        rays::picture(rays::Share { wishes: rays::world.room / 28, .. }, false, false);
+        rays::picture(rays::Share { check: LOOK_AGAIN, wishes: rays::world.room / 28, .. }, false, false);
         if !phone::end() { break; }
         opening += 1;
     }

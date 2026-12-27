@@ -42,7 +42,7 @@ Measured with version 0.2.0, on the virtual phone and in the tests:
 | New | 82 bytes |
 | 1 groove and 1 bar, drawn with a finger | about 150 bytes |
 | 5 strokes | 220 bytes after you close it. If they are long and tremble, 350 to 500 |
-| 50 long, trembling strokes, after ten minutes of play | about 4 KB while you play, 2.4 KB after you close it |
+| 50 long, trembling strokes, after ten minutes of play | about 4 KB while you play, 2.5 KB after you close it |
 
 So a stroke takes about 35 to 80 bytes here, and not 19. These strokes are long, and a small file cannot be packed as well as a large one. **Your real strokes decide it:** the numbers panel in the app shows bytes and strokes.
 

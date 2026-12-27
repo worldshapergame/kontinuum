@@ -10,10 +10,10 @@ Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). 
 
 | What the made-up hand does | In time | Time for a picture | Slowest of 100 |
 | --- | --- | --- | --- |
-| Zooms in for 8 seconds | 100 % | 5.4 to 6.6 ms | 6.6 to 7.3 ms |
-| Carves and adds | 100 % | 5.6 to 6.1 ms | 6.6 to 7.8 ms |
+| Zooms in for 8 seconds | 100 % | 5.3 to 6.6 ms | 6.7 to 7.4 ms |
+| Carves and adds | All but one picture | 5.2 to 6.3 ms | 6.2 to 8.0 ms |
 | Runs at 14 m/s and more, and turns | 100 % | 6.7 ms | 7.5 ms |
-| **Plays for ten minutes** | TENWORST | TENMIDDLE | TENSLOW |
+| **Plays for ten minutes** | 99.7 % in the worst minute, 100 % in the last | 5.1 to 6.6 ms | 6.2 to 7.9 ms |
 
 "In time" means: at most 8.33 ms.
 
@@ -21,7 +21,22 @@ Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). 
 
 Every minute: down to the ground, half a minute running and looking around, up to nine seconds into the stone, out again, and five strokes. The made-up phone gets warm on the way.
 
-TENTABLE
+| Minute | In time | Time for a picture | Slowest of 100 | Warmth | Strokes, file |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 99.94 % | 6.63 ms | 7.76 ms | 0.57 | 5, 512 bytes |
+| 2 | 99.82 % | 6.60 ms | 7.90 ms | 0.75 | 10, 924 bytes |
+| 3 | 99.97 % | 6.63 ms | 7.89 ms | 0.87 | 15, 1,334 bytes |
+| 4 | 99.96 % | 6.29 ms | 7.75 ms | 0.94 | 20, 1,739 bytes |
+| 5 | 99.99 % | 5.28 ms | 6.92 ms | 0.93 | 25, 2,144 bytes |
+| 6 | 100.00 % | 5.19 ms | 6.24 ms | 0.91 | 30, 2,552 bytes |
+| 7 | 100.00 % | 5.28 ms | 6.21 ms | 0.91 | 35, 2,931 bytes |
+| 8 | 99.99 % | 5.07 ms | 6.92 ms | 0.89 | 40, 3,343 bytes |
+| 9 | 99.74 % | 5.25 ms | 7.64 ms | 0.90 | 45, 3,716 bytes |
+| 10 | 100.00 % | 5.28 ms | 6.38 ms | 0.90 | 50, 4,106 bytes |
+
+- **From minute 4 on the made-up phone is warm.** Then the detail control aims at 5.5 ms instead of 7, and the picture gets smaller. So the later minutes are calmer, not harder.
+- **43 of 72,000 pictures were late.** They come in short groups while one runs close over the ground and much of the picture is new at once. The largest group was 16 in one second, in minute 9.
+- **Memory:** never more than 51 % full. **After closing**, the file with 50 strokes has 2,541 bytes: then all strokes are packed together as one, and that is smaller. Nothing is lost.
 
 ### How right the pictures are
 
@@ -30,8 +45,8 @@ Each picture is compared with one that starts from nothing and gets all the time
 | | Visibly wrong pixels |
 | --- | --- |
 | Standing still for half a second | 0.0 to 0.3 % |
-| Just after carving | 0.9 % |
-| Opened again, the very first picture | 0.2 % |
+| Just after carving | 1.2 to 1.7 % |
+| Opened again | 0.0 % |
 | In the middle of running and turning | 1.6 % |
 
 ### What the report of your phone will say
@@ -115,6 +130,18 @@ Nothing in the steering was touched: stick, buttons and speeds are those of 0.1.
 | Turning fast | 7.23 ms | 7.11 ms | 7.96 ms |
 
 There are 8.33 ms for each picture. None was late in the replay. **What I do not know:** the price of the new step. I counted its sums (35 to 50 billionths of a second for each pixel), but your phone never ran it. If it is dearer, the app sends fewer rays by itself.
+
+### One mistake of 0.1.8, repaired in 0.2.0
+
+At the edge of a turning picture, the pixels without a ray should be filled from their neighbours left and right. By mistake it was above and below. In the top row there is nothing above, so it read other memory: a thin line of false stone at the top of the sky. When the chip was slow, the line grew to eight rows.
+
+| Turning fast | 0.1.8 | 0.2.0 |
+| --- | --- | --- |
+| Small blotches after 1 s | 5.5 % | 5.4 % |
+| Small blotches after 2 s, the chip at 45 % of its speed | 8.6 % | 7.5 % |
+| False stone in the sky in the same moment | 4,173 pixels | 2,168 pixels |
+
+I found it by looking at the pictures of the replay. The numbers of 0.1.8 above are from before that.
 
 ### My check was blind here
 

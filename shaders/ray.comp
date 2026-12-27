@@ -50,9 +50,10 @@ void main() {
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);
         if (f.t < 1e29) {
 #ifndef ROAM
-            // From the cell to the true ground behind it. Where the stone is still very coarse, that is too far away to be found from here.
+            // Stage 0: from the cell to the true ground behind it. Where the stone is still very coarse, that is too far away to be found from here. In the endless stone the hand
+            // may have been here, and the rule does not know that.
             float cell = exp2(float(f.shift)), off;
-            if (cell < 8.0 * size * f.t && (f.look >> 22 & 7u) != SHADE_SUN) f.look = on_ground(f.w, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
+            if ((pc.flags & 2048) != 0 && cell < 8.0 * size * f.t && (f.look >> 22 & 7u) != SHADE_SUN) f.look = on_ground(f.w, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
             else
 #else
             if (asked_rule) f.look = look_closer(asked_near, d * f.t, 2.0 * size * f.t);

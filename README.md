@@ -4,7 +4,7 @@ A physics and building game with no largest and no smallest thing, for phone and
 
 **Now: Stage 1, the endless stone, version 0.2.0.** One bare moon with a sun. Zoom from a grain of its ground out to where the sun is one star. Carve stone away, put stone there, close the game and open it again. Nothing loads, and the file has some hundred bytes. [How it works, and what to try](docs/13-ENDLESS-STONE.md). **It waits for a test on the real phone.**
 
-![The ground, carved and added to](docs/pictures/carved.png)
+![The ground, carved and added to](docs/pictures/carved.jpg)
 
 **Before that: Stage 0,** a small app that checks the phone. On 26 December 2026 version 0.1.2 ran on the real phone at **120 pictures a second**. Version 0.1.8 repaired the blotches while walking: in a replay of a sprint, small ones fell from 12.0 to 2.8 %. The check and [walk mode](docs/12-WALK-MODE.md) are still in the app, with these repairs. [All numbers](docs/11-PHONE-MEASUREMENTS.md).
 

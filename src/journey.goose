@@ -137,6 +137,11 @@ fn carve(path: const u8[:]) -> i32 {
     for i in 40 { step(false); }
     about("carved and added", 120); middle("moving"); save("j2_02");
     right("j2_02", 3, 4);
+    // Closed and opened again while a long shadow of new stone is in view. Only the tree knows what casts it, and the tree is not there yet.
+    kosmos::keep_look(); phone::kosmos_save(); phone::kosmos_leave();
+    if !kosmos::open(path, 0) { problem("the file cannot be opened"); }
+    kosmos::first_picture(); h.fine = 2; save("j2_021"); step(false);
+    right("j2_021", 3, 4);
     set_touch(kosmos::PINCH_X, 0.5); set_touch(kosmos::PINCH_Y, 0.67);
     for i in 100 { set_touch(kosmos::PINCH, 0.035); step(false); }
     save("j2_025");

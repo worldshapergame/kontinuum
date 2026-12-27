@@ -121,7 +121,7 @@ The smallest thing that proves the engine.
 
 | Goal | State |
 | --- | --- |
-| 120 pictures a second after ten minutes | TENMIN |
+| 120 pictures a second after ten minutes | **Calculated, not measured on your phone:** 99.7 % in time in the worst of ten minutes, 100 % in the last. [Minute by minute](11-PHONE-MEASUREMENTS.md#ten-minutes-minute-by-minute) |
 | No end to the zoom | From 10^77 to 10^-274 metres. Very far, but there is an end, after about two and a half minutes of holding **+**. [Your decision](13-ENDLESS-STONE.md#decisions-for-you) |
 | No loading | Nothing loads. The first picture is complete, and so is every place you go to |
 | A file of a few KB | A new kosmos has 82 bytes. With five long strokes it has less than 500 |

@@ -37,6 +37,10 @@ void main() {
             if (p == pixel) continue;
             int j = pc.at_now + place(p);
             uint w = seen[j].y;
+#ifdef ROAM
+            // Nobody is sure yet: then they show the same light for now, but each asks for itself. Else three of four would keep a wrong light for seconds after a kosmos opens.
+            if (f.missing && (w & (UNLIT | GUESS | EMPTY)) == UNLIT) { seen[j].y = w & ~LIT | lit; continue; }
+#endif
             if ((w & (UNLIT | GUESS | EMPTY)) == UNLIT) seen[j].y = w & ~(LIT | UNLIT) | lit | LENT;
         }
     }

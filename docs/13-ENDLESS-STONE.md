@@ -52,7 +52,7 @@ At the top you see how wide the picture is, in metres and in words ("about as wi
 
 **4. Light from the stone around.** Every patch of 8 x 8 pixels remembers the light that comes from the stone around it. A few patches in each picture send a new ray. So a shadow is not black: it gets light from the sunny slope beside it. Your eye also gets used to dark and bright.
 
-**5. What the hand did** is a ball that moves along a curve. The rule does not know it, so there the tree has to become as fine as a pixel. Coarse places come first: half a second after a fast zoom into a groove, 0.1 % of the pixels are visibly wrong. The surface of a carving has its own small waves, so it looks like broken stone and stays rough however near you go. When a kosmos opens, the game first makes the stone near your strokes fine, and only then shows the first picture. So it is right from the first moment. Its light, too: every patch asks 16 times before you see it, or the first picture would be full of dots.
+**5. What the hand did** is a ball that moves along a curve. The rule does not know it, so there the tree has to become as fine as a pixel. Coarse places come first: half a second after a fast zoom into a groove, 0.1 % of the pixels are visibly wrong. The surface of a carving has its own small waves, so it looks like broken stone and stays rough however near you go. When a kosmos opens, the game first makes the stone near your strokes fine, and only then shows the first picture. So it is right from the first moment. Its light, too: every patch asks 16 times before you see it, and the edges of shadows are looked at again. Or the first picture would be full of dots.
 
 If the phone hangs for a moment, all that your finger did meanwhile waits in its order. So no stroke gets lost, and two never become one.
 
@@ -70,7 +70,7 @@ The detail control of [Stage 0](04-KEEPING-120.md) stays, and five things are ne
 | **It feels the warmth.** When Android says the phone is close to slowing down, each picture gets less work, 5.5 ms instead of 7 | So the phone cools before it has to slow down |
 | **Ready programs for the chip are kept.** The first start prepares them, all later ones only read them | On the virtual phone the second start took 1.8 seconds |
 
-MEASURED
+**Calculated for ten minutes of play:** 99.7 % of the pictures in time in the worst minute, 100 % in the last, and the memory never more than 51 % full. The real shaders did the work here, and the times come from what your phone needed for each piece of work in run 3. [Minute by minute](11-PHONE-MEASUREMENTS.md#ten-minutes-minute-by-minute).
 
 ## What is not perfect
 
