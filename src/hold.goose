@@ -151,10 +151,10 @@ fn choose(h: Hold&) -> rays::Share {
     let others = h.last + h.node * min(h.asked, nodes) + n * h.pixel;             // ms for everything but rays
     let good = least_work(h) * n;
     var can = max((goal - others) / h.ray, good);                                 // work for rays
-    let bounces = if rays::world.sun_there { whole_groups(clamp(0.08 * can / 128, 2 * rays::world.room / 569344.0, 16)) } else { 0 };      // groups of 64 rays from stone to stone, each with one to the sun. They have time: light changes slowly
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
     let late = (if rays::world.sun_there { 1.08 } else { LATE }) * hold::goal;
     if others + can * h.ray > late { can = max((late - others) / h.ray, if rays::world.sun_there { min(0.15 * good, 0.04 * n) } else { 0.6 * good }); }      // Stage 1 can always wait: play.goose zooms more slowly then
+    let bounces = if rays::world.sun_there { whole_groups(clamp(0.08 * can / 128, 2 * rays::world.room / 569344.0, 16)) } else { 0 };      // groups of 64 rays from stone to stone, each with one to the sun. They have time: light changes slowly. Not before this line: only now `can` is what is really left
     // Stage 1: if much more new detail is asked for than in the last pictures, it gets only what is really left. The next pictures know about it and make more room.
     var most_nodes = nodes;
     if rays::world.sun_there && h.node > 0 { most_nodes = min(nodes, max((late - h.last - n * h.pixel - can * h.ray) / h.node, 0.5 * least_nodes() * goal / h.node)); }
@@ -165,5 +165,7 @@ fn choose(h: Hold&) -> rays::Share {
     let poor = clamp(0.7 * left / max(h.poor * n, 1), 0.02, 1);
     left = max(left - poor * h.poor * n, 0);
     let again = clamp(left / n / (1 + 4 * h.lent), 0.5 * AGAIN, MOST_AGAIN);
-    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (can * (if rays::world.sun_there { 1.04 } else { 1.2 })) as! i32, wishes: most_nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING, bounces: bounces as! i32, .. };
+    // The most that rays may do in this picture. The rays that look ahead are not in that count, so in Stage 1 they are taken off: else, when more is wanted than fits, they came on top.
+    let room = if rays::world.sun_there { max(1.04 * can - 100 * scouts, 0.5 * can) } else { 1.2 * can };
+    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: room as! i32, wishes: most_nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING, bounces: bounces as! i32, .. };
 }

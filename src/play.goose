@@ -103,7 +103,8 @@ fn act(dt: f64, now: f64) {
 var pace: f64 = 1;
 fn follow(s: const rays::Share&) { pace = if s.holes < 40000 { max(pace * 0.96, 0.25) } else if s.holes > 60000 { min(pace * 1.012, 1) } else { pace }; }
 let AT_START = 0.25;                        // seconds that go into the stone before the first picture is shown
-let AT_MOST = 3.0;                          // a slow chip gets that long for the first twenty rounds
+let AT_LAST = 0.45;                         // as long as this while more than one pixel in 200 still shows coarse stone
+let AT_MOST = 3.0;                          // a slow chip gets that long for the first eighteen rounds
 let DRAG = 7.7;                             // the finger turns the head so many times as far as it moves over the picture (as in Trivox). A planet it holds: once
 
 // ── Ten minutes without a person ────────────────────────────────────────────────────────
@@ -226,7 +227,12 @@ fn keep_stone() { let u = hold::used(); rays::world.forget = if u < 0.4 { 40 } e
 
 fn read_pad() { for i in 18 { keys[i] = finger(i as! i32); } }
 
-// The eye is somewhere else at once. For a quarter of a second the picture before stays on the screen, while the stone here is made: so nobody sees coarse blocks.
+// Is the stone of a new place good enough to be shown?
+fn ready(rounds: i64, seconds: f64, missing: i64) -> bool {
+    if rounds < 18 && seconds < AT_MOST { return rounds > 15 && missing <= rays::few(); }
+    return seconds > AT_LAST || missing <= (if seconds > AT_START { 10 * rays::few() } else { rays::few() });
+}
+// The eye is somewhere else at once. For less than half a second the picture before stays on the screen, while the stone here is made: so nobody sees coarse blocks.
 fn arrive() -> bool {
     let from = phone::now();
     for round in 40 {
@@ -237,7 +243,7 @@ fn arrive() -> bool {
         }
         if !phone::end() { return false; }
         let spent = phone::now() - from;
-        if spent > (if round < 9 { AT_MOST } else { AT_START }) || round > 7 && rays::count_of(rays::world.turn - 1).missing <= rays::few() { break; }
+        if ready(2 * round + 2, spent, rays::count_of(rays::world.turn - 1).missing) { break; }
     }
     jumped = false; other = false;
     return true;

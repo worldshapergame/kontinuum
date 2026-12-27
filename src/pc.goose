@@ -367,7 +367,7 @@ fn hands(size: i32) -> i32 {
 // As play::arrive, but with the time that the owner's phone would need.
 fn arrived(anew: bool) -> bool {
     var ms = 0.0; var rounds = 0;
-    while ms < 1000 * (if rounds < 18 { play::AT_MOST } else { play::AT_START }) {
+    while true {
         kosmos::look();
         if !phone::begin() { return false; }
         rays::first_look(rounds, anew);
@@ -375,7 +375,7 @@ fn arrived(anew: bool) -> bool {
         let c = rays::count_of(rays::world.turn - 1);
         for x in hold::on_phone(c, 1e9, rays::world.pixels) { ms += x; }
         rounds += 1;
-        if rounds > 15 && c.missing <= rays::few() { break; }
+        if play::ready(rounds, ms / 1000, c.missing) { break; }
     }
     print("  a new place: ", rounds, " rounds, ", ms, " ms, nodes ", rays::live(), ", missing ", rays::count_of(rays::world.turn - 1).missing, ", ", rays::count_of(rays::world.turn - 1));
     play::jumped = false;
@@ -475,6 +475,12 @@ fn only_the_eye(minutes: f64) -> i32 {
     play::save();
     print("  the file: ", play::size, " bytes, ", play::size as f64 / place::count(), " for each piece");
     place::written();
+    for spot in 2 {                             // the numbers of all strokes for the graphics chip: at home, and close to the last stroke
+        if spot == 0 { kosmos::view = kosmos::body; } else if kosmos::stroke.radius > 0 { v.at = kosmos::beside(kosmos::stroke.at, kosmos::out_of(v), kosmos::stroke.radius + 0.5); v.unit = max((kosmos::stroke.radius - 12) as i64 as! i32, 12); }
+        let start = phone::now();
+        for i in 200 { kosmos::look(); }
+        print("  the strokes for one picture: ", (phone::now() - start) * 1000 / 200, " ms");
+    }
     if play::size > 10000 { print("  WRONG: that is not a few KB"); return 1; }
     if place::count() < 60 * minutes { print("  WRONG: the hand did not reach the stone"); return 1; }
     return if inside > 0 { 1 } else { 0 };

@@ -60,9 +60,10 @@ int common_with(int w, ivec3 off) { return max(common_level(0, ivec3(0), w, ivec
 Found walk(int v, ivec3 off, int w, vec3 d, float t, float size0, float size1, int known, float end_log) {
 #ifdef GOES_ON
     Found first = NOTHING;
-    int more = 6;
+    bool early = (pc.flags & 64) != 0;                                          // a new place, before anyone sees it: ask for more along the ray at once
+    int more = early ? 16 : 6;
     float most = SKY;
-#define STOP(what) { if (!first.missing) { first = what; most = t + 8.0 * float(low); } if (--more == 0 || t > most) { first.steps = steps; first.reads = reads; return first; } }
+#define STOP(what) { if (!first.missing) { first = what; most = t + (early ? 64.0 : 8.0) * float(low); } if (--more == 0 || t > most) { first.steps = steps; first.reads = reads; return first; } }
 #else
 #define STOP(what) return what;
 #endif
