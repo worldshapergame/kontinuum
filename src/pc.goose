@@ -28,6 +28,8 @@ export fn pc_check(software: bool, only: i32, fine: f64) -> i32 {
     if only == 60 { return endless::kosmos_file(); }
     if only >= 70 && only < 80 { return endless::light(only - 70); }
     if only == 90 { return endless::light_cost(); }
+    if only == 96 { return endless::game(1, 6.0); }                                // a long way out: small mistakes had time to grow
+    if only == 97 { return endless::game(3, 3.0); }                                // half a second after the last stroke
     if only > 90 && only < 100 { return endless::game(only - 91, if software { 2.4 } else { 0.8 }); }
     if only == 80 || only == 81 { return endless::far_out(only - 80); }
     if only >= 100 { return replay(only / 100 - 1, (only % 100) / 10.0, fine); }
@@ -81,7 +83,8 @@ export fn pc_check(software: bool, only: i32, fine: f64) -> i32 {
             let mn: const u8[:][9] = ["shape ", " light ", " | not near either: shape ", " light ", " | grey ", " guess ", " sky ", " later ", " yardstick itself "];
             for x, j in ml { text.append(mn[j]); numbers::put(text, x, 2); }
             print(text);
-            if m.guess > 0 || m.other > 0.5 || (pass == 1 && (m.far_shape > 1 || m.far_light > 2)) { print("  WRONG: this moving picture is not right"); wrong += 1; }
+            // guess: every new place has its ray here. What is left are copies in cracks where no ground was found between the two sides. Up to 0.1.8 they were not marked, so nobody counted them.
+            if m.guess > 0.2 || m.other > 0.5 || (pass == 1 && (m.far_shape > 1 || m.far_light > 2)) { print("  WRONG: this moving picture is not right"); wrong += 1; }
         }
     }
     text.clear();

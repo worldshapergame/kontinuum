@@ -21,13 +21,13 @@ uvec2 old_of(ivec2 pixel, uint w, out vec3 p) {
 }
 
 // The old pixel between two others, if there is one and its point is here now. 0, 0: no.
-uvec2 lost_between(ivec2 pixel, ivec2 one, ivec2 two) {
+uvec2 lost_between(ivec2 pixel, ivec2 one, ivec2 two, float most) {
     ivec2 m = one + two >> 1;
     if (m == one || m == two || any(lessThan(m, ivec2(0))) || m.x >= pc.was_width || m.y >= pc.was_height) return uvec2(0u);
     uvec2 s = seen[pc.at_before + place_in(m, pc.was_width)];
     vec3 p = carry(cameras[pc.now], m, s.x);
     vec2 inside = p.xy / max(p.z, 1.0) - vec2(pixel);
-    bool good = (s.y & (EMPTY | GUESS)) == 0u && p.z >= 2.0 && all(lessThan(abs(inside - 0.5), vec2(1.0)));
+    bool good = (s.y & (EMPTY | GUESS)) == 0u && p.z >= 2.0 && all(lessThan(abs(inside - 0.5), vec2(most)));
     return good ? uvec2(pack_where(p.z, inside), s.y) : uvec2(0u);
 }
 bool other_light(ivec2 old, uint than) {      // does this old pixel see stone with the other light?
@@ -62,14 +62,19 @@ void main() {
             across = row || !column ? 0u : 1u;                                  // a new place lies between left and right. In 0.1.8 it asked above and below: in the lowest row that is outside of the picture
             // Two points on one pixel leave the pixel beside it empty: the one that lost belongs here.
             uvec2 lost = uvec2(0u);
-            if (row) lost = lost_between(pixel, source(pixel - ivec2(1, 0), l), source(pixel + ivec2(1, 0), r));
-            if (lost.y == 0u && column) lost = lost_between(pixel, source(pixel - ivec2(0, 1), u), source(pixel + ivec2(0, 1), d));
+            // Even if it lies up to half a pixel beside this one. But not at the crest of a hill: there it would climb half a pixel in each picture, and stand in the sky above in the end.
+            uint least = min(min(l, r), min(u, d)) >> 16, most = max(max(l == NOBODY ? 0u : l, r == NOBODY ? 0u : r), max(u == NOBODY ? 0u : u, d == NOBODY ? 0u : d)) >> 16;
+            float room = most - least < 100u ? 1.0 : 0.6;
+            if (row) lost = lost_between(pixel, source(pixel - ivec2(1, 0), l), source(pixel + ivec2(1, 0), r), room);
+            if (lost.y == 0u && column) lost = lost_between(pixel, source(pixel - ivec2(0, 1), u), source(pixel + ivec2(0, 1), d), room);
             if (lost.y != 0u) { s = lost; crack = false; }
             else if (crack) {                                                        // the farther of the two: what comes into sight was behind
                 ivec2 beside = row ? ivec2(l > r ? -1 : 1, 0) : ivec2(0, u > d ? -1 : 1);
                 s = old_of(pixel + beside, row ? max(l, r) : max(u, d), p);
-                s = uvec2(pack_where(p.z, vec2(0.5)), s.y | POOR | LENT);       // only if fill.comp finds no ground between the two
+                s = uvec2(pack_where(p.z, vec2(0.5)), s.y | POOR | LENT | GUESS);       // only if fill.comp finds no ground between the two. A copy is only something to look at: it is not carried on
                 fill = true;
+                // Did the last picture not find it either? Then it needs a ray. Such copies were carried on once, and copied again: one wrong depth grew into a large patch.
+                if ((seen[pc.at_before + place_in(clamp(usual(pixel), ivec2(0), ivec2(pc.was_width, pc.was_height) - 1), pc.was_width)].y & GUESS) != 0u) { hole = true; crack = fill = false; s.y |= UNLIT; }
             } else {
                 Camera c = cameras[pc.now];
                 vec3 q = vec3(vec2(pixel) + 0.5, 1.0), o = vec3(dot(c.back[0].xyz, q), dot(c.back[1].xyz, q), dot(c.back[2].xyz, q));

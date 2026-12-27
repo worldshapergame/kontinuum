@@ -60,7 +60,8 @@ float land_change(int band, int longest, vec3 r, float ground) {
 // turns, nobody sees that. When it walks, a point at the wrong distance slides over the ground, and up to 0.1.6 this tore the grain of the stone into soft spots. So from
 // the place `t` along the ray d, the ray goes on to the ground itself, but at most to `from` or `to`. The rule is asked, not the tree: so the point and its look are the
 // same however large the cell was. All lengths are in units of the band. Gives back the look; t is made right.
-// `off`: how far the ground was from the last place it looked at, in sizes of two pixels. The last step goes there, so what is left is much less. 9: it did not get there.
+// `off`: how far the ground was from the last place it looked at, in sizes of two pixels. The last step goes there, so what is left is much less. 9: it did not get there,
+// and was above the ground all the way. -9: it did not get there either, but was below it once.
 // `way`: how far it may have to go. Waves four times as long as that are nearly straight there, and are asked only once. Waves 256 times as long as the way from the eye
 // are straight all along that way: the eye knows them. The rule knows nothing of the hand, so where the hand was (TOUCHED), nobody may ask it.
 #define RAY_TRIES 3             // each try asks about 8 waves, and the first one 9 more
@@ -71,6 +72,7 @@ uint on_ground(int band, vec3 d, inout float t, float from, float to, float way,
     vec3 first = d * t, whole = floor(first), n;
     int longest = LONGEST_BIT - 16 * band, last = min(int(ceil(log2(max(t, 1.0)))) + 8, longest), least = 1;
     int some = clamp(int(ceil(log2(4.0 * way))), clamp(int(ceil(log2(max(two_pixels * t, 1.0)))), 1, 30) + 1, max(last, 1) + 1);
+    bool above = true;
     vec4 long_ones = vec4(0.0), beyond = WAVES_IN(16 * band + last);
     for (int k = last; k >= some; k--) long_ones += wave_of(band, eye + uvec3(ivec3(whole)), first - whole, k);
     for (int i = 0; i < tries; i++) {
@@ -82,8 +84,9 @@ uint on_ground(int band, vec3 d, inout float t, float from, float to, float way,
         for (int k = min(some - 1, last); k >= least; k--) sum += wave_of(band, p, at - whole, k);
         n = normalize(cameras[pc.now].ball.xyz + at / uintBitsToFloat(EYE_IN(band).w)) - beyond.xyz - sum.xyz;
         off = uintBitsToFloat(LIFT_IN(band).w) + land_change(band, last, at, sum.w + dot(long_ones.xyz, at - first));
+        above = above && off > 0.0;
         float steep = max(-dot(n, d), 0.05), next = clamp(t + off / steep, from, to), left = off - (next - t) * steep;
-        off = abs(left) > 0.5 * two_pixels * t ? 9.0 : off / (two_pixels * t);
+        off = abs(left) > 0.5 * two_pixels * t ? (above ? 9.0 : -9.0) : off / (two_pixels * t);
         t = next;
     }
     Cell stone = cell_of(band, p, vec3(0.0), least + 1);

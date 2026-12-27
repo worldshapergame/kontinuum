@@ -375,7 +375,7 @@ fn game(which: i64, seconds: f64) -> i32 {
         let t = i / 120.0;
         if which < 2 { if !fly::zoom(0.5, 0.6, exp((if which == 0 { 3.0 } else { -3.0 }) * h.brake / 120)) { print("  WRONG: no way on"); return 1; } }
         if which == 2 { let v = 0.6 * sin(t * 2.5) / 120; fly::pull(0.5, 0.6, 0.5 + v, 0.6 + 0.4 * v); fly::around(0.5, 0.6, 0.8 * cos(t * 1.7) / 120, 0.2 * cos(t * 3) / 120); }
-        if which == 3 {
+        if which == 3 && i < 300 {
             // A finger draws circles, two a second, one stroke for each half second
             let x = 0.5 + 0.25 * cos(t * 4 * PI); let y = 0.6 + 0.12 * sin(t * 4 * PI);
             let part = i % 60;
@@ -416,9 +416,10 @@ fn game(which: i64, seconds: f64) -> i32 {
     text.append("; of the pixels %:"); numbers::put(text, all.holes / per, 1); text.append(" new,"); numbers::put(text, all.poor / per, 1); text.append(" nearly right,"); numbers::put(text, all.rays / per, 1); text.append(" rays,"); numbers::put(text, all.suns / per, 1); text.append(" to the sun,"); numbers::put(text, all.scouts / per, 1); text.append(" ahead,"); numbers::put(text, all.missing / per, 1); text.append(" missing");
     print(text);
     let m = rays::compared(1, false, 0);         // fast is not enough: pixels that began below the ground once ate their way through the picture, and only a look at it showed that
-    print("  its last picture, wrong %: shape ", m.far_shape as f32, " light ", m.far_light as f32, " coarse ", m.later as f32, ", in blotches ", m.blotch as f32, ", in small ones ", m.small as f32);
+    print("  its last picture, wrong %: shape ", m.far_shape as f32, " light ", m.far_light as f32, " coarse ", m.later as f32, ", in blotches ", m.blotch as f32, ", in small ones ", m.small as f32, "; far below the ground ", m.below as f32, ", hanging above it ", m.above as f32);
     if 100 * late / k > 3 { print("  WRONG: this would not hold 120"); return 1; }
-    if m.blotch > (if which == 3 { 18 } else { 12 }) || m.far_shape > 14 {      // where the finger has just carved, light and shadow are a few pictures old
+    if m.below > 0.5 || m.above > 3 { print("  WRONG: points beside the ground"); return 1; }
+    if m.blotch > (if which == 3 && seconds > 2.5 { 6 } else { 10 }) || m.far_shape > 7 {      // half a second after the finger was lifted, the carved stone has to be fine
         print("  WRONG: this is not the right picture"); return 1;
     }
     return 0;

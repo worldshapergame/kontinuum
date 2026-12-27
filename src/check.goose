@@ -99,7 +99,7 @@ struct Live {
     at_end: rays::Match = NOTHING_WRONG,    // the last picture
     first: rays::Match = NOTHING_WRONG, first_unsure: bool = false              // the picture after the first second in new land
 }
-let NOTHING_WRONG = rays::Match { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+let NOTHING_WRONG = rays::Match { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 struct Way { name: u8[..40], what: u8[..90], seconds: f64 }
 fn ways(software: bool) -> Way[3] {
     let s = if software { 5.0 } else { 12.0 };

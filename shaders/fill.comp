@@ -43,7 +43,7 @@ void main() {
                 if (found) {
                     vec3 sun = vec3(pc.a, pc.b, pc.c);                          // a stone that faces away from the sun is dark, but that says nothing about shadow here
                     bool away_a = dot(direction(a.y), sun) <= 0.0, away_b = dot(direction(b.y), sun) <= 0.0;
-                    uint light = LENT | one & POOR | (away_a && !away_b ? b.y : away_b && !away_a ? a.y : both) & LIT | one & UNLIT;
+                    uint light = LENT | one & POOR | (away_a && !away_b ? b.y : away_b && !away_a ? a.y : (one & UNLIT) != 0u ? one : both) & LIT | one & UNLIT;
                     if (dot(n, sun) <= 0.0) light = one & POOR;
                     else if ((away_a && away_b || !away_a && !away_b && ((a.y ^ b.y) & LIT) != 0u) && (one & UNLIT) == 0u) { light = UNLIT | one & POOR; mine[atomicAdd(many, 1u)] = uvec2(e & 0x1fffffu | uint(band) << 25, floatBitsToUint(t)); }     // one is in the light, the other is not
                     seen[i] = uvec2(pack_where(to_picture(t, band) / len, vec2(0.5)), look | light | (abs(off) > 0.8 ? POOR : 0u));      // a long last step may not have been exact: a ray has to look
@@ -51,7 +51,7 @@ void main() {
             }
             if (!found) {                                                       // the farther of the two: what comes into sight was behind. And a ray has to look
                 uvec2 s = (a.y & EMPTY) != 0u || ((b.y & EMPTY) == 0u && far > near) ? b : a;
-                seen[i] = uvec2(pack_where(deep_of(s.x), vec2(0.5)), s.y | POOR | LENT);
+                seen[i] = uvec2(pack_where(deep_of(s.x), vec2(0.5)), s.y | POOR | LENT | GUESS);
             }
         }
     }

@@ -23,7 +23,7 @@ let HOME = 1.7;                             // metres above the ground, at the s
 
 // ── The fingers ─────────────────────────────────────────────────────────────────────────
 
-var brake: f64 = 1;                         // from src/hold.goose
+var brake: f64 = hold::GENTLE;              // from src/hold.goose
 var zooms: f64 = 0; var held: f64 = 0;      // of the buttons: how fast now, and seconds that one is held
 var glide_x: f64 = 0; var glide_y: f64 = 0; var glide_zoom: f64 = 0;           // what the fingers did last, for each second. It goes on for a moment when they let go
 var drawing: bool = false; var ended: bool = false;          // ended: there is no larger or smaller size
@@ -166,6 +166,7 @@ fn run(version: const u8[:]) -> i32 {
             for j in 7 { ms[j] = phone::ms(j as! i32); all += ms[j]; }
             rays::get_used(turn, 1.0 / 120);
             hold::learned(h, ms, rays::count_of(turn), pixels[i], rooms[i]);
+            if abs(zooms) <= 0.01 { h.brake = min(h.brake, hold::GENTLE); }           // nobody zooms: the next time it starts gently again
             brake = h.brake;
             sum.pictures += 1; sum.width += rays::world.width; sum.fine += h.fine; sum.ms += all; sum.clock += if h.colour > 0 { h.best / h.colour } else { 0.0 };
         }

@@ -544,11 +544,11 @@ fn is_right(zero: Told, r: Right) -> bool { abs(zero.steps - r.steps) <= 0.1 * r
 // seen: a person would see that it is wrong: more than 12 of 255 brighter or darker than the right picture here and beside here. Of that: seen_light: light or shadow is
 // wrong. seen_coarse: the stone is not fine yet. blotch: patches of 8 x 8 pixels that are more than 8 of 255 too bright or too dark, per cent of all patches.
 // small: the same with patches of 4 x 4 pixels. Up to 0.1.6 only the large ones counted, and the check did not see the soft spots that the owner saw while walking.
-struct Match { shape: f64, light: f64, far_shape: f64, far_light: f64, grey: f64, guess: f64, sky: f64, later: f64, other: f64, seen: f64, seen_light: f64, seen_coarse: f64, blotch: f64, small: f64 }
+struct Match { shape: f64, light: f64, far_shape: f64, far_light: f64, grey: f64, guess: f64, sky: f64, later: f64, other: f64, seen: f64, seen_light: f64, seen_coarse: f64, blotch: f64, small: f64, below: f64, above: f64 }
 // `anew`: the stone for the yardstick is made anew, in `most` seconds at the longest. So there is always room for it, however full the memory was, and no mistake in the old stone can hide.
 fn compared(fine: f64, anew: bool, most: f64) -> Match {
     forget();
-    let nothing = Match { 100, 100, 100, 100, 255, 100, 0, 100, 100, 100, 0, 0, 100, 100 };
+    let nothing = Match { 100, 100, 100, 100, 255, 100, 0, 100, 100, 100, 0, 0, 100, 100, 100, 100 };
     let places = world.places; let slot = world.slot;
     let newest = places[1 - slot];          // the newest picture stays where it is
     world.unsure = false;
@@ -585,7 +585,7 @@ fn compared(fine: f64, anew: bool, most: f64) -> Match {
     let n = world.pixels / 100.0;
     let w = phone::TOLD;
     return Match { phone::word(w, 16) / n, phone::word(w, 17) / n, phone::word(w, 18) / n, phone::word(w, 19) / n, phone::word(w, 20) / n / 100, phone::word(w, 21) / n, phone::word(w, 22) / n,
-                   phone::word(w, 23) / n, phone::word(w, 24) / n, phone::word(w, 25) / n, phone::word(w, 27) / n, phone::word(w, 28) / n, phone::word(w, 30) * 64 / n, phone::word(w, 31) * 16 / n };
+                   phone::word(w, 23) / n, phone::word(w, 24) / n, phone::word(w, 25) / n, phone::word(w, 27) / n, phone::word(w, 28) / n, phone::word(w, 30) * 64 / n, phone::word(w, 31) * 16 / n, phone::word(w, 34) / n, phone::word(w, 35) / n };
 }
 
 // How deep is the newest picture at 16 x 32 places? For tests: x and y in pixels, and how far away the stone is there in units, straight ahead. 0: no stone.

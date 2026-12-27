@@ -12,8 +12,7 @@
 #define SEEN_W
 #define LIST_W
 #define TOLD_W
-#include "walk.glsl"
-#include "relief.glsl"
+#include "see.glsl"
 layout(local_size_x = 64) in;
 shared uint many, first, missing;
 shared uvec2 mine[64];
@@ -45,22 +44,20 @@ void main() {
 #ifdef MARKS
         marks = (mixed(uvec3(pixel, pc.turn)) & 7u) == 0u;
 #endif
-        if (start < 1e29) f = walk_from_eye(d, start, 0.0, size * pc.fine, false);
+        if (start < 1e29) f = see(d, start, 0.0, size * pc.fine, false, true);
         int i = pc.at_now + place(pixel);
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);
         if (f.t < 1e29) {
-            float cell = float(1u << f.shift), off;
-            if (cell < 8.0 * size * f.t && (f.look & TOUCHED) == 0u && rule_counts(f.band, size * f.t)) f.look = on_ground(f.band, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
-            else f.look = fine_look(f.band, EYE_IN(f.band).xyz + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * size * f.t);        // still very coarse: the true ground is too far away to be found from here. Or the hand was here
             float z = to_picture(f.t, f.band) / len;
             bool hole = (e >> 23 & 1u) != 0u, asks = (e >> 22 & 1u) != 0u;
             bool same = !hole && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - z) < 0.02 * z;
             s = uvec2(pack_where(z, vec2(0.5)), f.look | was.y & (LIT | LENT));
             if (f.missing) { s.y |= POOR; atomicAdd(missing, 1u); }
+            else if (coarse) s.y |= POOR;                                           // carved stone. Else it stayed as coarse as it was while the finger moved
             // Light is never copied along from old pixels: in 0.1.2 a new pixel took it from the one beside it, and shadows were pulled over the screen. Now each group of
             // 2 x 2 new pixels asks the sun, and so does every pixel whose stone has just become fine: what it knew was the light on the coarse stone.
             if ((pc.flags & 16) != 0) s.y |= LIT;                                    // nothing is known at all: most ground lies in the sun. The light rays will tell
-            bool fine_now = !hole && (was.y & POOR) != 0u && !f.missing && (e >> 24 & 1u) == 0u;
+            bool fine_now = !hole && (was.y & POOR) != 0u && !f.missing && !coarse && (e >> 24 & 1u) == 0u;
             if (dot(direction(f.look), vec3(pc.a, pc.b, pc.c)) <= 0.0) s.y &= ~(LIT | LENT);
             else if (fine_now && !asks && pc.fine > 1.5 && (mixed(uvec3(pixel, pc.turn + 5)) & 3u) != 0u) s.y |= LENT;      // so much is new now that three of four keep the light of the coarse stone a little longer
             else if (asks || fine_now) mine[atomicAdd(many, 1u)] = uvec2(e & 0x1ffffffu | uint(f.band) << 25, floatBitsToUint(f.t));

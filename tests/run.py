@@ -37,7 +37,7 @@ def png(file, width, height, rgba):
 
 
 # Stage 1. Each of these jobs takes less than a minute on one core.
-STAGE_1 = {'endless': [22, 24, 25, 27, 28, 29, 40, 41], 'hand': [50, 51, 52, 53, 54, 55, 56, 60], 'light': [70, 71, 72, 73, 74], 'game': [91, 92, 93, 94, 95]}
+STAGE_1 = {'endless': [22, 24, 25, 27, 28, 29, 40, 41], 'hand': [50, 51, 52, 53, 54, 55, 56, 60], 'light': [70, 71, 72, 73, 74], 'game': [91, 92, 93, 94, 95, 96, 97]}
 
 
 def numbers():

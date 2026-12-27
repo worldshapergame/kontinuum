@@ -53,6 +53,12 @@ void main() {
     }
     if (!shape) atomicAdd(told[18], 1u);
     if (!light) atomicAdd(told[19], 1u);
+    // Far beside the ground, and nothing around has this depth either: points that hang in the air (35), or that lie below the ground, such as the other side of the moon (34).
+    // Twice such places grew from picture to picture, because wrong points were copied.
+    if (!shape && ((r.y | s.y) & EMPTY) == 0u) {
+        float a = deep_of(r.x), b = deep_of(s.x);
+        if (b > 1.6 * a) atomicAdd(told[34], 1u); else if (b < 0.6 * a) atomicAdd(told[35], 1u);
+    }
     vec3 a = colour_of(s.y, s.x), b = colour_of(r.y, r.x);
     atomicAdd(told[20], uint(abs(a.y - b.y) * 255.0 + 0.5));
     if (abs(a.y - b.y) > 12.0 / 255.0) atomicAdd(told[(s.y & POOR) != 0u ? 32 : 33], 1u);
