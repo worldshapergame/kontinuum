@@ -270,6 +270,7 @@ static void digits_for(int e) {                                          // enou
     while (used > n) { used--; for (int i = 0; i < 3; i++) eye.x[i].w[used] = 0; }      // the others keep their digits: nobody writes behind `used`
     while (used < n) { for (int i = 0; i < 3; i++) eye.x[i].w[used] = 0; used++; }
 }
+static void digits_at_least(int e) { const int n = WHOLE + (e < 0 ? -e : 0) / 64 + 2; if (used < n && n <= LIMBS) digits_for(e); }
 struct Fewer {                                                           // for a while, only digits down to 2^e matter
     int before = used;
     explicit Fewer(int e) { int n = WHOLE + (e < 0 ? -e : 0) / 64 + 2; if (n < used) used = n; }
@@ -658,7 +659,9 @@ int32_t k_strokes(void) { return stroke_count; }
 int32_t k_points(void) { return points_all; }
 
 static Place &mark_of(int what) { Place *all[6] = { &eye, &body, &pivot, &touch, &middle, &sun_at }; return *all[what < 0 || what > 5 ? 0 : what]; }
+static void forget_kept();
 void k_begin_again(void) {
+    forget_kept();
     for (int i = 0; i < stroke_count; i++) { free(strokes[i].home); free(strokes[i].points); }
     stroke_count = points_all = 0;
     used = WHOLE + 3;
@@ -728,7 +731,10 @@ double k_log_far(int32_t what) { double v[3]; return way_to(what, v); }
 
 void k_stroke(int32_t op, int32_t size) {
     const int32_t zero[3] = { 0, 0, 0 };
-    add_point(new_stroke(op, size, touch), zero);
+    Place home;                                                            // on its own grid: so it needs few digits, in the file, too
+    digits_at_least(grid_of(size) - 8);
+    for (int i = 0; i < 3; i++) { copy(home.x[i], touch.x[i]); add_whole(home.x[i], 1, false, grid_of(size) - 1); floor_to(home.x[i], grid_of(size)); }
+    add_point(new_stroke(op, size, home), zero);
 }
 bool k_stroke_on(void) {
     if (stroke_count < 2) return false;
@@ -748,3 +754,5 @@ bool k_stroke_on(void) {
     add_point(s, p);
     return true;
 }
+
+#include "keep.inc"

@@ -69,9 +69,15 @@ bool k_stroke_on(void);                                             // goes on t
 int32_t k_strokes(void);
 int32_t k_points(void);
 
-// Keeping (native/keep.cpp)
-int64_t k_pack(Out out);                                            // everything the hand did, the body and the eye, as a kosmos file
-bool k_unpack(Bytes from);
+// Keeping (native/keep.inc, native/files.c)
+void k_view_put(int32_t i, double v);                               // 16 numbers of the view, kept as floats
+double k_view_get(int32_t i);
+uint8_t *k_pack(int64_t *len);                                      // everything the hand did, the body and the eye, as a kosmos file. free() it
+int32_t k_unpack(const uint8_t *from, int64_t len);                 // 0: it is here, 1: broken, 2: from a newer version. Then the kosmos is a new one
+bool k_kosmos_keep(Bytes name, bool wait);
+int32_t k_kosmos_open(Bytes name);
+int64_t k_kosmos_bytes(void);
+bool k_kosmos_failed(void);
 #ifdef __cplusplus
 }
 #endif

@@ -131,6 +131,42 @@ static void zoom(double octaves, double by) {                              // as
     }
     printf("  %d pictures from 2^%.1f to 2^%.1f, %.3f ms each, the longest %.3f\n", k, start, k_log_clear(), sum * 1e3 / k, most * 1e3);
 }
+static void keeping(const char *what, int strokes, int points) {            // like a trembling hand, at places and sizes that lie `octaves` apart
+    int before = k_points();
+    for (int i = 0; i < strokes; i++) {
+        double c = k_log_clear(), dx = rnd(), dy = rnd(), dz = rnd(), vx = rnd(), vy = rnd(), vz = rnd();
+        int e = (int)floor(c), size = (int)floor(c * 4) - 8 - (i % 3);
+        k_mark(MARK_HAND, -1, dx, dy, dz, e);
+        k_stroke(i & 1 ? OP_CARVE : OP_ADD, size);
+        for (int j = 0; j < points; j++) { vx += rnd() * 0.2; vy += rnd() * 0.2; vz += rnd() * 0.2; dx += vx * 0.08; dy += vy * 0.08; dz += vz * 0.08; k_mark(MARK_HAND, -1, dx, dy, dz, e); k_stroke_on(); }
+    }
+    k_aim((int)frame++);
+    k_view_put(0, 0.25); k_view_put(3, -7);
+    if (getenv("TELL")) printf("   before: clear 2^%.3f inside 2^%.3f band %d digits %d\n", k_log_clear(), k_log_inside(), k_first_band(), k_digits());
+    double body = k_log_far(MARK_BODY), start = now();
+    int64_t len = 0, len2 = 0;
+    uint8_t *file = k_pack(&len), *again = NULL;
+    double t1 = now() - start;
+    free(file); start = now(); file = k_pack(&len);
+    double t2 = now() - start;
+    int s = k_strokes(), p = k_points(), how = 0;
+    start = now();
+    how = k_unpack(file, len);
+    double t3 = now() - start;
+    bool good = how == 0 && s == k_strokes() && p == k_points() && fabs(body - k_log_far(MARK_BODY)) < 1e-3 && k_view_get(3) == -7;
+    if (getenv("TELL")) printf("   how %d, strokes %d %d, points %d %d, body 2^%.6f 2^%.6f\n", how, s, k_strokes(), p, k_points(), body, k_log_far(MARK_BODY));
+    k_aim((int)frame++);
+    again = k_pack(&len2);
+    good = good && len2 == len && !memcmp(file, again, (size_t)len);
+    if (getenv("TELL")) printf("   again %lld bytes, was %lld, clear 2^%.3f\n", (long long)len2, (long long)len, k_log_clear()); if (getenv("TELL")) printf("   inside 2^%.3f band %d digits %d\n", k_log_inside(), k_first_band(), k_digits());
+    int broken = 0;                                                        // a broken file is found out, and nothing else happens
+    for (int i = 0; i < 200; i++) { int64_t at = 12 + rand() % (len - 12); uint8_t was = file[at]; file[at] ^= (uint8_t)(1 << rand() % 8); broken += k_unpack(file, len) == 1; file[at] = was; }
+    good = good && broken == 200 && k_unpack(file, len / 2) == 1 && k_unpack(file, len) == 0;
+    k_aim((int)frame++);
+    bad += !good;
+    printf("%-34s %s  %d strokes, %d points: %lld bytes, %.1f for each new point. %.2f ms to write, %.2f the next time, %.2f to read\n", what, good ? "right" : "WRONG", s, p, (long long)len, (double)len / (p - before), t1 * 1e3, t2 * 1e3, t3 * 1e3);
+    free(file); free(again);
+}
 int main() {
     setvbuf(stdout, NULL, _IOLBF, 0);
     k_begin_again();
@@ -172,6 +208,9 @@ int main() {
         char name[64]; snprintf(name, sizeof name, "its wall, 2^-%d units close", deep[go]);
         check(name, 200, 9);
     }
+    keeping("kept, very deep", 3, 20);
+    k_eye_toward(MARK_BODY, 1); k_aim((int)frame++);
+    keeping("kept, a building", 300, 25);
     k_eye_toward(MARK_SUN, 0.99); check("near the sun", 100, 1);
     k_eye_go(1, 0.5, 0.2, 100); k_aim((int)frame++);
     printf("2^100 units away: first band %d, clear 2^%.1f, sun 2^%.1f\n", k_first_band(), k_log_clear(), k_log_far(MARK_SUN));
