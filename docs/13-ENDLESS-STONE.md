@@ -80,15 +80,15 @@ The goal is 8.33 ms for a picture, for 99 of 100 pictures. This table has the si
 
 | Journey | A picture takes | Slowest of 100 | In time | Picture width | Visibly wrong |
 | --- | --- | --- | --- | --- | --- |
-| Looking around | 6.90 ms | 7.35 ms | 100 % | 384 | 2.9 % |
-| Turning fast, 90 degrees a second | 6.98 ms | 7.26 ms | 100 % | 353 | 5.9 % |
+| Looking around | 6.95 ms | 7.33 ms | 100 % | 384 | 1.8 % |
+| Turning fast, 90 degrees a second | 6.72 ms | 7.36 ms | 100 % | 321 | 1.8 % |
 | The same, after 2.5 s | 7.20 ms | 7.43 ms | 100 % | 352 | 4.0 % |
-| Walking, 5 m/s | 6.63 ms | 7.18 ms | 100 % | 384 | 0.6 % |
-| Zooming in, ten times nearer each second | 6.43 ms | 7.45 ms | 100 % | 341 | 3.4 % |
-| Zooming out, ten times farther each second | 6.27 ms | 6.75 ms | 100 % | 269 | 6.0 % |
-| Carving and adding | 5.17 ms | 6.58 ms | 100 % | 384 | 0.0 % |
-| Flying low, twice as fast each second | 6.59 ms | 7.36 ms | 100 % | 360 | 3.1 % |
-| 10^17 metres out into space and home again, all in 1.45 s | 4.01 ms | 6.92 ms | 98.8 % (2 of 163 late) | 300 | 2.2 % |
+| Walking, 5 m/s | 6.51 ms | 7.57 ms | 100 % | 384 | 0.5 % |
+| Zooming in, ten times nearer each second | 6.52 ms | 7.36 ms | 100 % | 324 | 1.7 % |
+| Zooming out, ten times farther each second | 6.50 ms | 6.79 ms | 100 % | 258 | 3.0 % |
+| Carving and adding | 5.23 ms | 6.76 ms | 100 % | 384 | 0.0 % |
+| Flying low, twice as fast each second | 6.45 ms | 7.29 ms | 100 % | 335 | 1.9 % |
+| 10^17 metres out into space and home again, all in 1.45 s | 4.08 ms | 7.30 ms | 98.8 % (2 of 163 late) | 299 | 1.1 % |
 
 **If the chip gets hot.** In run 3 the chip of your phone ran at 45 to 69 % of its best speed. So I pretended that:
 
@@ -174,6 +174,7 @@ The whole test from above was played there: stand, zoom in, carve, add, close, o
 - **A sprint, or a sudden turn,** still has soft or ragged spots in new places for a moment.
 - **The first second** of a sudden turn, or of a fast zoom into new land, is coarse.
 - **If the chip gets hot** and falls to half its speed, 120 should still hold, but with a softer picture of 256 x 560 pixels. Since 0.1.4 the app asks Android for a fast chip. Whether your phone listens, the report shows.
+- **A few pixels keep a wrong shadow** for up to 4 seconds, most of all where you have just carved. Each pixel asks the sun again only that often.
 - **Faint light needs time.** Where no sun shines, light comes only from the stone around, and a patch gets about 9 rays a second for it. So for some seconds a night or a deep shadow looks blotchy.
 - **At great depth it is often dark.** Down in a crevice no sun arrives. Zoom out a bit and look for a lit slope.
 - **Stars are not drawn.** They only give a little light. They belong to a later stage.

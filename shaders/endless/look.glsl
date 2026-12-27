@@ -42,7 +42,12 @@ uint fine_look(int w, vec3 at, uint look, int shift, float finest) {
         float size = exp2(float(i)) / finest;                                    // a wave is half hills, half valleys. A crater or a boulder takes a third of its cell
         lean += wave_in(cell, f, j, even).xyz * clamp((LONGEST - j & 1) == 0 ? size * 0.5 - 0.5 : size * 0.25 - 0.75, 0.0, 1.0);
     }
-    return pack_look(normalize(n * 1.1 + bend(w, at, p, n, shift) - lean), look >> 20 & 31u);
+    n = normalize(n * 1.1 + bend(w, at, p, n, shift) - lean);
+    // At an edge a ray may touch a cell whose stone faces away from the eye. Nobody can see that side, and it made black dots there. So it is seen exactly from the side.
+    vec3 d = normalize(at);
+    float away = dot(n, d) + 0.03;
+    if (away > 0.0) n = normalize(n - d * away);
+    return pack_look(n, look >> 20 & 31u);
 }
 // A ray of light from a point: a little off the stone, so that it does not meet the cell it starts from. It may stop at cells of 4 pixels, and far away at larger ones.
 Found from_stone(int w, vec3 at, vec3 n, vec3 way, float pixel, float wide, bool marks) {
