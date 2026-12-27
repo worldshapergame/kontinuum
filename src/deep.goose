@@ -12,6 +12,8 @@ extern fn eye_put(x: f64, y: f64, z: f64) = "k_eye_put";
 extern fn eye_go(x: f64, y: f64, z: f64, e: i32) = "k_eye_go";
 extern fn eye_toward(what: i32, share: f64) = "k_eye_toward";
 extern fn eye_up(clear: f64, e: i32) = "k_eye_up";
+extern fn eye_keep(low: f64, high: f64) -> f64 = "k_eye_keep";
+extern fn eye_round(x: f64, y: f64, z: f64, far: f64, e: i32) = "k_eye_round";
 extern fn mark(what: i32, ago: i32, x: f64, y: f64, z: f64, e: i32) = "k_mark";
 extern fn log_far(what: i32) -> f64 = "k_log_far";
 extern fn aim(camera: i32) -> i32 = "k_aim";
@@ -31,3 +33,11 @@ extern fn to_mark(what: i32) -> rays::Vec = "k_to_mark";
 extern fn moved() -> rays::Vec = "k_moved";
 extern fn up() -> rays::Vec = "k_up";
 extern fn away() -> rays::Vec = "k_away";
+
+// keeping it: native/keep.inc, native/files.c
+extern fn view_put(i: i32, v: f64) = "k_view_put";                              // 16 numbers of the view that are kept, too
+extern fn view_get(i: i32) -> f64 = "k_view_get";
+extern fn kosmos_keep(name: const u8[:], wait: bool) -> bool = "k_kosmos_keep";
+extern fn kosmos_open(name: const u8[:]) -> i32 = "k_kosmos_open";               // 0: it is here, 1: broken, 2: from a newer version, 3: there was none. Only after 0 it is not a new one
+extern fn kosmos_bytes() -> i64 = "k_kosmos_bytes";
+extern fn kosmos_failed() -> bool = "k_kosmos_failed";

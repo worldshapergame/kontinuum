@@ -18,7 +18,7 @@ void main() {
         vec2 corner = vec2(uvec2(t % uint(pc.width >> 3), t / uint(pc.width >> 3)) * 8u) + vec2(me & 1u, me >> 1 & 1u) * 11.0 - 1.5;
         vec3 d = along(c, corner);
         float len = length(d);
-        Found f = walk(0, vec3(0.0), d / len, 0.0, 0.0, 88.0 * c.ahead.w * len, 99, false);
+        Found f = walk(0, vec3(0.0), d / len, 0.0, 0.0, 88.0 * c.ahead.w * len, 99);
         float start = found(f) ? max(to_doublings(max(f.t - 1.8 * float(1u << f.cell), 0.0), f.band), 0.0) : f.missing ? 0.0 : 1e7;      // in doublings
         atomicMin(least[me >> 2], floatBitsToUint(start));
 #ifdef TELL

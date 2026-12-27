@@ -20,10 +20,9 @@ uint child(uvec4 n, bool high, uint bit) {
 }
 
 // The ray begins at `off` from the eye, goes along d, and starts at t, all in units of band i. A cell is small enough when it is <= size0 + size1 * t. At most so many `bands`.
-// other: in the half of the memory that is being made anew.
 // GOES_ON: where detail is missing, the ray asks for it and then goes on, a few cells further. Behind a coarse hill stands the next coarse one, and else they would be asked for one
 // after the other. For rays that only look ahead.
-Found walk(int i, vec3 off, vec3 d, float t, float size0, float size1, int most_bands, bool other) {
+Found walk(int i, vec3 off, vec3 d, float t, float size0, float size1, int most_bands) {
     Found nothing = Found(SKY, 0, 0u, 0, false, 0, 0);
 #ifdef GOES_ON
     Found first = nothing;
@@ -42,7 +41,7 @@ Found walk(int i, vec3 off, vec3 d, float t, float size0, float size1, int most_
         if (t >= BAND_END && i < last - 1) continue;
         int b = band_at(i);
         if (nothing_in(b)) { t = max(t, BAND_END); continue; }
-        uint node = root_of(i, other), above[12];
+        uint node = root_of(i), above[12];
         uvec4 n = nodes[node];
         reads++;
         vec3 o = off + bands[b].part.xyz, o_whole = floor(o);

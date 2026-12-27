@@ -5,6 +5,7 @@ import math;
 import phone;
 import rays;
 import deep;
+import hold;
 namespace stone;
 
 let BOUNCE_PART = 6; let PARTS = 8;         // what `picture` measures: new stone for windows and strokes, move, settle, rays, light, make, bounced light, colour
@@ -20,23 +21,26 @@ struct Camera { sun: f32[4], right: f32[4], up: f32[4], ahead: f32[4], move: f32
 extern fn run(pipe: i32, push: const Push&, x: i32, y: i32) = "k_run_stone";
 extern fn run_counted(pipe: i32, push: const Push&, buffer: i32, offset: i64) = "k_run_stone_counted";
 extern fn camera(index: i32, c: const Camera&) = "k_camera_stone";
+extern fn memory(which: i32) = "k_memory";            // which of the two is `nodes` for the shaders from here on
 extern fn float_of(w: u32) -> f64 = "k_float";
 
-struct Pipes { plan: i32, make: i32, move: i32, settle: i32, scout: i32, renew: i32, thick: i32, ray: i32, ray_tell: i32, thick_tell: i32, sun_tell: i32, fill: i32, far: i32, sun: i32, bounce: i32, smooth: i32, shade: i32, zero: i32, compare: i32 }
-var pipes: Pipes = Pipes { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
+struct Pipes { plan: i32, make: i32, move: i32, settle: i32, scout: i32, finer: i32, collect: i32, thick: i32, ray: i32, ray_tell: i32, thick_tell: i32, sun_tell: i32, fill: i32, far: i32, sun: i32, bounce: i32, smooth: i32, shade: i32, zero: i32, zero_ask: i32, compare: i32 }
+var pipes: Pipes = Pipes { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
 
 struct View { right: rays::Vec, up: rays::Vec, ahead: rays::Vec, size: f64, width: i32, height: i32, first: i32 }
 var view: View = View { rays::Vec { 1, 0, 0 }, rays::Vec { 0, 1, 0 }, rays::Vec { 0, 0, 1 }, 1, 8, 8, 0 };       // of the newest picture. first: its first band
 var bands: i32 = 0;                         // how many bands it has
-var half: i32 = 0;                          // which half of the memory it comes from
-var renewing: bool = false;                 // the other half is being made
-var renewed: i64 = 0; var renew_calm: i64 = 0;
-var fresh_halves: i32 = 3;                  // 1: this half begins anew in the next picture, 2: the other one
+// There are two memories for the tree (shaders/stone/collect.comp). The picture comes from one of them. When that is nearly full, what still matters is copied to the other one.
+let NODES_2: i32 = 14; let GLOW_2: i32 = 15;
+var half: i32 = 0;                          // which one is used
+var collecting: bool = false;               // the other one is being filled
+var collect_now: bool = false;              // and that begins in the next picture
+var fresh_halves: i32 = 1;                  // 1: the tree begins anew in the next picture
 var tree: i32 = 0; var drift: i32 = 0;
-var renew_at: i32 = 0;
+var finer_at: i32 = 0;
 
-fn half_nodes() -> i64 { rays::world.most / 2 }
 
+var scarce: bool = false;                   // for tests: as little memory for each pixel as on the phone
 fn open(software: bool) -> bool {
     let w = &rays::world;
     w.most_width = if software { 128 } else { 512 };
@@ -46,22 +50,22 @@ fn open(software: bool) -> bool {
     rays::set_size(w.most_width);
     w.turn = 1; w.eye = 0; w.slot = 0;
     let n = w.room as i64;
-    w.most = if software { 2097152 } else { 8388608 };                           // 128 MB: so much one memory may have on every chip with Vulkan
-    let fine = phone::buffer(phone::NODES, w.most * 16, false) && phone::buffer(phone::SEEN, n * 24, false) && phone::buffer(phone::CONTROL, 512, true)
+    w.most = if software { if scarce { 524288 } else { 2097152 } } else { 8388608 };       // 128 MB: so much one memory may have on every chip with Vulkan
+    let fine = phone::buffer(phone::NODES, w.most * 16, false) && phone::buffer(NODES_2, w.most * 16, false) && phone::buffer(GLOW_2, w.most * 4, false) && phone::buffer(phone::SEEN, n * 24, false) && phone::buffer(phone::CONTROL, 512, true)
         && phone::buffer(phone::WISHES, 1048576 * 16, false) && phone::buffer(phone::FAR, n * 2, false) && phone::buffer(phone::LOOK, w.most * 4, false)
         && phone::buffer(phone::BLOCKS, n * 4, false) && phone::buffer(deep::BANDS, 4 * 128 * 512, true) && phone::buffer(deep::PIECES, 266240 * 48, true) && phone::buffer(phone::LIST, n * 8 + n / 8, false)
         && phone::buffer(phone::TOLD, 4194304, true) && phone::buffer(phone::CAMERAS, 64 * 160, true)
         && phone::pictures(w.most_width, w.most_height, if software { 240 } else { 960 }, if software { 520 } else { 2080 });
     guard fine else { return false; }
-    pipes = Pipes { phone::pipe("stone_plan"), phone::pipe("stone_make"), phone::pipe("stone_move"), phone::pipe("stone_settle"), phone::pipe("stone_scout"), phone::pipe("stone_renew"), phone::pipe("stone_thick"),
+    pipes = Pipes { phone::pipe("stone_plan"), phone::pipe("stone_make"), phone::pipe("stone_move"), phone::pipe("stone_settle"), phone::pipe("stone_scout"), phone::pipe("stone_finer"), phone::pipe("stone_collect"), phone::pipe("stone_thick"),
         phone::pipe("stone_ray"), phone::pipe("stone_ray_tell"), phone::pipe("stone_thick_tell"), phone::pipe("stone_sun_tell"), phone::pipe("stone_fill"), phone::pipe("stone_far"), phone::pipe("stone_sun"),
-        phone::pipe("stone_bounce"), phone::pipe("stone_smooth"), phone::pipe("stone_shade"), phone::pipe("stone_zero"), phone::pipe("stone_compare") };
+        phone::pipe("stone_bounce"), phone::pipe("stone_smooth"), phone::pipe("stone_shade"), phone::pipe("stone_zero"), phone::pipe("stone_zero_ask"), phone::pipe("stone_compare") };
     let p = pipes;
-    guard min(min(min(p.plan, p.make), min(p.move, p.settle)), min(min(min(p.scout, p.renew), min(p.thick, p.ray)), min(min(p.fill, p.far), min(min(p.sun, min(p.bounce, p.smooth)), min(p.shade, min(p.zero, p.compare)))))) >= 0 else { return false; }
-    half = 0; renewing = false; fresh_halves = 3; tree = 0;
+    guard min(min(min(p.plan, p.make), min(p.move, p.settle)), min(min(min(p.scout, min(p.finer, p.collect)), min(p.thick, p.ray)), min(min(p.fill, p.far), min(min(p.sun, min(p.bounce, p.smooth)), min(p.shade, min(min(p.zero, p.zero_ask), p.compare)))))) >= 0 else { return false; }
+    half = 0; collecting = false; collect_now = false; fresh_halves = 1; tree = 0; waits = 0;
     guard phone::begin() else { return false; }
     phone::open_picture();
-    phone::fill(phone::NODES, 0, 0); phone::fill(phone::SEEN, 0, 0); phone::fill(phone::FAR, 0, 0); phone::fill(phone::LOOK, 0, 0);
+    phone::fill(phone::NODES, 0, 0); phone::fill(NODES_2, 0, 0); phone::fill(phone::SEEN, 0, 0); phone::fill(phone::FAR, 0, 0); phone::fill(phone::LOOK, 0, 0);
     return phone::end();
 }
 
@@ -103,14 +107,14 @@ var was: View = View { rays::Vec { 1, 0, 0 }, rays::Vec { 0, 1, 0 }, rays::Vec {
 fn push() -> Push {
     let w = &rays::world;
     let i = w.eye as! i32;
-    tree = (view.first & 127) + bands * 256 + (if deep::prepared() != 0 { 65536 } else { 0 }) + half * 131072 + (if renewing { 262144 } else { 0 });
+    tree = (view.first & 127) + bands * 256 + (if deep::prepared() != 0 { 65536 } else { 0 }) + half * 131072 + (if collecting { 262144 } else { 0 });
     return Push { now: i, before: (i - 1) & 63, width: w.width, height: w.height, at_now: w.places[w.slot], at_before: w.places[1 - w.slot], turn: w.turn, tree: tree, drift: drift,
         was_width: was.width, was_height: was.height, room: w.room, wishes: 1048576, most: w.room, .. };
 }
 fn every(pipe: i32, p: const Push&) { run(pipe, p, rays::world.width / 8, rays::world.height / 8); }
 
-let AT_MAKE = 16; let AT_RAY = 32; let AT_SUN = 48; let AT_FILL = 96; let AT_THICK = 112;       // where the counts of groups are in CONTROL
-struct Extra { renew: i32 = 0, bounces: i32 = 0, levels: i32 = 4096 }           // renew: groups of 64 rays that make stone ready. bounces: of 65536 tiles, how many look for light. levels: at most so many nodes at once for strokes
+let AT_MAKE = 16; let AT_RAY = 32; let AT_SUN = 48; let AT_FILL = 96; let AT_THICK = 112; let AT_COLLECT = 208;       // where the counts of groups are in CONTROL
+struct Extra { finer: i32, collect: i32 = 0, bounces: i32 = 0, levels: i32 = 4096, zoom_at: i32 = -1, hand_at: i32 = -1 }           // finer: groups of 64 rays that make a finer band ready. collect: nodes that move to the other memory. bounces: of 65536 tiles, how many look for light. levels: at most so many nodes at once for strokes. zoom_at, hand_at: two pixels, x | y << 16: what do they see?
 
 // The next picture, after `aim`. fresh: there is no picture before. tell: counts steps.
 fn picture(share: rays::Share, extra: Extra, fresh: bool, tell: bool) {
@@ -121,17 +125,30 @@ fn picture(share: rays::Share, extra: Extra, fresh: bool, tell: bool) {
     p.room = if share.room > 0 { share.room } else { 2 * w.room };
     p.shift_x = rays::shift_x; p.shift_y = rays::shift_y; p.bounces = extra.bounces;
     p.flags = 8 + (if fresh { 16 } else { 0 }) + (if share.half { 256 } else { 0 }) + (if deep::hand_here() { 512 } else { 0 });
+    memory(half);
     phone::stamp();
     phone::fill(phone::BLOCKS, 0x7fffffff, w.pixels); phone::then();
     var s = p;
-    s.flags = 8 + fresh_halves + (if fresh { 16 } else { 0 }); fresh_halves = 0;
+    s.flags = 8 + 2048 + fresh_halves + (if fresh { 16 } else { 0 }); fresh_halves = 0;
     run(q.plan, s, 1, 1); phone::then();
-    if deep::works() > 0 {                  // windows that are new or moved, and stone that the hand has changed: all of it in this picture, level by level
-        s.flags = 1024; s.wishes = extra.levels;
-        for level in (if deep::hand_here() { LEVELS } else { 1 }) {
-            run(q.plan, s, 1, 1); phone::then();
-            run_counted(q.make, s, phone::CONTROL, AT_MAKE); phone::then();
+    // Windows that are new or moved, and stone that the hand has changed: all of it in this picture, level by level. While the other memory is being filled, there, too
+    if deep::works() > 0 {
+        s.wishes = extra.levels;
+        for go in (if collecting { 2 } else { 1 }) {
+            if go == 1 { memory(1 - half); s.tree = p.tree ^ 131072; s.flags = 2048; run(q.plan, s, 1, 1); phone::then(); }
+            s.flags = 1024;
+            for level in (if deep::hand_here() { LEVELS } else { 1 }) {
+                run(q.plan, s, 1, 1); phone::then();
+                run_counted(q.make, s, phone::CONTROL, AT_MAKE); phone::then();
+            }
         }
+        memory(half); s.tree = p.tree;
+    }
+    if collect_now || collecting {
+        s.wishes = extra.collect; s.flags = 4096 + (if collect_now { 2 } else { 0 });
+        collecting = true; collect_now = false;
+        run(q.plan, s, 1, 1); phone::then();
+        run_counted(q.collect, s, phone::CONTROL, AT_COLLECT); phone::then();
     }
     phone::stamp();
     if !fresh { run(q.move, p, (p.was_width + 7) / 8, (p.was_height + 7) / 8); }
@@ -145,18 +162,18 @@ fn picture(share: rays::Share, extra: Extra, fresh: bool, tell: bool) {
         run(q.scout, s, ahead.groups_x + ahead.groups_y, 1);
         w.scout_at = (w.scout_at + ahead.groups_x + ahead.groups_y) & 1048575;
     }
-    if extra.renew > 0 && !fresh && (renewing || deep::prepared() != 0) {
+    if extra.finer > 0 && !fresh && deep::prepared() != 0 {
         var s = p;
-        s.scout_at = renew_at;
-        run(q.renew, s, extra.renew, 1);
-        renew_at = (renew_at + extra.renew) & 1048575;
+        s.scout_at = finer_at;
+        run(q.finer, s, extra.finer, 1);
+        finer_at = (finer_at + extra.finer) & 1048575;
     }
     run_counted(if tell { q.thick_tell } else { q.thick }, p, phone::CONTROL, AT_THICK); phone::then();
     run_counted(if tell { q.ray_tell } else { q.ray }, p, phone::CONTROL, AT_RAY); phone::then();
     run_counted(q.fill, p, phone::CONTROL, AT_FILL); phone::then(); phone::stamp();
     run_counted(if tell { q.sun_tell } else { q.sun }, p, phone::CONTROL, AT_SUN); phone::then(); phone::stamp();
     var m = p;
-    m.flags = 4;
+    m.flags = 4; m.lead_x = extra.zoom_at; m.lead_y = extra.hand_at;
     run(q.plan, m, 1, 1); phone::then();
     run_counted(q.make, m, phone::CONTROL, AT_MAKE); phone::then(); phone::stamp();
     run(q.bounce, p, (w.width / 8 + 7) / 8, (w.height / 8 + 7) / 8); phone::then();
@@ -168,12 +185,59 @@ fn picture(share: rays::Share, extra: Extra, fresh: bool, tell: bool) {
     rays::next();
 }
 
-struct Told { count: rays::Count, edited: i64, renewed: i64, unready: i64, bounced: i64, dark: i64, used: i64[2], full: i64, sun_free_from: i64 }
+struct Told { count: rays::Count, edited: i64, collected: i64, left: i64, bounced: i64, dark: i64, used: i64[2], full: i64, sun_free_from: i64, zoom: u32[2], hand: u32[2] }
 fn told(turn: i32) -> Told {                // of a finished picture, at most seven ago
     let at = 512 + (turn & 7) as i64 * 32;
     let t = phone::TOLD;
     return Told { rays::Count { phone::word(t, at), phone::word(t, at + 1), phone::word(t, at + 2), phone::word(t, at + 3), phone::word(t, at + 4), phone::word(t, at + 5), phone::word(t, at + 6), phone::word(t, at + 7), phone::word(t, at + 8), phone::word(t, at + 9), phone::word(t, at + 10), phone::word(t, at + 11), phone::word(t, at + 12) },
         phone::word(t, at + 13), phone::word(t, at + 14), phone::word(t, at + 15), phone::word(t, at + 16), phone::word(t, at + 17),
-        [phone::word(t, at + 18) - 128 as i64, phone::word(t, at + 19) - half_nodes() - 128], phone::word(t, at + 20), phone::word(t, at + 21) };
+        [phone::word(t, at + 18), phone::word(t, at + 19)], phone::word(t, at + 20), phone::word(t, at + 21), [phone::word(t, at + 22), phone::word(t, at + 23)], [phone::word(t, at + 24), phone::word(t, at + 25)] };
 }
-fn used(t: const Told&) -> f64 { return t.used[half] as f64 / half_nodes(); }          // of this half of the memory, 0 to 1
+fn used(t: const Told&) -> f64 { return t.used[half] as f64 / rays::world.most; }      // of the memory that the picture comes from, 0 to 1
+
+// ── How much, in which time ─────────────────────────────────────────────────────────────
+// src/hold.goose decides, as in Stage 0. It knows seven parts of a picture and one memory.
+
+let FOR_BOUNCES = 0.1;                      // so much of the work for rays goes into bounced light
+let FOR_FINER = 0.1;                        // and so much into a finer band while the eye comes closer
+let FULL = 0.6;                             // from here on, what matters moves to the other memory
+let COLLECT = 3000;                         // so many nodes in each picture: on the phone it should take about 0.4 ms
+let BOUNCE_WORK = 1.6;                      // a ray for bounced light, with its light ray, in rays
+
+fn seven(ms: const f64[:]) -> f64[7] { return [ms[1], ms[2], ms[3] + ms[6], ms[4], ms[5], ms[7], ms[8] + ms[0]]; }
+// For hold::learned: rays for other things are work, too.
+fn count_of(t: const Told&) -> rays::Count {
+    var c = t.count;
+    c.load += (t.bounced * BOUNCE_WORK) as i64;
+    return c;
+}
+// What a picture would take on the owner's phone, in ms, for each part: hold::on_phone with the parts that are new. These are counted from what the shaders do, not measured:
+// colour asks four tiles for their light (1.9 instead of 0.8 ns), a tile of bounced light takes 0.15 us for carrying and smoothing it, and moving a node with its children 0.15 us.
+fn on_phone(t: const Told&, wishes: f64, pixels: f64) -> f64[9] {
+    let ns = 0.000001 * 569344 / rays::world.room;
+    let o = hold::on_phone(t.count, wishes, pixels);
+    return [0.01 + t.edited * 500.0 * ns + t.collected * 150.0 * ns, o[0], o[1], o[2], o[3], o[4], 0.03 + (t.bounced * 300.0 + pixels / 64 * 150.0) * ns, 1.9 * pixels * ns, o[6]];
+}
+
+var flips: i64 = 0;                         // how often the memories changed places
+var waits: i32 = 0;                         // so many pictures are on their way that do not know the newest decision
+// Looks after the memory, once for each picture. t: the newest one that is finished.
+fn tend(t: const Told&) {
+    let full = used(t);
+    if waits > 0 { waits -= 1; }
+    else if !collecting { if full > FULL { collect_now = true; waits = 4; } }
+    else if t.left == 0 { half = 1 - half; collecting = false; flips += 1; waits = 4; }
+    hold::full = full; hold::places = rays::world.most;
+    hold::others = FOR_BOUNCES + (if deep::prepared() != 0 { FOR_FINER } else { 0.0 });
+}
+// How much the next picture may do.
+fn share(h: hold::Hold&, extra: Extra&) -> rays::Share {
+    let s = hold::choose(h);
+    let work = (if s.room > 0 { s.room as f64 } else { 2.0 * rays::world.pixels }) / 1.2 / (1 - hold::others) / BOUNCE_WORK;      // in rays, all together
+    let tiles = rays::world.pixels / 64.0;
+    extra.bounces = clamp(65536 * FOR_BOUNCES * work / tiles, 800, 32768) as! i32;
+    extra.finer = if hold::others > FOR_BOUNCES { clamp(FOR_FINER * work / 64, 1, 1000) as! i32 } else { 0 };
+    let last = hold::full > 0.9;             // nearly too late: now all at once, even if a picture or two come late
+    extra.collect = if last { 60000 } else { ceil(COLLECT * rays::world.room / 569344.0) as i64 as! i32 };
+    return s;
+}

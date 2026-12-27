@@ -24,7 +24,7 @@ void main() {
     int band = band_of(deep + 0.5);
     float z = in_band(deep, band);
     Found f;
-    bool free = sun_reaches(band, d * z, n, cameras[pc.now].ahead.w * z * length(d), false, f);
+    bool free = sun_reaches(band, d * z, n, cameras[pc.now].ahead.w * z * length(d), f);
     uint lit = f.missing ? s.y & LIT : free ? LIT : 0u;                         // detail was missing: as before, and ask again
     if (f.missing) atomicAdd(control.missing, 1u);
     seen[i].y = s.y & ~(LIT | UNLIT | LENT) | lit | (f.missing ? UNLIT : 0u);

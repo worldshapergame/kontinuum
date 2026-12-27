@@ -43,7 +43,7 @@ void main() {
         uvec2 was = seen[i];
         Found f = Found(SKY, 0, 0u, 0, false, 0, 0);
         int from = band_of(start);
-        if (start < 1e6) f = walk(from, vec3(0.0), d, start < 0.0 ? 0.0 : in_band(start, from), 0.0, size * pc.fine, 99, false);
+        if (start < 1e6) f = walk(from, vec3(0.0), d, start < 0.0 ? 0.0 : in_band(start, from), 0.0, size * pc.fine, 99);
         bool sure;
         float deep;
         uvec2 s = see(f, d, len, size, deep, sure);

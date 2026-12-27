@@ -9,7 +9,7 @@
 #define ASKED 1u        // on the list of things to make
 #define LAST 2u         // worked out, and its cells were as small as a pixel: it has no children
 #define SPLIT 3u        // was LAST, but the eye came nearer: on the list to get children
-#define ROOTS 128u      // each half of the memory begins with the roots of all bands. So a child has at least this number
+#define ROOTS 128u      // the memory begins with the roots of all bands. So a child has at least this number
 
 #ifndef NODES_W
 #define NODES_W readonly
@@ -42,7 +42,7 @@
 layout(std430, binding = 0) NODES_W buffer Nodes { uvec4 nodes[]; };
 layout(std430, binding = 1) SEEN_W buffer Seen { uvec2 seen[]; };                    // two pictures: x: pack_where, y: look and marks (below)
 layout(std430, binding = 2) CONTROL_W buffer Control {
-    uint nodes_used[2], nodes_full, asked_lost;                                 // nodes_used: of each half of the memory
+    uint nodes_used[2], nodes_full, asked_lost;                                 // nodes_used: of each of the two memories (collect.comp)
     uint make_x, make_y, make_z, make_count;                                    // groups for make.comp
     uint ray_x, ray_y, ray_z, rays;                                             // groups for ray.comp, and entries in the first list
     uint sun_x, sun_y, sun_z, suns;                                             // the same for sun.comp
@@ -51,17 +51,24 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
     uint fill_x, fill_y, fill_z, fills;                                         // groups for fill.comp, and entries at the end of the first list, backwards
     uint thick_x, thick_y, thick_z, thicks;                                     // for thick.comp: tiles of 8 x 8 pixels with many holes
     uint missing, load, checks, lent;                                           // missing: rays that met missing detail. load: work given to ray.comp. lent: pixels with the light of a neighbour
-    uint scouts, scouts_missing, renewed, renewed_missing;                      // rays that looked ahead (scout.comp), and how many of them met missing detail. The same for renew.comp
+    uint scouts, scouts_missing, renewed, renewed_missing;                      // rays that looked ahead (scout.comp), and how many of them met missing detail. renewed: nodes that collect.comp moved
     uint queue, queue_done, queue_end, edited;                                  // nodes that have to be made in this picture, level by level: in the third part of `wish`
     float bright, sun_open, steady, spare_a;                                    // bright: how bright the picture is shown. sun_open: how much of the sun the eye sees
     uint bright_sum, bright_count, bounced, bounced_missing;
-    uint sun_free_from, spare[7];                                               // no stone stands in front of the sun in this band and all larger ones, seen from the eye
+    uint collect_x, collect_y, collect_z, collect_from, collect_till, collect_end;   // for collect.comp: groups, and the nodes that wait in the last part of `wish`: number `from` ... `till` in this picture, up to `end` in all
+    uint sun_free_from, spare[1];                                               // no stone stands in front of the sun in this band and all larger ones, seen from the eye
 } control;
 layout(std430, binding = 3) WISH_W buffer Wishes { uvec4 wish[]; };                  // pack_wish
 #define WISH_PART min(uint(wish.length()) >> 2, uint(pc.wishes))                      // so many fit into each of the first two parts
-#define QUEUE_AT (uint(wish.length()) >> 1)                                           // the third part: one half of all
+#define QUEUE_AT (uint(wish.length()) >> 1)                                           // the third part, as large as each of them
+#define QUEUE_PART (uint(wish.length()) >> 2)
+#define COLLECT_AT (QUEUE_AT + QUEUE_PART)                                             // the fourth part, a ring
 layout(std430, binding = 4) PROBES_W buffer Probes { uvec4 probes[]; };              // the light from all sides, for each tile of 8 x 8 pixels. Two pictures
 layout(std430, binding = 5) GLOW_W buffer Glow { uint glow[]; };                     // for each node: how much light comes from it (light.glsl)
+#ifdef OTHER_W
+layout(std430, binding = 14) OTHER_W buffer Other { uvec4 other_nodes[]; };          // the second memory for the tree, and its glow
+layout(std430, binding = 15) OTHER_W buffer OtherGlow { uint other_glow[]; };
+#endif
 layout(std430, binding = 6) BLOCKS_W buffer Blocks { uint blocks[]; };                 // for each pixel: which old one lands here
 struct Band {                                                                         // the same words as in native/deep.h
     ivec4 eye; vec4 part; uvec4 low, high; vec4 up; ivec4 work; uvec4 hand; vec4 ball, lean[8]; float size[32], left[32];
@@ -85,7 +92,7 @@ layout(push_constant) uniform Push {
     int at_now, at_before;      // where the two pictures begin
     int turn;                   // counts pictures
     int flags;
-    int tree;                   // the slot of the first band, how many bands (<< 8), 1 << 16: a finer band is ready, too, 1 << 17: which half of the memory, 1 << 18: the other one is being made
+    int tree;                   // the slot of the first band, how many bands (<< 8), 1 << 16: a finer band is ready, too, 1 << 17: which of the two memories is `nodes` now, 1 << 18: the other one is being filled
     int drift;                  // how many doublings the unit of the first band is smaller than in the picture before
     float reach;                // how far the eye may move while this tree is used, in units of the first band
     int bounces;                // how many of 65536 tiles look for light in this picture
@@ -107,7 +114,8 @@ layout(push_constant) uniform Push {
 int number_of(int slot) { return (slot - pc.tree + 1 & 127) - 1; }                     // back again
 int slot_of(int i) { return (pc.tree + i) & 127; }                                    // i: 0 is the first band, 1 the next larger one, -1 one that is only made ready
 int band_at(int i) { return ((pc.now & 3) << 7) + slot_of(i); }
-uint root_of(int i, bool other) { return (((pc.tree >> 17 & 1) != 0) != other ? uint(nodes.length()) >> 1 : 0u) + uint(slot_of(i)); }
+uint root_of(int i) { return uint(slot_of(i)); }
+#define MEMORY uint(pc.tree >> 17 & 1)
 #define BASE_GROUND 0u
 #define BASE_EMPTY 1u
 #define BASE_SOLID 2u
@@ -141,6 +149,7 @@ bool is_sky(uint l) { return (l & EMPTY) != 0u; }
 // The same for a node, with other marks.
 #define BY_HAND (1u << 25)      // strokes come near this node
 #define HOT_NODE (1u << 26)     // the sun does
+#define WAITS (1u << 27)        // in the memory that is being filled: z still says where its children are in the other one (collect.comp)
 uint pack_look(vec3 n, uint shade) {
     n /= abs(n.x) + abs(n.y) + abs(n.z);
     vec2 e = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);

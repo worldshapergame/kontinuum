@@ -78,7 +78,7 @@ struct Coder {
     void begin_read(const uint8_t *from, int64_t n) { writes = false; data = const_cast<uint8_t *>(from); len = n; for (int i = 0; i < 4; i++) { code = code << 8 | (at < len ? data[at] : 0); at++; } }
 };
 
-struct Before { int size = 0, op = 1; Place home; bool there = false; };   // the stroke before
+struct Before { int size = 0, op = 1; Place home = {}; bool there = false; };   // the stroke before
 // One stroke, in both directions. s: when it is written
 static bool stroke_through(Coder &c, Before &b, const Stroke *s) {
     int64_t size = s ? s->size - b.size : 0, many = s ? s->many - 1 : 0;
@@ -151,20 +151,19 @@ static void rest_through(Coder &c) {                                       // th
 static uint32_t sum_of(const uint8_t *d, int64_t n) { uint32_t h = 2166136261u; for (int64_t i = 0; i < n; i++) h = (h ^ d[i]) * 16777619u; return h; }
 
 // Strokes that are finished stay in this coder, so a kosmos with thousands of them is written as quickly as one with ten.
-static Coder *kept;
-static Before kept_before;
+static Coder kept, whole;
+static Before kept_before, whole_before;
 static int kept_strokes = 1;                                               // the first one is the sun
-static void forget_kept() { if (kept) free(kept->data); delete kept; kept = nullptr; kept_strokes = 1; kept_before = Before(); }
+static void forget_kept() { free(kept.data); kept = Coder(); kept_strokes = 1; kept_before = Before(); }
 // The whole file. It belongs to the caller: free().
 uint8_t *k_pack(int64_t *len) {
-    if (!kept) kept = new Coder();
     auto one = [](Coder &c, Before &b, int i) { bool more = true; c.bit(more, c.more); stroke_through(c, b, &strokes[i]); };
-    for (; kept_strokes < stroke_count - 1; kept_strokes++) one(*kept, kept_before, kept_strokes);
-    static Coder c;
-    static Before b;
-    c = *kept; b = kept_before;
-    c.data = (uint8_t *)malloc((size_t)(kept->room ? kept->room : 4096)); c.room = kept->room ? kept->room : 4096;
-    if (kept->len) memcpy(c.data, kept->data, (size_t)kept->len);
+    for (; kept_strokes < stroke_count - 1; kept_strokes++) one(kept, kept_before, kept_strokes);
+    Coder &c = whole;
+    Before &b = whole_before;
+    c = kept; b = kept_before;
+    c.data = (uint8_t *)malloc((size_t)(kept.room ? kept.room : 4096)); c.room = kept.room ? kept.room : 4096;
+    if (kept.len) memcpy(c.data, kept.data, (size_t)kept.len);
     for (int i = kept_strokes; i < stroke_count; i++) one(c, b, i);
     bool more = false;
     c.bit(more, c.more);
@@ -188,8 +187,8 @@ int32_t k_unpack(const uint8_t *from, int64_t len) {
     uint32_t h;
     memcpy(&h, from + 8, 4);
     if (h != sum_of(from + HEAD, len - HEAD)) return 1;
-    static Coder c;
-    static Before b;
+    Coder &c = whole;
+    Before &b = whole_before;
     c = Coder(); b = Before();
     c.begin_read(from + HEAD, len - HEAD);
     for (;;) {

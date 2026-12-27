@@ -49,6 +49,7 @@ void main() {
     int longest = longest_for(length(to) + 0.87 * 4.0 * c);
     bool by_hand = bands[b].hand.y != 0u;
     uvec4 was = nodes[node];
+    if ((was.w & WAITS) != 0u) was.z = LAST;                                    // its children are still in the other memory: rays will ask for them again
 
     // First the long waves, down to four times the size of the node, and the corners of the two waves around the size of the node.
     Spot at_middle = spot_of(b, middle), at_corner = spot_of(b, corner);
@@ -147,9 +148,9 @@ void main() {
         uint many = uint(bitCount(mask[0]) + bitCount(mask[1])), state = LAST;
         bool more = many > 0u && cell > 0 && (c - 1.0 >= pixel || (how & (AGAIN | MOVED)) != 0u && was.z >= ROOTS);
         if (more) {
-            uint half_of = uint(nodes.length()) >> 1, h = node >= half_of ? 1u : 0u, first = atomicAdd(control.nodes_used[h], many);
-            if (first + many <= half_of * (h + 1u)) state = first;
-            else control.nodes_full |= 1u << h;
+            uint first = atomicAdd(control.nodes_used[MEMORY], many);
+            if (first + many <= uint(nodes.length())) state = first;
+            else control.nodes_full |= 1u << MEMORY;
         }
         first_child = state;
         vec3 n = normalize(to * bands[b].up.w + bands[b].up.xyz) * u - lean.xyz - whole.xyz;
@@ -167,6 +168,7 @@ void main() {
         uint bit = uint(old.x | old.y << 2 | old.z << 4);
         if (all(greaterThanEqual(old, ivec3(0))) && all(lessThan(old, ivec3(4))) && holds(was, bit)) {
             to_be = nodes[was.z + rank(was, bit)];
+            if ((to_be.w & WAITS) != 0u) { to_be.z = LAST; to_be.w &= ~WAITS; }
             if (to_be.z == ASKED || to_be.z == SPLIT) to_be.z -= 1u;
             if (touched && to_be.z >= LAST && (how & AGAIN) != 0u) order = AGAIN | NOW;
         }
@@ -174,7 +176,7 @@ void main() {
     if (to_be.z == NEW && (how & NOW) != 0u && touched && c > 4.0 * pixel) { order = NOW; }
     if (order != 0u) {
         uint k = atomicAdd(control.queue, 1u);
-        if (k < uint(pc.wishes) && k < QUEUE_AT) {
+        if (k < uint(pc.wishes) && k < QUEUE_PART) {
             wish[QUEUE_AT + k] = pack_wish(corner + ivec3(which) * (1 << cell), slot, cell, mine, order);
             if (order == NOW) to_be.z = ASKED;
         } else to_be = uvec4(0u, 0u, NEW, 0u);                                   // too much for one picture: rays will ask for it

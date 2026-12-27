@@ -12,6 +12,6 @@ void main() {
     int i = int(gl_GlobalInvocationID.x);
     if (i >= BAND_COUNT) return;
     float wide = max(4.0 * cameras[pc.now].ahead.w, 0.0093);
-    Found f = walk(i, vec3(0.0), SUN, i == 0 ? 0.0 : 4096.0, 0.0, wide, 1, false);
+    Found f = walk(i, vec3(0.0), SUN, i == 0 ? 0.0 : 4096.0, 0.0, wide, 1);
     if (found(f) && !f.missing && (nodes[f.node].w & HOT_NODE) == 0u) atomicMax(control.sun_free_from, uint(i + 1));
 }

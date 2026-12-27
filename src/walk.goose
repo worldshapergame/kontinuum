@@ -5,18 +5,12 @@ import math;
 import phone;
 import rays;
 import hold;
+import pace;
 namespace walk;
 
 extern fn finger(what: i32) -> f64 = "k_pad";          // 0, 1: the stick, right and forward, 1 is its ring and a finger beyond it gives more. 2: up is held, 3: down. 4, 5: turned since the last time, right and up
 extern fn tell_speed(speed: f64) = "k_tell_speed";  // metres a second, for the words over the stick
 
-let SLOWEST = 0.3;                          // m/s, with the stick just off its middle
-let AT_RING = 30.0;                         // m/s, with the stick at its ring. Each step outward multiplies the speed: gently at first, a little more close to the ring
-let FARTHEST = 1000.0;                      // m/s: beyond the ring the speed begins higher and higher, but never above this, however far the finger is. So one second later it is 2 km/s at most
-let GENTLE = 4.2; let LATE = 10.0;          // the logarithm of the speed grows by GENTLE from the middle to the ring, and the rest comes with this power of the distance
-let RING = 0.97;                            // from here on the speed also doubles every second
-let CLIMB = 3.0;                            // m/s, up and down at first
-let CLIMB_TWICE = 0.7;                      // seconds until that is doubled
 let MOST = 690.0;                           // e to this, in m/s: the largest speed a number can hold here
 let TOP = 1048000.0; let BOTTOM = 1000.0;   // metres from the middle of the moon: the stone lives in a cube, the eye must not leave it
 let STONE = 950000.0;
@@ -45,12 +39,6 @@ fn over_the_ball(metres: f64, to_right: f64, to_ahead: f64) {
     w.sun = rays::unit(w.up * 0.22 + w.side * 0.85 + w.ahead * 0.3);
 }
 
-// How much faster than SLOWEST, as a logarithm, with the finger `out` rings from the middle.
-fn growth(out: f64) -> f64 {
-    let all = log(AT_RING / SLOWEST);
-    return if out < 1 { GENTLE * out + (all - GENTLE) * pow(out, LATE) } else { all + log(FARTHEST / AT_RING) * (1 - 1 / out) };
-}
-
 fn move(dt: f64) {
     yaw = (yaw + finger(4)) % (2 * PI);
     pitch = clamp(pitch + finger(5), -1.55, 1.55);
@@ -62,12 +50,12 @@ fn move(dt: f64) {
     let up = finger(2) - finger(3);
     rise += (up - rise) * min(1.0, 12 * dt);
     // At the ring and anywhere beyond it, the speed doubles every second. The owner: one second after a drag to any place, never more than 10 km/s.
-    more = if out >= RING { min(more + dt * log(2.0), MOST) } else { 0.0 };
+    more = if out >= pace::RING { min(more + dt * log(2.0), MOST) } else { 0.0 };
     climbing = if up != 0 { climbing + dt } else { 0.0 };
-    let wish = min(log(SLOWEST) + growth(out) + more, MOST);
+    let wish = min(log(pace::SLOWEST) + pace::growth(out) + more, MOST);
     quick += (wish - quick) * soft;
     let speed = exp(quick);
-    let lift = max(min(CLIMB * exp(min(climbing / CLIMB_TWICE * log(2.0), MOST - 2)), 1e300), if out > 0 { speed } else { 0.0 }) * rise;
+    let lift = max(min(pace::CLIMB * exp(min(climbing / pace::CLIMB_TWICE * log(2.0), MOST - 2)), 1e300), if out > 0 { speed } else { 0.0 }) * rise;
     let push = sqrt(right * right + ahead * ahead);
     let flat = if push > 0.001 { speed * min(push, 1) } else { 0.0 };
     // The stick is turned with the camera of this very picture, as in Trivox: forward is where one looks, and turning bends the way at once.
@@ -117,7 +105,7 @@ fn run() -> i32 {
     if software { hold::goal = 250; }
     phone::wish(2);
     height = 1.7; yaw = 0; pitch = -0.1;
-    right = 0; ahead = 0; rise = 0; quick = log(SLOWEST); more = 0; climbing = 0; step = 0;
+    right = 0; ahead = 0; rise = 0; quick = log(pace::SLOWEST); more = 0; climbing = 0; step = 0;
     finger(4); finger(5);                          // forget what was turned before
     var h = hold::Hold { .. };
     rays::set_size(hold::least_size());      // it grows by itself where the chip is fast enough

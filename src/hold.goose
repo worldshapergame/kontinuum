@@ -27,7 +27,10 @@ let FOR_NODES = 0.2;                        // so much of the time may new detai
 let LEAST_NODES = 0.1;
 // When more than half of the memory for the stone is used, new detail gets less time, down to a third when 85 % are used: larger voxels for a while are better than a full memory.
 fn sparing() -> f64 { return clamp(1 - (used() - 0.5) / 0.35 * 0.67, 0.33, 1); }
-fn used() -> f64 { phone::word(phone::CONTROL, 0) as f64 / rays::world.most }
+fn used() -> f64 { return if full >= 0 { full } else { phone::word(phone::CONTROL, 0) as f64 / rays::world.most }; }
+var full: f64 = -1;                         // Stage 1 (src/stone.goose) says itself how full its memory is, how many nodes that memory holds, and which share of the work for rays it needs
+var places: f64 = 0;                        // for bounced light and for making stone ready
+var others: f64 = 0;
 
 struct Hold {
     known: bool = false,
@@ -81,7 +84,7 @@ fn on_phone(c: rays::Count, wishes: f64, pixels: f64) -> f64[7] {
 }
 // Nodes for one picture: what fits into its time, and into the memory that is left. A node takes 2 to 3 places there, and three pictures are on their way at once.
 fn limit(h: const Hold&) -> f64 {
-    let left = max((0.95 * rays::world.most - phone::word(phone::CONTROL, 0)) / 9, 0);
+    let left = max((0.95 - used()) * (if places > 0 { places } else { rays::world.most as f64 }) / 9, 0);
     if h.node == 0 { return min(rays::world.room / 280.0, left); }
     return min(clamp(h.for_nodes * sparing() * goal / max(h.node, 0.000001), rays::world.room / 2800.0, 100000), left);
 }
@@ -138,6 +141,7 @@ fn choose(h: Hold&) -> rays::Share {
     let late = LATE * hold::goal;
     if others + can * h.ray > late { can = max((late - others) / h.ray, 0.6 * good); }
     can = max(can - FILL * h.fills * n, 0.5 * can);                               // the cracks are filled whatever happens
+    can *= 1 - others;
     let scouts = clamp(FOR_SCOUTS * can / 100, 2, 64) as i64;                     // looking ahead comes first. A group is 64 rays, and light rays from half of them
     let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), 0.25, 1);   // then new places: they show nothing right yet
     var left = max(can - 100 * scouts - 2 * holes * h.holes * n, 0.05 * can);

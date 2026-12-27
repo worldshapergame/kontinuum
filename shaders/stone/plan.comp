@@ -1,19 +1,15 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 1: small work for one thread, between the large ones. flags 1: this half of the memory begins anew. flags 2: the other one does. flags 8: begin a picture: empty lists, and roots of
-// windows that are new, moved, or have new strokes. flags 1024: the next level of that. flags 4: groups for the wishes, and the numbers of this picture for the processor.
+// Stage 1: small work for one thread, between the large ones. flags, each bit for itself:
+// 1: this memory begins anew. 8: begin a picture: empty lists. 2048: roots of windows that are new, moved, or have new strokes. 1024: the next level of that.
+// 2: the other memory begins to be filled from this one. 4096: how many of its nodes in this picture. 4: groups for the wishes, and the numbers of this picture for the processor.
 #define NODES_W
 #define CONTROL_W
 #define WISH_W
 #define TOLD_W
+#define OTHER_W
 #include "bands.glsl"
 layout(local_size_x = 1) in;
-void begin_half(bool other) {
-    uint h = ((pc.tree >> 17 & 1) != 0) != other ? 1u : 0u, from = h * (uint(nodes.length()) >> 1);
-    for (uint i = 0u; i < ROOTS; i++) nodes[from + i] = uvec4(0u);
-    control.nodes_used[h] = from + ROOTS;
-    control.nodes_full &= ~(1u << h);
-}
 // The eye gets used to the light: it opens as far as a night under stars needs, and closes quicker than it opens.
 void get_used() {
     if (control.bright_count > 0u) {
@@ -22,9 +18,9 @@ void get_used() {
     } else if (!(control.bright > 0.0)) control.bright = 4.0;
     control.bright_sum = control.bright_count = 0u;
 }
-void put(int i, bool other) {
+void put(int i) {
     int b = band_at(i), work = bands[b].work.w;
-    uint r = root_of(i, other), how = 0u;
+    uint r = root_of(i), how = 0u;
     if (work == 0) return;
     if (work == 1) nodes[r] = uvec4(0u, 0u, ASKED, 0u);
     else if (nodes[r].z < LAST) return;
@@ -33,23 +29,50 @@ void put(int i, bool other) {
     control.queue++;
 }
 void main() {
-    if ((pc.flags & 1) != 0) { begin_half(false); control.asked_lost = 0u; control.made = 0u; control.asked = control.late = 0u; }
-    if ((pc.flags & 2) != 0) begin_half(true);
+    int first = (pc.tree >> 16 & 1) != 0 ? -1 : 0;
+    if ((pc.flags & 1) != 0) {
+        for (uint i = 0; i < ROOTS; i++) nodes[i] = uvec4(0u);
+        control.nodes_used[MEMORY] = ROOTS;
+        control.nodes_full = control.asked_lost = control.made = control.asked = control.late = 0u;
+        control.collect_from = control.collect_till = control.collect_end = 0u;
+    }
     if ((pc.flags & 8) != 0) {
         get_used();
-        control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = 0u;
+        control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = control.collect_x = 0u;
         control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = 1u;
         control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = 0u;
         control.scouts = control.scouts_missing = control.renewed = control.renewed_missing = control.bounced = control.bounced_missing = control.sun_free_from = 0u;
-        control.queue = control.queue_done = control.queue_end = control.edited = 0u;
-        for (int i = (pc.tree >> 16 & 1) != 0 ? -1 : 0; i < BAND_COUNT; i++) { put(i, false); if ((pc.tree >> 18 & 1) != 0) put(i, true); }
+        control.edited = 0u;
+    }
+    if ((pc.flags & 2048) != 0) {
+        control.edited += control.queue_end;
+        control.queue = control.queue_done = control.queue_end = 0u;
+        for (int i = first; i < BAND_COUNT; i++) put(i);
+    }
+    if ((pc.flags & 2) != 0) {
+        for (uint i = 0; i < ROOTS; i++) other_nodes[i] = uvec4(0u);
+        control.nodes_used[MEMORY ^ 1u] = ROOTS;
+        control.nodes_full &= ~(2u >> MEMORY);
+        control.collect_from = control.collect_till = control.collect_end = 0u;
+        for (int i = first; i < BAND_COUNT; i++) {
+            uvec4 n = nodes[root_of(i)];
+            if (n.z < LAST) continue;
+            if (n.z >= ROOTS) { n.w |= WAITS; wish[COLLECT_AT + control.collect_end++] = pack_wish(ivec3(0), slot_of(i), 24, root_of(i), 0u); } else n.z = LAST;
+            other_nodes[root_of(i)] = n;
+        }
+    }
+    if ((pc.flags & 4096) != 0) {
+        control.collect_from = control.collect_till;
+        control.collect_till = min(control.collect_end, control.collect_from + uint(pc.wishes));
+        uint n = control.collect_till - control.collect_from;
+        control.collect_x = min(n, 1024u); control.collect_y = (n + 1023u) / 1024u; control.collect_z = 1u;
+        control.renewed = n;
     }
     if ((pc.flags & 1024) != 0) {
         control.queue_done = control.queue_end;
-        control.queue_end = min(control.queue, min(uint(pc.wishes), QUEUE_AT));
+        control.queue_end = min(control.queue, min(uint(pc.wishes), QUEUE_PART));
         control.make_count = control.queue_end - control.queue_done;
         control.make_x = min(control.make_count, 1024u); control.make_y = (control.make_count + 1023u) / 1024u; control.make_z = 1u;
-        control.edited = control.queue_end;
     }
     if ((pc.flags & 4) != 0) {
         uint asked = control.asked + control.late, first = min(control.asked, WISH_PART), n = first + min(control.late, WISH_PART);
@@ -60,7 +83,13 @@ void main() {
         told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
         told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;
         told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 12u] = control.fills;
-        told[at + 13u] = control.edited; told[at + 14u] = control.renewed; told[at + 15u] = control.renewed_missing; told[at + 16u] = control.bounced; told[at + 17u] = control.bounced_missing;
+        told[at + 13u] = control.edited + control.queue_end; told[at + 14u] = control.renewed; told[at + 15u] = control.collect_end - control.collect_till; told[at + 16u] = control.bounced; told[at + 17u] = control.bounced_missing;
         told[at + 18u] = control.nodes_used[0]; told[at + 19u] = control.nodes_used[1]; told[at + 20u] = control.nodes_full; told[at + 21u] = control.sun_free_from;
+        // What is under the fingers? lead_x: a pixel for the zoom, lead_y: one for the hand, x | y << 16. Below 0: none
+        ivec2 ask = ivec2(pc.lead_x, pc.lead_y);
+        for (int i = 0; i < 2; i++) {
+            uvec2 s = ask[i] < 0 ? uvec2(0u) : seen[pc.at_now + place(min(ivec2(ask[i] & 65535, ask[i] >> 16), ivec2(pc.width, pc.height) - 1))];
+            told[at + 22u + 2u * uint(i)] = s.x; told[at + 23u + 2u * uint(i)] = s.y;
+        }
     }
 }

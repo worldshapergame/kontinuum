@@ -32,9 +32,9 @@ SHADERS = {                                    # name in the app: file and switc
     **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'fill', 'shade', 'compare', 'ground', 'peek')},
     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
-    **{f'stone_{n}': (f'stone/{n}.comp',) for n in ('plan', 'make', 'move', 'settle', 'fill', 'far', 'thick', 'renew', 'bounce', 'smooth', 'shade', 'zero', 'compare')},
+    **{f'stone_{n}': (f'stone/{n}.comp',) for n in ('plan', 'make', 'move', 'settle', 'fill', 'far', 'thick', 'finer', 'collect', 'bounce', 'smooth', 'shade', 'zero', 'compare')},
     **{f'stone_{n}': (f'stone/{n}.comp', 'ASKS') for n in ('ray', 'sun', 'scout')},
-    'stone_ray_tell': ('stone/ray.comp', 'ASKS', 'TELL'), 'stone_sun_tell': ('stone/sun.comp', 'ASKS', 'TELL'), 'stone_thick_tell': ('stone/thick.comp', 'TELL'),
+    'stone_zero_ask': ('stone/zero.comp', 'ASKS'), 'stone_ray_tell': ('stone/ray.comp', 'ASKS', 'TELL'), 'stone_sun_tell': ('stone/sun.comp', 'ASKS', 'TELL'), 'stone_thick_tell': ('stone/thick.comp', 'TELL'),
 }
 CPP = ['-std=c++17', '-O2', '-fno-exceptions', '-fno-rtti', '-ffp-contract=off', '-Wall', '-Wextra', '-Werror', '-Wno-parentheses', '-Wno-shift-negative-value']      # native/deep.cpp needs no C++ library: only the compiler
 
@@ -101,7 +101,7 @@ def pc():
     out = BUILD / 'pc'
     out.mkdir(parents=True, exist_ok=True)
     include = ['-I', BUILD / 'gen', '-I', part('vulkan-headers') / 'include', '-I', ROOT / 'native']
-    deep = compiled(out / 'deep.o', ['c++', *CPP, '-c', ROOT / 'native/deep.cpp'], [ROOT / 'native/deep.cpp', ROOT / 'native/deep.h', ROOT / 'native/gpu.h'])
+    deep = compiled(out / 'deep.o', ['c++', *CPP, '-c', ROOT / 'native/deep.cpp'], [ROOT / 'native' / n for n in ('deep.cpp', 'keep.inc', 'deep.h', 'gpu.h')])
     run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', code, deep, '-ldl', '-lm', '-lpthread'], 'the ray tests')
     return out / 'check'
 

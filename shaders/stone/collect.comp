@@ -1,0 +1,62 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: there are two memories for the tree. The rays use one. When it is nearly full, the stone that still matters moves to the other one, some thousand nodes in each picture, and
+// then they change places. So what the eye has left behind is forgotten, nobody waits for it, and nothing has to be worked out twice. Copying a node is many times cheaper than making it.
+// Each group takes one node with children that is in the new memory already, and brings its children over. What happens to it in the old memory after that gets lost: rays will ask for it
+// again. What still matters? Cells that are not much smaller than a pixel, near the view, and coarse ones everywhere, for light rays.
+#define CONTROL_W
+#define WISH_W
+#define OTHER_W
+#include "bands.glsl"
+layout(local_size_x = 64) in;
+shared uint first_new, first_old;
+shared uvec4 parent;
+
+bool holds(uvec4 n, uint bit) { return ((bit < 32u ? n.x : n.y) >> (bit & 31u) & 1u) != 0u; }
+uint rank(uvec4 n, uint bit) { return bit < 32u ? uint(bitCount(n.x & ((1u << bit) - 1u))) : uint(bitCount(n.x) + bitCount(n.y & ((1u << (bit - 32u)) - 1u))); }
+bool matters(int slot, ivec3 corner, int size) {                                 // do the children of this node matter? It is 2^size units wide
+    int i = number_of(slot);
+    if (i >= BAND_COUNT || i < -1) return false;
+    int b = ((pc.now & 3) << 7) + slot;
+    Camera c = cameras[pc.now];
+    float wide = float(1 << size), cell = 0.25 * wide;
+    vec3 to = vec3(corner + (1 << (size - 1)) - bands[b].eye.xyz) - bands[b].part.xyz;
+    float pixel = c.ahead.w * pc.fine * max(length(to) - 0.87 * wide, 0.0);
+    if (cell - 1.0 < 0.6 * pixel) return false;
+    if (cell > 6.0 * pixel) return true;
+    vec3 v = vec3(dot(to, c.right.xyz), dot(to, c.up.xyz), dot(to, c.ahead.xyz));
+    float r = 1.3 * wide, z = max(v.z, 0.0) * c.ahead.w * 0.65;                  // 30 % beyond the edges of the picture
+    return v.z > -r && abs(v.x) < z * float(pc.width) + r && abs(v.y) < z * float(pc.height) + r;
+}
+void main() {
+    uint job = gl_WorkGroupID.y * 1024u + gl_WorkGroupID.x, at = control.collect_from + job, i = gl_LocalInvocationIndex;
+    if (at >= control.collect_till) return;
+    uvec4 w = wish[COLLECT_AT + (at & (QUEUE_PART - 1u))];
+    int slot = int(w.x >> 24), size = int(w.y >> 24) * 2, cell = size - 2;
+    if (i == 0u) {
+        uvec4 n = other_nodes[w.w];
+        first_new = LAST; first_old = n.z; parent = n;
+        if ((n.w & WAITS) != 0u) {                                               // else the hand was here in the meantime, and it is done already
+            uint many = uint(bitCount(n.x) + bitCount(n.y)), first = atomicAdd(control.nodes_used[MEMORY ^ 1u], many);
+            if (first + many <= uint(other_nodes.length())) first_new = first;
+            other_nodes[w.w] = uvec4(n.xy, first_new, n.w & ~WAITS);
+        }
+    }
+    barrier();
+    if (first_new < ROOTS || !holds(parent, i)) return;
+    uint k = rank(parent, i), mine = first_new + k;
+    uvec4 n = nodes[first_old + k];
+    if (n.z >= ROOTS) {
+        ivec3 corner = ivec3(w.xyz & 0xffffffu) + (ivec3(i & 3u, i >> 2 & 3u, i >> 4) << cell);
+        uint place = 0u;
+        bool room = false;
+        if (matters(slot, corner, cell)) {
+            place = atomicAdd(control.collect_end, 1u);
+            room = place - control.collect_from < QUEUE_PART - 64u;              // the ring is not full
+        }
+        if (room) { wish[COLLECT_AT + (place & (QUEUE_PART - 1u))] = pack_wish(corner, slot, cell, mine, 0u); n.w |= WAITS; }
+        else n.z = LAST;
+    } else if (n.z == SPLIT || n.z == ASKED) n.z -= 1u;                          // whoever asked for it asked in the old memory
+    other_nodes[mine] = n;
+    other_glow[mine] = glow[first_old + k];
+}
