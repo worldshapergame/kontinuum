@@ -114,6 +114,14 @@ int main(int n, char **args) {
     double t = now(); k_anchor(1, 0); double with = now() - t;
     t = now(); k_rule_send(); double sent = now() - t;
     double ray[3] = { -up[0] * 0.6 + up[1] * 0.8, -up[1] * 0.6 - up[0] * 0.8, -up[2] * 0.6 };
+    for (int i = 0; i < 300; i++) {                                                  // with and without the boxes around many pieces: exactly the same
+        double p[3] = { (i * 7919ll % 4001 - 2000) * 25.0, (i * 104729ll % 4001 - 2000) * 25.0, (i * 1299709ll % 4001 - 2000) * 25.0 }, n1[3], n2[3];
+        double one = k_field_at(p, 1, n1);
+        int levels = box_levels; box_levels = 0;
+        double two = k_field_at(p, 1, n2);
+        box_levels = levels;
+        CHECK(one == two && n1[0] == n2[0], "boxes: %g and %g", one, two);
+    }
     t = now(); double hit = 0; for (int i = 0; i < 20; i++) hit = k_trace(1, ray, 0.0008, 1e9, 1 << 30); double traced = (now() - t) / 20;
     printf("%d pieces: anchor %.2f ms, to the chip %.2f ms; a ray %.3f ms, %g units\n", bit_count, with * 1e3, sent * 1e3, traced * 1e3, hit);
     printf(wrong ? "%d WRONG\n" : "all right\n", wrong);

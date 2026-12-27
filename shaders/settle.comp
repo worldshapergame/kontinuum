@@ -122,7 +122,7 @@ void main() {
                 if (other && min(was, now) < wide && max(was, now) > 0.9 - 4.0 * dot_here) hole = true;
                 if (added && !hole) { float one = apart(vec3(0.0), p, a, b, t), two = apart(vec3(0.0), p, a2, b2, t); hole = abs(one - two) > fine && min(one, two) < wide; }
                 if (hole) { s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT); break; }
-                if (stone && other && min(was, now) < wide + 12.0 * dot_here * pc.fine) s.y |= POOR | UNLIT;
+                if (stone && other && min(was, now) < wide + 5.0 * dot_here * pc.fine) s.y |= POOR;
                 if (in_sun) { float one = apart(p, light, a, b, t), two = apart(p, light, a2, b2, t); if (abs(one - two) > fine && min(one, two) < wide) s.y |= UNLIT; }
             }
         }

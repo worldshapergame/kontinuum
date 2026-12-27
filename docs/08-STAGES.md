@@ -109,7 +109,7 @@ These lines in the report are the answers:
 
 ## Stage 1: The endless stone
 
-It starts when the speed is solved on your phone and you say so.
+**State: built as version 0.2.0. It waits for your phone.** [How it works and what you can do](13-KOSMOS-MODE.md). [All numbers](11-PHONE-MEASUREMENTS.md#version-020-waiting-for-your-phone).
 
 The smallest thing that proves the engine.
 
@@ -117,9 +117,34 @@ The smallest thing that proves the engine.
 - **You test:** zoom in until you are tired of it. Zoom out to space. Carve something, close the game, open it again. Look at the file size.
 - **Good when:** 120 FPS after ten minutes, no end to the zoom, no loading, a file of a few KB.
 
+| Goal | State |
+| --- | --- |
+| No end to the zoom | Built. Inwards to a view 10^-1200 m wide, outwards to 10^87 m. That takes 11 minutes of holding + |
+| No loading | Built. One tree, nothing is swapped. Opening a kosmos takes about a third of a second on your phone, calculated |
+| A file of a few KB | Built and measured. A new kosmos has about 50 bytes, a stroke adds 20 to 26. So 100 strokes are about 2.5 KB |
+| Our path tracer | Built. Direct light and shadows for each pixel, and now light that bounces |
+| Carve and add, save and load | Built, at every size. Undo came along, because it was cheap |
+| 120 FPS after ten minutes | **Only your phone can show it.** In a replay with the costs of your phone, no way to move is late, also not with a hot chip at 60 % of its speed. HOT_LINE |
+
+### Your part
+
+1. Install the new version over the old one and tap **Open your kosmos**.
+2. **Zoom in** with two fingers or by holding **+** until you are tired of it.
+3. **Zoom out** to space, by holding **−**.
+4. **Go back in**, tap **Carve** and draw on the stone. Tap **Add** and draw. Try **Undo**.
+5. **Close the app and open it again.** Is everything there? The size of the file stands at the top.
+6. **Play for ten minutes.** Then tap **Menu**, **Copy report** and paste it here. It has one line for each minute: how many pictures a second, how many in time, and how warm the phone was.
+
+Tell me about:
+
+- **Smooth?** While you zoom, while you carve, and after ten minutes.
+- **Does it look right?** Blotches, holes, flicker, stone that jumps when it gets finer.
+- **Does the brush feel right?** Its width, and that it follows your finger.
+- **Lost?** Did you know where you were at every size?
+
 ## Stage 2: Building
 
-- **In it:** sculpting tools of any size, copy and rows, undo, the first materials with endless detail, lamps. The first Windows build.
+- **In it:** sculpting tools of any size, copy and rows, ~~undo~~ (already in Stage 1), the first materials with endless detail, lamps. The first Windows build.
 - **You test:** make something complicated and copy it a million times. Zoom into the materials.
 - **Good when:** no stall when copying, 120 FPS with the million in view, and building feels good to you.
 

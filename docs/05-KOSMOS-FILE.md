@@ -19,6 +19,28 @@ The file does not store what the world looks like. It stores **what your hands d
 
 A new kosmos is **under 1 KB**.
 
+## Measured in Stage 1
+
+The real file of version 0.2.0 (`src/kept.goose`), written by the real hand code:
+
+| Kosmos | Size |
+| --- | --- |
+| New, nothing done | 41 to 56 bytes |
+| New, but you stand at 10^-60 metres | 127 bytes, because your place has more digits |
+| Six long curved strokes, at normal size | 202 bytes: 26 for each stroke |
+| The same six at 300 metres, 20 km, 3,000 km | 171, 177 and 159 bytes: 20 to 22 for each |
+| The same six at a millionth of a metre | 195 bytes: 23 for each |
+| On the virtual phone: one stroke with 14 touch points, then a second | 68, then 84 bytes |
+
+So a stroke takes **20 to 26 bytes** where 19 were planned. These strokes are long, across most of the screen, with 8 points each. Short ones take less. **How many bytes your own hand needs, only your phone can show:** the size stands at the top of the screen.
+
+How it is packed:
+
+- For each stroke: carve or add, how large the brush is, where the stroke begins (seen from the one before), and its points (seen from where a straight line would go on).
+- Then the start number of this kosmos, and where you are and look.
+- For each kind of bit the file learns how often it is 1, and what is easy to guess costs less than one bit.
+- Four bytes at the beginning say what it is and which version of the rules made it. Four more are a check sum. **If a file is damaged, the app does not guess.** It puts it aside under the name "….damaged" and begins a new one.
+
 ## Does it fit? I measured it
 
 I made artificial strokes, like a trembling hand, and packed them (`evidence/strokes.py`):
@@ -60,5 +82,5 @@ No method can keep endless, all-different detail in 10 MB. That is a law of math
 ## Safety
 
 - A new file is written completely before the old one is replaced. A crash or an empty battery cannot destroy a kosmos.
-- Every change is added at once in a small journal, so at most the last moment is lost.
+- Every change is added at once in a small journal, so at most the last moment is lost. In Stage 1 the whole file is written after each stroke instead, by a thread of its own. It is so small that this costs nothing. The journal comes when files are large.
 - Old rule versions stay in the game. So an old kosmos looks the same after an update.

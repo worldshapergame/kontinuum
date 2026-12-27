@@ -217,6 +217,7 @@ var light_share: f64 = 1;                   // how many of the wished light rays
 let LIGHT_AT = 48 + 49 * 16 + 80 + 16;       // where their groups are counted in `State`
 var changes: i32 = 0;                       // places that change with the next picture
 let ROUNDS: i32 = 11; let MOST_ROUNDS: i32 = 48;          // sizes of stone that the brush may change in one picture
+var at_most: f64 = 8000;                    // nodes that the brush may work out in one round: what fits into the time
 var rounds: i32 = 11;                       // for the changes of now
 let ADDS: i32 = 1; let PAIR: i32 = 2; let QUIET: i32 = 4;                         // how: see shaders/kosmos/places.glsl
 // Stone changes with the next picture: a ball that goes from one place to the other, seen from DRAWN in units of 2^low.
@@ -269,6 +270,7 @@ fn open(software: bool) -> bool {
     far::planet(PLANET); far::sun(SUN);
     far::forget_strokes();
     anchored = false; forget_all = true; changes = 0;
+    hold::smallest = 8;
     let w = &rays::world;
     w.sun = sunward;
     w.most_width = if software { 128 } else { 512 };
@@ -310,6 +312,7 @@ fn learned(h: hold::Hold&, ms: const f64[:], turn: i32, pixels: f64, room: f64) 
     parts[1] = max(ms[1] - again * h.node, 0.5 * ms[1]);
     redone = max(again, redone * 0.95);
     hold::learned(h, parts[..], c, pixels, room);
+    if h.node > 0 { at_most = clamp(0.7 * (hold::goal - h.last - pixels * h.pixel - 0.25 * hold::goal) / h.node, 1000, 8000); }     // the last round has most of them, 70 %. A quarter of the time stays for rays and other nodes
     let wished = jobs / max(light_share, 0.01);
     light_share = clamp(FOR_LIGHT * hold::goal / max(2 * wished * h.ray, 0.000001), 0.1, 1);
 }
@@ -414,7 +417,7 @@ fn picture(share: rays::Share, fresh: bool) {
     phone::then();
     if changes > 0 {                        // the brush: the stone that it touches is worked out again, from the largest cells to the smallest
         var r = p;
-        r.lead_y = rounds; r.wishes = if rounds == MOST_ROUNDS { 24000 } else { 8000 };      // at most so many nodes in each round. What is too much is forgotten, and rays ask for it later
+        r.lead_y = rounds; r.wishes = if rounds == MOST_ROUNDS { 24000 } else { at_most as i64 as! i32 };    // so many nodes in each round. What is too much is forgotten, and rays ask for it where it is seen
         for i: i32 in 0..rounds { r.lead_x = i; phone::run_counted(q.redo, r, phone::LARGE, 48 + 16 * i as i64); phone::then(); }
         r.flags = 128;
         phone::run(q.plan, r, 1, 1); phone::then();

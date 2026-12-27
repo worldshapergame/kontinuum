@@ -40,8 +40,8 @@ Voxels get larger only for the moments when 120 FPS needs it, and return to one 
 ## The tree (instead of chunks)
 
 - The whole cosmos is one tree. Every cell splits into 4 x 4 x 4 smaller cells, again and again.
-- One tree node is 12 bytes: which of its 64 cells hold something, and where to find them. In the app of Stage 0 it has 16, with a colour and a slope for each node.
-- No world chunks, no render distance, no last level.
+- One tree node is 12 bytes: which of its 64 cells hold something, and where to find them. In the app it has 16, with a colour and a slope for each node, and when it was last seen.
+- No world chunks, no render distance, no last level. In Stage 1 the tree is really one: the planet and the grain under your finger are in the same one.
 - In memory there is only the part that someone can notice now. When you zoom in, cells split. When you leave, they are forgotten, because the rule can make them again.
 
 I measured this with a planet that has relief at every size (`evidence/`):
@@ -52,10 +52,13 @@ I measured this with a planet that has relief at every size (`evidence/`):
 
 ## How big and how small
 
-- A place is three whole numbers of 256 bits each.
-- The largest place is about 4 x 10^28 metres, some 45 times the width of the observable universe.
-- The smallest step is about 7 x 10^-49 metres, far below anything physics has a name for.
+**Built in Stage 1, and larger than planned.** The plan was 256 bits for each number, 10^28 metres and 10^-49 metres. With + held, you would be at that end after half a minute.
+
+- A place is three whole numbers of 4,608 bits each.
+- The largest view is about 10^87 metres wide. The observable universe is about 10^27.
+- The smallest view is about 10^-1200 metres wide, far below anything physics has a name for.
 - It is one constant in the source. A mod can make it longer, so there is no true end.
+- They cost next to nothing, because only the digits that are needed at your depth are worked out: 0.03 ms for a whole place at 10^-15 metres, 1.8 ms at 10^-750 metres (on the PC).
 - The graphics chip never sees these huge numbers. It gets places relative to your eye, one size level at a time. That is why nothing shakes far from the start point.
 
 ## Zoom: your view and your hand

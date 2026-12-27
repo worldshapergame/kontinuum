@@ -88,7 +88,7 @@ def main():
     out.mkdir(exist_ok=True)
 
     def one(job):
-        how = ['kosmos', str(job)] if kosmos else ['large' if large else 'small', str(job), *([clock] if replay else [])]
+        how = ['kosmos', str(job), *([clock] if replay and clock != '0' else [])] if kosmos else ['large' if large else 'small', str(job), *([clock] if replay else [])]
         done = subprocess.run([program, *how], cwd=out, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
         return done.returncode, done.stdout
     bad = 0

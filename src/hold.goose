@@ -42,7 +42,10 @@ struct Hold {
 }
 
 fn step_size() -> i32 { rays::world.most_width / 16 }
-fn least_size() -> i32 { rays::world.most_width / 4 * 3 }               // 384 of 512: never smaller, however slow the chip is
+fn usual_size() -> i32 { rays::world.most_width / 4 * 3 }               // 384 of 512
+var smallest: i32 = 12;                     // of 16 steps. 12: never smaller than the usual size, however slow the chip is. In a kosmos 8, that is 256: on a hot phone 120 pictures a second come first
+fn least_size() -> i32 { rays::world.most_width / 16 * smallest }
+fn too_much(h: const Hold&, width: i32, goal: f64) -> bool { return least_ms(h, width) > (if width > usual_size() { goal } else { goal * 1.07 }); }     // below the usual size only when there is no other way
 fn pixels_of(width: i32) -> f64 { let exact = width as f64 * rays::world.most_height / rays::world.most_width; return width * ceil(exact / 8) * 8; }
 
 fn learn(old: f64&, new: f64, up: f64) { old += (new - old) * (if new > old { up } else { 0.06 }); }       // quick when it gets worse, slow when it gets better
@@ -93,8 +96,8 @@ fn choose(h: Hold&) -> rays::Share {
         h.trial -= 1;
         if h.trial == 0 && least_ms(h, width) <= goal { h.wait = 240; h.since = h.wait - 60; }      // it fits: try the next one soon
     }
-    if h.trial == 0 && least_ms(h, width) > goal && width > least_size() {
-        while least_ms(h, width) > goal && width > least_size() { width -= step; }
+    if h.trial == 0 && too_much(h, width, goal) && width > least_size() {
+        while too_much(h, width, goal) && width > least_size() { width -= step; }
         h.calm = 0;
         if h.since < 120 { h.wait = min(h.wait * 2, 7680); }                   // the last attempt was one too many: wait longer next time
     } else if h.trial == 0 && width < most {

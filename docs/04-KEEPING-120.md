@@ -57,6 +57,9 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 - **It keeps the chip awake.** It tells Android after each picture how long it took. While the chip runs slower than it can, a picture may fill 94 % of its time instead of 84. If the chip is hot, that cannot help, and the app stops trying after half a second.
 - If a picture would come too late for the screen, a few of the newest pixels at the edge wait for the next one.
 
+- **Since 0.2.0 the brush has a portion, too.** Before each picture the app reserves time for what your finger will change, and rays get a little less. Only the moving edge of the brush is worked out again. If even that is too much, the finest cells wait until a ray asks for them. Without this, half of all pictures while carving would have been late, and the slowest would have taken 13 ms.
+- **What nobody looks at is forgotten.** Each node knows when a ray last read it. When a quarter of the memory is full, blocks that were not read for some time make room. So there is no stop to make the stone new any more, as there was in walk mode.
+
 **3. Least noticed first.** Fast-moving areas, dark areas, far things and the edge of the screen lose detail first. What you hold or look at loses it last.
 
 **4. Watches the heat.** Android can say how close the phone is to slowing down. We lower detail gently before that happens.
@@ -68,7 +71,7 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 | Voxel size on screen | 1 pixel | 4 pixels |
 | Picture size before enlarging | 0.4 of the screen's width | 0.3. It was 0.2 until 0.1.3 |
 | Old pixels that are looked at again in each picture | 4 of 100 | 4 of 1,000 |
-| Light blocks | 1 pixel | 16 pixels |
+| Bounced light: new rays in each picture | about 1,600 | a tenth of that |
 | Fully worked out solids | as many as fit | about 100 nearest you |
 | Water and air cells | small | 8 times larger |
 | Far physics | 120 steps a second | 8 |

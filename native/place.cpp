@@ -434,6 +434,35 @@ static void put_surface(Surface &s, const double *n, double z, int ez, const dou
 enum { NATURAL = 0, SUN = 8, NOTHING = 4 };                         // `kind` in Surface.info: bit 0: added (carved without it). bit 2: too small to matter. bit 3: it shines
 static bool groups_new;
 
+// Boxes around 8, 64, 512 … pieces that were made one after the other, in 2^low units. So a ray of the finger does not ask thousands of strokes that are far away.
+struct Box { double low[3], high[3]; };
+static Box *boxes[6];
+static int box_room[6], box_levels;
+static void place_boxes(int first) {
+    int below = near_count;
+    for (box_levels = 0; box_levels < 6 && below > 8; box_levels++) {
+        int l = box_levels, many = (below + 7) / 8;
+        first /= 8;
+        boxes[l] = grown(boxes[l], box_room[l], many);
+        for (int g = first; g < many; g++) {
+            Box &b = boxes[l][g];
+            for (int k = 0; k < 3; k++) { b.low[k] = INFINITY; b.high[k] = -INFINITY; }
+            for (int i = g * 8; i < g * 8 + 8 && i < below; i++) for (int k = 0; k < 3; k++) {
+                double low, high;
+                if (l == 0) {
+                    const Piece &p = near_pieces[i];
+                    if (p.tiny) continue;
+                    double m = scaled(p.middle[k], p.scale), h = p.half[k] * p.scale;
+                    low = h < 1e300 && fabs(m) < 1e300 ? m - h : -INFINITY; high = h < 1e300 && fabs(m) < 1e300 ? m + h : INFINITY;
+                } else { low = boxes[l - 1][i].low[k]; high = boxes[l - 1][i].high[k]; }
+                if (low < b.low[k]) b.low[k] = low;
+                if (high > b.high[k]) b.high[k] = high;
+            }
+        }
+        below = many;
+    }
+}
+
 // The pieces, seen from the anchor. Called when the anchor moved, and with `only_last` when only the newest stroke changed.
 static void place_pieces(bool only_last) {
     near_pieces = grown(near_pieces, near_room, bit_count + 1);
@@ -456,6 +485,7 @@ static void place_pieces(bool only_last) {
         one_piece(pieces[i], near_pieces[i], base, base_here, e, a.low);
     }
     near_count = bit_count;
+    place_boxes(first);
 }
 
 extern "C" int32_t k_rule_low(void) { return a.low; }
@@ -559,6 +589,16 @@ static double field(const double *x, int least, int skip, double *n, int *what) 
     if (s < best) { best = s; for (int k = 0; k < 3; k++) n[k] = other[k]; if (what) *what = 1; }
     int count = near_count < skip ? near_count : skip;
     for (int i = 0; i < count; i++) {
+        bool past = false;
+        for (int l = box_levels - 1; l >= 0 && !past; l--) {        // the largest box first
+            int covers = 8 << (3 * l);
+            if (i % covers) continue;
+            const Box &b = boxes[l][i / covers];
+            double d2 = 0;
+            for (int k = 0; k < 3; k++) { double d = b.low[k] > x[k] ? b.low[k] - x[k] : x[k] > b.high[k] ? x[k] - b.high[k] : 0; d2 += d * d; }
+            if (d2 > best * best) { i += covers - 1; past = true; }
+        }
+        if (past) continue;
         const Piece &p = near_pieces[i];
         if (p.tiny) continue;
         double d2 = 0;

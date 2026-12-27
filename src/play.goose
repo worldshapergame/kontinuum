@@ -191,7 +191,7 @@ fn run(version: const u8[:]) -> i32 {
     held = 0; glide = 0; quick = log(walk::SLOWEST); more = 0; right = 0; ahead = 0;
     minutes.clear(); minutes.push(Minute { .. }); shown = 0; second = 0; second_from = phone::now(); minute_from = second_from; rate = 0;
     var h = hold::Hold { .. };
-    rays::set_size(hold::least_size());
+    rays::set_size(hold::usual_size());
     // No loading: a fifth of a second for the first view, and it is there. Everything finer comes while you look.
     if kosmos::first_view(if software { 1.5 } else { 0.2 }) == 0 { return 1; }
     phone::forget_shown();

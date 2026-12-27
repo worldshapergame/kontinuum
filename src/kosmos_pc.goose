@@ -11,7 +11,7 @@ import hand;
 import kept;
 namespace kosmos_pc;
 
-let debug = false;                        // true: every picture says what it did
+let debug = false;                       // true: every picture says what it did
 // One picture. Gives back its numbers.
 fn one(share: rays::Share, fresh: bool) -> rays::Count {
     kosmos::aim();
@@ -150,12 +150,13 @@ fn replay(kind: i64, seconds: f64, clock: f64, software: bool) -> i32 {
     kosmos::forget_all = true;
     let first = settle_down(100);
     var h = hold::Hold { .. };
-    rays::set_size(hold::least_size());
+    rays::set_size(hold::usual_size());
     let more = 569344.0 / rays::world.room;  // the pictures here may be smaller
     let ns = 0.000001 * more / clock;
     var cost: f64[>..] = []; var pixels: f64[>..] = []; var counts: rays::Count[>..] = []; var rooms: f64[>..] = []; var sums: f64[>..] = [];
     var late = 0.0; var width = 0.0; var fine = 0.0; var asked = 0.0; var light = 0.0; var redone = 0.0; var least = 1.0;
     let many = (seconds * 120) as i64;
+    var lates: u8[>..] = [];
     for i in many {
         if counts.len >= 4 { let n = counts.len - 3; kosmos::learned(h, cost[n * 7..n * 7 + 7], rays::world.turn - 3, pixels[n], rooms[n]); }
         hold::extra = hand::needs(h.node);
@@ -170,7 +171,7 @@ fn replay(kind: i64, seconds: f64, clock: f64, software: bool) -> i32 {
         var sum = 0.0;
         for x in ms { sum += x; cost.push(x); }
         counts.push(c); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
-        if i > 3 { sums.push(sum); if sum > 8.333 { late += 1; } width += rays::world.width; fine += h.fine; asked += c.wishes; light += jobs; redone += again; least = min(least, s.holes / 65536.0); }
+        if i > 3 { sums.push(sum); if sum > 8.333 { late += 1; lates.append(str(" ", i)); } width += rays::world.width; fine += h.fine; asked += c.wishes; light += jobs; redone += again; least = min(least, s.holes / 65536.0); }
         if debug && i % 20 == 19 { print("    ", i, ": ", c, " ms ", sum, " size ", kosmos::reach() - 11, " low ", kosmos::you.low, " nodes ", phone::word(phone::CONTROL, 0), " fine ", h.fine, " jobs ", jobs, " redone ", again, " path ", phone::word(phone::CONTROL, 20)); }
     }
     save(str("move", kind));
@@ -182,6 +183,7 @@ fn replay(kind: i64, seconds: f64, clock: f64, software: bool) -> i32 {
     let t: const u8[:][20] = [" ", " s, clock ", ": ms ", " slowest ", " late % ", " | width % ", " voxel ", " nodes ", " light rays ", " again ", " holes done, least % ", " MB ", " | shape ", " light ", " unseen ", " coarse ", " | SEEN ", " light ", " coarse ", " BLOTCHES "];
     text.append(str(MOVES[kind], " (", first, " pictures before)"));
     for x, j in v { text.append(t[j]); numbers::put(text, x, if j == 0 { 1 } else { 2 }); }
+    if lates.len > 0 { text.append(" (late:"); text.append(lates); text.push(')'); }
     if rays::world.unsure { text.append(" (the yardstick is not complete)"); }
     print(text);
     return if m.guess > 5 || m.far_shape > 6 { 1 } else { 0 };
@@ -285,7 +287,7 @@ fn opens(number: i64) -> i32 {
     kosmos::keep_out();
     var h = hold::Hold { .. };
     hold::goal = 250;
-    rays::set_size(hold::least_size());
+    rays::set_size(hold::usual_size());
     var cost: f64[>..] = []; var pixels: f64[>..] = []; var rooms: f64[>..] = [];
     let first = kosmos::first_view(100);
     print("first view: ", first, " pictures, ", rays::count_of(rays::world.turn - 1), " nodes ", phone::word(phone::CONTROL, 0));
@@ -316,7 +318,7 @@ fn long_run(minutes: i64) -> i32 {
     kosmos::forget_all = true;
     kept::begin();
     var h = hold::Hold { .. };
-    rays::set_size(hold::least_size());
+    rays::set_size(hold::usual_size());
     if kosmos::first_view(100) == 0 { return 1; }
     let ns_ = 0.000001 * 569344.0 / rays::world.room;
     var cost: f64[>..] = []; var sums: f64[>..] = [];
@@ -354,7 +356,7 @@ fn long_run(minutes: i64) -> i32 {
         let c = rays::count_of(rays::world.turn - 1);
         let turn = (rays::world.turn - 1) & 7;
         let jobs = phone::word(phone::TOLD, 512 + turn * 16 + 14) as f64; let again = phone::word(phone::TOLD, 512 + turn * 16 + 12) as f64;
-        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 390 * ns, c.rays * 137.0 * ns, 0.03 + (c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];
+        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 0.4 * 390 * ns, c.rays * 137.0 * ns, 0.03 + (c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];      // the brush: 7 times as many nodes on the phone, and not 16 times
         var sum = 0.0;
         for v, j in ms { sum += v; if cost.len < 56 { cost.push(v); } else { cost[i % 8 * 7 + j] = v; } }
         sums.push(sum); if sum > 8.333 { late += 1; }
@@ -378,12 +380,12 @@ fn long_run(minutes: i64) -> i32 {
 }
 
 // Pictures at many sizes, from the ground to space and into the deep, each traced from nothing and compared with the exact rule.
-export fn kosmos_check(software: bool, only: i32) -> i32 {
+export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
     var text: u8[>..] = [];
     if !phone::gpu_open() || !kosmos::open(software) { phone::trouble(text); print(text); return 1; }
     phone::gpu_about(text); print(text);
     var wrong: i32 = 0;
-    if only >= 100 { return replay(only / 100 - 1, (only % 100) / 10.0, if software { 0.8 } else { 1.0 }, software); }
+    if only >= 100 { return replay(only / 100 - 1, (only % 100) / 10.0, clock, software); }
     if only >= 70 { return long_run(if only == 70 { 10 } else { only - 70 }); }
     if only >= 60 { return opens(only); }
     if only >= 50 { let at: f64[8] = [1.7, 1e-6, 1e-15, 1e-60, 300, 3e6, 2e4, 1e-300]; wrong = works(at[only - 50], only - 50); text.clear(); phone::trouble(text); if text.len > 0 { print("WRONG: ", text); wrong += 1; } return wrong; }
