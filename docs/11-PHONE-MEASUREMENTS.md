@@ -2,6 +2,110 @@
 
 Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). Newest first. Each run says what counts and what does not.
 
+## Version 0.2.0, the endless stone
+
+Stage 1. **No number in this part is from your phone.** Only the report from your phone can say if 120 holds. What I have:
+
+- **On a computer without a graphics chip:** the same code draws the same pictures. The work in them is counted, times what your phone needed for each piece of it in run 3. For parts that are new I had to estimate the price, see below.
+- **Virtual phone:** the app itself, on an Android 16 in a computer. It shows that everything works, not how fast it is.
+
+### In short
+
+| Goal of Stage 1 | Here |
+| --- | --- |
+| 120 pictures a second after ten minutes | 72,000 pictures of play, counted with the prices of your phone: 6.6 ms for a picture, 99.5 of 100 in time |
+| No end to the zoom | From 10^-1177 to 10^27 metres |
+| No loading | None while you play. Opening a kosmos takes a moment. How long, only your phone shows |
+| A file of a few KB | New: 79 bytes. Three strokes: 140 to 260 bytes. 306 strokes: 6,367 bytes |
+| What you carved is still there | Yes: the same picture after closing and opening |
+
+### Ten minutes of play
+
+A made-up hand carves, adds, walks, looks around and zooms in and out for 72,000 pictures, 128 x 280 pixels each. All the work is held to the times of your phone.
+
+| Ten minutes | |
+| --- | --- |
+| Time for a picture | 6.6 ms of 8.33 |
+| Slowest of 100 | 8.1 ms |
+| Later than 8.33 ms | 0.48 % |
+| The slowest of all | 13.9 ms |
+| Visibly wrong, on average | 1.0 % |
+| The two memories changed places | 88 times |
+| Closest to the stone, and farthest away | 40 millionths of a millimetre, and 66 billion km |
+| Strokes | 30, with 2,951 points |
+
+**These prices hold only if your chip runs at full speed.** In run 3 it ran at 51 to 69 %, because it seemed to have time to spare. The app asks Android for full speed, but only your phone can show if it gets it, and if it keeps it when it is warm. So I also played four short scenes with a chip at 70 % speed, in the small picture:
+
+| At 70 % speed | Late | Width of the picture, on average, of 512 |
+| --- | --- | --- |
+| Standing | 0.0 % | 388 |
+| Looking around | 0.8 % | 268 |
+| Carving | 4.2 % | 266 |
+| Sprinting | 5.1 % | 271 |
+
+So standing and looking around would still hold 120 there. Carving and sprinting would not.
+
+The small picture makes this harder than on your phone: a stroke covers the same part of the screen, but there are 16 times fewer pixels to share the work. So look at the next table for the picture itself.
+
+### In the size of your phone
+
+A picture may have up to 512 x 1112 pixels, and 8.33 ms.
+
+| | Time | Slowest of 100 | Late | Width of the picture, on average | Visibly wrong |
+| --- | --- | --- | --- | --- | --- |
+| Standing | 6.3 ms | 7.0 ms | 0.0 % | 462 | 0.1 % |
+| Looking around | 6.8 ms | 7.8 ms | 0.0 % | 325 | 1.0 % |
+| Jogging | 6.8 ms | 7.5 ms | 0.0 % | 385 | 0.8 % |
+| Sprinting | 6.7 ms | 8.1 ms | 0.0 % | 287 | 4.8 % |
+| Two seconds of sprint, then two of rest | 6.2 ms | 7.8 ms | 0.0 % | 334 | 2.5 % |
+| Zooming in | 6.6 ms | 7.5 ms | 0.0 % | 334 | 1.1 % |
+| Zooming out | 6.5 ms | 7.3 ms | 0.0 % | 292 | 6.9 % |
+| Carving | 5.8 ms | 7.3 ms | 0.0 % | 385 | 0.0 % |
+| Adding | 5.6 ms | 7.7 ms | 0.3 % | 378 | 0.1 % |
+| Carving, then walking through it | 5.8 ms | 7.2 ms | 0.0 % | 385 | 0.0 % |
+
+- **"Late"** means longer than 8.33 ms.
+- **"Visibly wrong"** compares three pictures of the scene with ones in which every pixel has its own rays, as in 0.1.4.
+- **The width starts at 256 in each of these short scenes** and grows. So the average is lower than what you will see after a moment.
+- **Sprinting and zooming out are the hardest:** nearly every pixel shows something new. The picture gets smaller there and is still not quite clean. After a sprint it has three quarters of its width again in 0.7 seconds, and all of it in two.
+
+### Is the stone right?
+
+Six heights, 0.1 mm to 3,000 km. Each picture is compared with one that works out every pixel by itself. On three compilers for graphics chips (two versions of lavapipe, and SwiftShader), and once more with Vulkan's own checker: **24 of 24 right.** Wrong shape: at most 0.09 %. Wrong light: 0.00 %. No complaint from the checker.
+
+### On the virtual phone
+
+New kosmos, carve, a quick tap, add, close, stop the app by force, open it again, zoom in to the width of a hair (0.09 mm) and out to 125,000 km, back to the body. Everything was where it was. The file had 132 bytes with three strokes. The home button in the middle of it and back: still there. Walk mode and the check of Stage 0 run as before. So do the replays of 0.1.8, with the same numbers. The virtual phone has no graphics chip, so it showed only 2 to 20 pictures a second.
+
+### What I had to estimate
+
+Your phone never ran these four parts. If one of them is much dearer than I think, the app sends fewer rays or makes the picture smaller, by itself. The report shows the times of all parts.
+
+| New part | Estimated price |
+| --- | --- |
+| A ray for bounced light | 300 billionths of a second |
+| Carrying and smoothing that light, for 8 x 8 pixels | 50 billionths |
+| Colour, for each pixel | 1.9 billionths. It was 0.8 |
+| Moving one piece of stone to the other memory | 150 billionths |
+| Changing one piece of stone for a stroke | 500 billionths |
+
+### What I repaired on the way
+
+- **Long strokes stopped changing the stone** after 48 points. Now they have no limit.
+- **Added stone sank into the ground** and carved holes floated, because a stroke took itself for the ground. Now it reads the stone just ahead of your finger.
+- **A fence of spikes on the horizon while you zoom out.** Stone that is still coarse stands in large blocks, and rays stopped at their corners, up to a tenth of the picture too high. Now such a ray asks the rule of the ground, and if it passes above it, it goes on behind the block. Zooming out went from 9.2 to 6.9 % visibly wrong by this, and looking around and sprinting got cleaner, too.
+- **A sprint came too late:** 2.1 of 100 pictures. Where everything may be new, the control now stops a little earlier, and none was late.
+- **A quick tap was lost** when it was shorter than 60 thousandths of a second. Now it makes its hole.
+- **Black rims on sunny edges of a groove.** The light ray started too far from the ground, inside the other wall.
+- **The picture stayed small while you carve,** at 58 % of its width, although a third of the time was free. Each change of size looked like too much work for a moment, so it went back at once. Now it waits that moment: 76 % in the first three seconds, and still nothing late.
+
+### What you may still see
+
+- **A soft, grainy picture** while you sprint, zoom out or turn fast.
+- **Single dots at the edges of a shadow** in the first moment after a stroke.
+- **Black dots in the ground** for a moment, if the pictures ever come much too slowly while you zoom. At 120 a second there were none here.
+- **Coarse stone on the skyline** for a moment when you turn suddenly, as in 0.1.8.
+
 ## Version 0.1.8, blotches while walking
 
 You wrote about 0.1.6: *"there still are blotchy artifacts but more related to movement than camera rotation."* You were right, and my check had not seen it.

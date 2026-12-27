@@ -42,15 +42,15 @@ The same picture with everything of Stage 1. **Nothing in this table was measure
 
 | Work on the graphics chip | Standing | Looking around | Carving |
 | --- | --- | --- | --- |
-| Carry the last picture along and check it | 2.60 ms | 1.38 ms | 1.82 ms |
-| Rays for what is new | 0.93 ms | 2.20 ms | 1.12 ms |
-| Sunlight | 0.24 ms | 1.04 ms | 0.33 ms |
-| Bounced light * | 0.52 ms | 0.55 ms | 0.49 ms |
-| Make new stone | 0.41 ms | 0.66 ms | 0.40 ms |
-| What the hand and the zoom change * | 0.01 ms | 0.01 ms | 0.28 ms |
-| Colour * | 0.88 ms | 0.47 ms | 0.62 ms |
+| Carry the last picture along and check it | 2.60 ms | 1.27 ms | 1.80 ms |
+| Rays for what is new | 0.92 ms | 2.21 ms | 1.21 ms |
+| Sunlight | 0.24 ms | 1.06 ms | 0.35 ms |
+| Bounced light * | 0.52 ms | 0.54 ms | 0.50 ms |
+| Make new stone | 0.41 ms | 0.67 ms | 0.37 ms |
+| What the hand and the zoom change * | 0.01 ms | 0.01 ms | 0.26 ms |
+| Colour * | 0.88 ms | 0.43 ms | 0.61 ms |
 | Enlarge it to the screen | 0.69 ms | 0.69 ms | 0.69 ms |
-| **Together, of 8.33 ms** | **6.3 ms** | **7.0 ms** | **5.8 ms** |
+| **Together, of 8.33 ms** | **6.3 ms** | **6.9 ms** | **5.8 ms** |
 
 - **Forgetting stone** (*) costs up to 0.5 ms while it runs, 3,000 pieces of stone in each picture.
 - **The processor** needs 0.1 to 0.2 ms for a picture, for all the digits.

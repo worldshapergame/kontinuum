@@ -121,7 +121,7 @@ The smallest thing that proves the engine.
 
 | Goal | State |
 | --- | --- |
-| 120 FPS after ten minutes | **Only your phone can say it.** Here I played ten minutes with the times that your phone reported: @TEN@ |
+| 120 FPS after ten minutes | **Only your phone can say it.** Here I played ten minutes with the times that your phone reported: 6.6 ms for a picture, 99.5 of 100 in time. That holds only if your chip runs at full speed |
 | No end to the zoom | Down to 10^-1177 metres, up to 10^27. So there is an end, but it takes 22 minutes of holding + to reach it |
 | No loading | None while you play. Opening a kosmos takes a moment, and only your phone can say how long |
 | A file of a few KB | A new kosmos has 79 bytes, one with three strokes 140 to 260 bytes, one with 306 strokes 6.4 KB |

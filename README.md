@@ -4,7 +4,7 @@ A physics and building game with no largest and no smallest thing, for phone and
 
 **Now:** Stage 1, the endless stone, version 0.2.0. One bare planet with a sun. Zoom from a grain of its ground out to the size of all that we can see, carve it, add to it, close it and find it again. [How to play](docs/13-KOSMOS-MODE.md).
 
-**It waits for a test on the real phone.** Here on a computer, ten minutes of play with the times of that phone gave @TEN@. A new kosmos is a file of 79 bytes. [All numbers](docs/11-PHONE-MEASUREMENTS.md#version-020-the-endless-stone).
+**It waits for a test on the real phone.** Here on a computer, ten minutes of play with the times of that phone gave 6.6 ms for a picture, and 99.5 of 100 were in time. A new kosmos is a file of 79 bytes. [All numbers](docs/11-PHONE-MEASUREMENTS.md#version-020-the-endless-stone).
 
 **Stage 0** checked the phone: a true 120 pictures a second with the real stone. Its check and its [walk mode](docs/12-WALK-MODE.md) are still in the app. [What was reached and repaired](docs/08-STAGES.md#stage-0-the-check).
 
