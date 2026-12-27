@@ -121,10 +121,10 @@ The smallest thing that proves the engine.
 
 | Goal | State |
 | --- | --- |
-| 120 FPS after ten minutes | **Open. Only your phone can show it.** Calculated from its own numbers it holds, if the chip runs at full speed. Six minutes of play on the computer, in a small picture: none of 43,189 pictures late, and the memory did not fill |
+| 120 FPS after ten minutes | **Open. Only your phone can show it.** Calculated from its own numbers it holds, if the chip runs at full speed. Seven minutes of play on the computer, in a small picture: none of 50,389 pictures late, and the memory did not fill |
 | No end to the zoom | Built: 10^-267 metres to 10^34 metres |
 | No loading | Built. The first start after an installation takes longer, because the phone has to translate the shaders once |
-| A file of a few KB | Built: 315 bytes new, 1.7 KB with 62 strokes |
+| A file of a few KB | Built: 315 bytes new, 4 KB after seven minutes of play with 77 strokes |
 
 ## Stage 2: Building
 

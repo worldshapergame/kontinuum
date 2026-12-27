@@ -128,16 +128,17 @@ The same journeys in a small picture, 3 seconds each. Here you see how much stay
 | Turning fast | 40 s | 60 % |
 | Zooming in, ten times nearer each second | 30 s | 60 % |
 
-**Six minutes of play** (calculated, in a small picture of 128 x 280 pixels). Again and again: walk, turn fast, zoom in, carve and add, look, zoom out, far out into space, home, sprint. Of 43,189 pictures, 0 came late:
+**Seven minutes of play** (calculated, in a small picture of 128 x 280 pixels). Again and again: walk, turn fast, zoom in, carve and add, look, zoom out, far out into space, home, sprint. Of 50,389 pictures, 0 came late:
 
 | Minute | A picture takes | Slowest of 100 | Late | Most memory used | Strokes | File |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2.35 ms | 5.33 ms | 0 of 7,189 | 60 % | 16 | 968 bytes |
-| 2 | 2.30 ms | 4.56 ms | 0 of 7,200 | 60 % | 22 | 1,219 bytes |
-| 4 | 2.41 ms | 5.03 ms | 0 of 7,200 | 60 % | 48 | 2,518 bytes |
-| 6 | 2.41 ms | 4.80 ms | 0 of 7,200 | 58 % | 62 | 3,252 bytes |
+| 1 | 2.33 ms | 5.31 ms | 0 of 7,189 | 60 % | 16 | 970 bytes |
+| 2 | 2.31 ms | 5.00 ms | 0 of 7,200 | 60 % | 22 | 1,303 bytes |
+| 4 | 2.41 ms | 5.00 ms | 0 of 7,200 | 60 % | 48 | 2,610 bytes |
+| 6 | 2.42 ms | 4.88 ms | 0 of 7,200 | 58 % | 62 | 3,327 bytes |
+| 7 | 2.47 ms | 4.49 ms | 0 of 7,200 | 60 % | 77 | 3,972 bytes |
 
-So nothing gets slower or fuller in this time. I wanted ten minutes, but one minute of play takes about seven minutes here, so I stopped after six. And this says nothing about heat: only your phone can show that.
+So nothing gets slower or fuller in this time. I wanted ten minutes, but one minute of play takes up to ten minutes here, so I stopped after seven. And this says nothing about heat: only your phone can show that.
 
 **What if you carve a lot in one place?** That was slow until 27 December, and my table above did not show it, because it does not count the strokes. Here is what the computer really needed, with 62 strokes and 1,922 points close before the eye:
 
@@ -190,6 +191,7 @@ You saw blotches while walking in version 0.1.6, and 0.1.8 repaired them in Stag
 | New, nothing done | about 315 bytes |
 | One stroke | 15 to 60 bytes more |
 | 62 strokes with 828 points | 1,654 bytes |
+| 77 strokes with 2,290 points, after seven minutes of play | 3,972 bytes |
 
 3,000 broken files were tried, too. None made the app crash.
 
