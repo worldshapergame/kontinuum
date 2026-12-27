@@ -3,6 +3,7 @@
 
   phone.py on                 starts the phone (needs Linux with /dev/kvm, 3 GB of memory, 3 GB in the temporary folder). It ends by itself 20 minutes after its last use
   phone.py check [folder]     installs build/kontinuum-check-emulator.apk, runs the whole check, takes pictures on the way and saves the report
+  phone.py stone [folder]     the endless stone: stands, zooms in, carves, adds, closes the game, opens it again. Is everything still there, and how large is the file? Takes pictures of each step
   phone.py leave              starts the check, goes to the home screen in the middle, comes back, and starts it again
   phone.py off                ends the phone and deletes everything about it
 
@@ -242,6 +243,59 @@ def check(folder):
     print(text)
 
 
+def stone(folder):
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def words():
+        phone.shell('uiautomator dump /sdcard/ui.xml')
+        tree = phone.shell('cat /sdcard/ui.xml')
+        return {k: found.group(1) for k, found in (('view', re.search(r'text="view ([^"]*) wide"', tree)), ('bytes', re.search(r'text="file ([\d,]+) bytes', tree))) if found}
+
+    def step(name, seconds):
+        time.sleep(seconds)
+        phone.shot(folder / f'{name}.png')
+        said = words()
+        print(f'{name}: {said}', flush=True)
+        return said
+
+    def same(a, b):                                                              # the width is measured at one pixel of a picture that is still getting finer: a few percent do not count
+        (a, one), (b, two) = ((float(v.split(' ')[0].replace(',', '') or 0), v.split(' ')[1:]) for v in (a, b))
+        return one == two and abs(a - b) <= 0.1 * max(a, b)
+    phone.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
+    phone.shell(f'pm clear {APP}; logcat -c; am start -W -n {APP}/.StoneActivity')
+    step('1-stand', 25)
+    phone.shell('input swipe 650 1182 650 1182 9000')                           # holds +
+    near = step('2-near', 6)
+    phone.tap('Carve')
+    phone.shell('input swipe 250 900 480 960 3000')
+    step('3-carved', 6)
+    phone.tap('Add')
+    phone.shell('input swipe 250 1080 480 1180 3000')
+    before = step('4-added', 8)
+    phone.shell('input keyevent BACK')
+    time.sleep(3)
+    phone.shell(f'am force-stop {APP}; am start -W -n {APP}/.StoneActivity')
+    after = step('5-opened-again', 25)
+    wrong = [w for w, bad in (('it is another place', not same(before.get('view', ''), after.get('view', ''))), ('the file is not a few KB', not 100 < int(after.get('bytes', '0').replace(',', '')) < 5000),
+                              ('zoom did nothing', near == before and 'm' == near.get('view', 'm')[-1:] and near.get('view', '')[-2:] == ' m')) if bad]
+    phone.shell('input swipe 650 1286 650 1286 12000')                          # holds -
+    step('6-far', 8)
+    # Walk mode from the menu, and back. Android makes the window of a new screen before it takes the old one away: up to 0.2.0 the old one stopped the work of the new one.
+    for name, press, title in (('7-walk', lambda: (phone.tap('≡'), time.sleep(2), phone.tap('Walk mode (Stage 0)')), 'test Walk'), ('8-back', lambda: phone.shell('input keyevent BACK'), 'test Stone')):
+        phone.shell('logcat -c')
+        press()
+        step(name, 20)
+        said = phone.log()
+        if title not in said or 'finished with' in said.split(title)[-1]:
+            wrong.append(f'{name}: nothing is drawn')
+    crashed = phone.shell('logcat -d -b crash', check=False)
+    if APP in crashed:                                                           # other programs of the virtual phone, like Bluetooth, crash by themselves
+        wrong.append(crashed[-3000:])
+    print('WRONG: ' + '; '.join(wrong) if wrong else 'the stone is there again, as it was')
+    sys.exit(bool(wrong))
+
+
 def leave():
     phone = device()
     phone.begin()
@@ -268,6 +322,8 @@ if __name__ == '__main__':
         switch_off()
     elif args[:1] == ['check']:
         check(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
+    elif args[:1] == ['stone']:
+        stone(Path(args[1] if len(args) > 1 else build.BUILD / 'stone'))
     elif args == ['leave']:
         leave()
     else:

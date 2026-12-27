@@ -1,6 +1,16 @@
 #!/usr/bin/env python3
-"""Runs the ray tests of Stage 0 on this computer, on a graphics chip made of software (lavapipe). It shows whether the pictures are right and how much work they are,
-not how fast they are. The last moving picture of each view is saved as build/test/small/view0.png and so on.
+"""Runs the tests of Stage 1 and Stage 0 on this computer, on a graphics chip made of software (lavapipe). It shows whether the pictures are right and how much work they are,
+not how fast they are.
+
+Stage 1, the endless stone:
+  run.py numbers      the long numbers, the strokes and the kosmos file: without a graphics chip, in a few seconds
+  run.py endless [N]  nine still views, from 10^-30 m above the stone to half a million km away. Each is compared with rays from zero and with the rule itself. Also with: large, checked,
+                      newer, swift. N from 20: as many zeros below a metre, 45 is 10^-25 m
+  run.py ways [N] [seconds]   eight journeys: look around, turn fast, walk, zoom in, zoom out, carve, fly, out into space and home. The detail control decides as on the phone, with the times that the phone reported
+                      ways 2 20.0 is a walk of 20 seconds: does the memory stay as it is?
+  run.py home         "Back to my body" from 27 places, from 10^-200 m above the stone to 10^30 m away and behind the planet. No pictures, a few seconds
+
+Stage 0. The last moving picture of each view is saved as build/test/small/view0.png and so on.
 
   run.py              small pictures: the four views, and four pretend phones that show if 120 pictures a second would hold
   run.py large [N]    the views as large as on the phone; slower. N: only this one, 0 to 3
@@ -32,17 +42,35 @@ def png(file, width, height, rgba):
     file.write_bytes(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
 
+def numbers():
+    """tests/kosmos_test.cpp, with the checks of the compiler for wrong memory and wrong arithmetic."""
+    out = build.BUILD / 'test/numbers'
+    out.mkdir(parents=True, exist_ok=True)
+    root = Path(__file__).resolve().parent.parent
+    subprocess.run(['g++', '-std=c++17', '-g', '-O1', '-fsanitize=address,undefined', '-Wall', '-Wextra', '-Wno-array-bounds', '-Wno-stringop-overflow', '-Wno-stringop-overread', '-I', root / 'native',
+                    root / 'tests/kosmos_test.cpp', root / 'native/kosmos.cpp', root / 'native/deep.cpp', '-o', out / 'test'], check=True)
+    sys.exit(subprocess.run([out / 'test'], cwd=out, env=dict(os.environ, ASAN_OPTIONS='detect_leaks=0')).returncode)
+
+
 def main():
     out = build.BUILD / 'test'
     out.mkdir(parents=True, exist_ok=True)
     args = sys.argv[1:]
+    if args == ['numbers']:
+        numbers()
+    endless, ways, home = 'endless' in args, 'ways' in args, 'home' in args
     large = 'large' in args
     replay = 'replay' in args
     only = [int(a) for a in args if a.isdigit()]
     clock = next((a for a in args if '.' in a), '0')                                       # with a point: 0.45 or 1.0
     large = large or replay
     cores = os.cpu_count() or 2
-    jobs, together = only or ([120, 210, 315] if replay else list(range(4 if large else 8))), cores if replay else 2 if large else cores
+    if home:
+        jobs, together = [0], 1
+    elif endless or ways:
+        jobs, together = only or list(range(9 if endless else 8)), 1 if large and ways or 'swift' in args else 2 if large else cores
+    else:
+        jobs, together = only or ([120, 210, 315] if replay else list(range(4 if large else 8))), cores if replay else 2 if large else cores
     driver = build.part('lavapipe') / 'usr'
     env = dict(os.environ, LD_LIBRARY_PATH=f'{driver}/lib/x86_64-linux-gnu', VK_DRIVER_FILES=f'{driver}/share/vulkan/icd.d/lvp_icd.json', VK_LAYER_PATH=f'{driver}/share/vulkan/explicit_layer.d',
                XDG_RUNTIME_DIR=str(out), MESA_SHADER_CACHE_DIR=str(out / 'cache'), LP_NUM_THREADS=str(max(cores // together, 1)))
@@ -58,7 +86,14 @@ def main():
     out.mkdir(exist_ok=True)
 
     def one(job):
-        done = subprocess.run([program, 'large' if large else 'small', str(job), *([clock] if replay else [])], cwd=out, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+        line = ['large' if large else 'small', str(job), *([clock] if replay else [])]
+        if endless:
+            line = ['endless', str(100 * large), str(job), '0']
+        if home:
+            line = ['endless', '1', '0', '0']
+        if ways:
+            line = ['endless', str(100 * large + 10 + job), clock if clock != '0' else '3', '0']
+        done = subprocess.run([program, *line], cwd=out, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
         return done.returncode, done.stdout
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(together) as pool:
@@ -67,6 +102,11 @@ def main():
             bad += code != 0 or 'Validation' in said or 'VUID' in said
     for raw in sorted(out.glob('*.rgba')):
         data = raw.read_bytes()
+        if endless or ways or home:                                                         # as the replays below
+            width, across = int(raw.stem.split('_')[-1]), {128 * 280 * 4: 128, 512 * 1112 * 4: 512}[len(data)]
+            height = min(-(-width * 1112 // 512 // 8) * 8, len(data) // 4 // across)
+            png(raw.with_suffix('.png'), width, height, b''.join(data[y * across * 4:(y * across + width) * 4] for y in range(height)))
+            continue
         if raw.name.startswith('replay'):                                                   # only a part of the memory is drawn on; the name says how wide it is
             if raw.stem.endswith('_new'):
                 width, right = int(raw.stem.split('_')[1]), raw.with_name(raw.name.replace('_new', '_right')).read_bytes()
