@@ -44,22 +44,28 @@ struct Hold {
     since: i64 = 0, wait: i64 = 240,        // pictures since the last attempt with a larger picture, and how long to wait for the next one
     trial: i64 = 0,                         // pictures left of such an attempt
     slow: i64 = 0, slow_at: f64 = 0,        // for how many pictures the chip has been slower than it can be, and what a colour took at the start of that
-    tardy: f64 = 0                          // so large a share of the last hundred pictures came too late
+    tardy: f64 = 0,                         // so large a share of the last hundred pictures came too late
+    starved: f64 = 0                        // and in so large a share of the last ten there was less time for rays than a good picture needs
 }
 
 fn step_size() -> i32 { rays::world.most_width / 16 }
 fn least_size() -> i32 { rays::world.most_width / 4 * 3 }               // 384 of 512: never smaller, however slow the chip is
-// The kosmos may go below that, to 288 of 512, on a chip that got hot: what each pixel costs whatever happens then takes so long that no time for rays is left. But only when pictures really come
-// late, for half a second and more: a chip that only sleeps wakes up by then. And one step at a time, for each one tears the old picture a little.
-let TARDY = 0.04;
+// The kosmos may go below that, to 288 of 512, on a chip that is slow or hot: what each pixel costs whatever happens then takes so long that a turn or a zoom gets no time for rays, and the picture
+// fills with stripes. A smaller one is the lesser evil. It shrinks at once when rays are missing for some pictures or pictures come late: that tears nothing. It grows when the view has been calm
+// for two seconds and a larger one fits, one step at a time, for each one tears the old picture a little.
+let TARDY = 0.04; let STARVED = 0.5;
 fn smallest_size() -> i32 { rays::world.most_width / 16 * 9 }
 fn steady_ms(h: const Hold&, width: i32) -> f64 { return h.last + pixels_of(width) * h.pixel; }
 fn size_when_hot(h: Hold&, width: i32) -> i32 {
     let step = step_size();
     h.since += 1;
-    if h.tardy > TARDY && h.since > 60 && width > smallest_size() && steady_ms(h, width) > 0.58 * goal { h.since = 0; h.calm = 0; h.tardy = 0.5 * TARDY; return width - step; }
+    if (h.tardy > TARDY || h.starved > STARVED) && h.since > 12 {
+        var to = width;
+        while to > smallest_size() && steady_ms(h, to) > 0.54 * goal { to -= step; }
+        if to < width { h.since = 0; h.calm = 0; h.tardy = 0.5 * TARDY; return to; }
+    }
     if width >= least_size() { return width; }
-    h.calm = if steady_ms(h, width + step) < 0.54 * goal { h.calm + 1 } else { 0 };
+    h.calm = if h.starved < 0.02 && h.tardy < TARDY && least_ms(h, width + step) < 0.9 * goal { h.calm + 1 } else { 0 };
     if h.calm > 240 { h.since = 0; h.calm = 0; return width + step; }
     return width;
 }
@@ -158,6 +164,7 @@ fn choose(h: Hold&) -> rays::Share {
     let late = (if for_light > 0 { LATE - 0.17 } else { LATE }) * hold::goal;
     // Zooming tears the picture far more than walking does. There it is better that some new pixels wait a little longer: every picture is in time, however fast the fingers are.
     let kosmos = for_light > 0;
+    h.starved += ((if others + good * h.ray > late { 1.0 } else { 0.0 }) - h.starved) * 0.08;
     if others + can * h.ray > late {
         let least = if kosmos { min(0.16 * good, (1.09 * hold::goal - others) / h.ray) } else { 0.6 * good };          // in the kosmos never so much that the picture would miss the screen
         can = max(max((late - others) / h.ray, least), 0.03 * good);

@@ -285,7 +285,7 @@ fn ten_minutes(minutes: i64, part: f64) -> i32 {
                 k += 1;
             }
             let c = against_cast(16); far += c.far; if c.far > worst { worst = c.far; }
-            print("  way ", ways[s], ": late ", 100.0 * part_late / many, " % slowest ", part_most, " missed ", missed - part_missed, " made anew ", edits, " far ", c.far, " memory ", 100 * hold::used(), " phase ", kosmos::memory.phase, " voxel ", h.fine, " now at ", kosmos::tell(5));
+            print("  way ", ways[s], ": late ", 100.0 * part_late / many, " % slowest ", part_most, " missed ", missed - part_missed, " made anew ", edits, " far ", c.far, " memory ", 100 * hold::used(), " phase ", kosmos::memory.phase, " voxel ", h.fine, " width ", rays::world.width, " now at ", kosmos::tell(5));
         }
         let n = max(sums.len, 1) as f64;
         var text: u8[>..] = [];
@@ -421,10 +421,26 @@ fn replay(way: i64, seconds: f64) -> i32 {
     picture_now(a);
     save(str("replay", way, "_", rays::world.width, "_new.rgba"));
     let used = hold::used(); let eye = kosmos::bright;
+    // The hand stops. How long until the picture is clean again? Its size stays, or it could not be compared.
+    let stops: i64[4] = [6, 12, 30, 60];
+    var after: f64[>..] = [];
+    for j in 60 {
+        { let n = told.len - 3; hold::learned(h, cost[n * 7..n * 7 + 7], kosmos::for_hold(told[n]), pixels[n], rooms[n]); }
+        h.calm = 0; h.since = 0;
+        let s = hold::choose(h);
+        if !one(s, false) { return 1; }
+        let t = newest(); let n = rays::world.pixels as f64;
+        kosmos::learn(t, 1.0 / 120); kosmos::bright = eye;
+        for x in kosmos::on_phone(t, s.wishes, n) { cost.push(x / speed); }
+        told.push(t); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
+        for stop in stops { if j + 1 == stop { var c: f64[>..] = []; picture_now(c); for x in c { after.push(x); } } }
+    }
     for i in 40 { if !one(rays::Share { light: rays::world.room / 16, .. }, true) { return 1; } kosmos::bright = eye; }
     picture_now(b);
     save(str("replay", way, "_", rays::world.width, "_right.rgba"));
     let d = differ(a[..], b[..]);
+    var clean: f64[4] = [0; 4];
+    for j in 4 { clean[j] = differ(after[j * b.len..(j + 1) * b.len], b[..]).visible; }
     var text: u8[>..] = [];
     text.append(NAMES[way]);
     let v = [seconds, numbers::middle(sums), numbers::at_share(sums, 0.99), 100 * late / k, 100 * missed / k, width / k, fine / k, 100 * rays_ / k, bounces / k, nodes / k, asked / k, 100 * used, 100 * least, d.visible, d.blotches, d.small, d.middle];
@@ -434,6 +450,8 @@ fn replay(way: i64, seconds: f64) -> i32 {
     for x in parts { text.append(" "); numbers::put(text, x / k, 2); }
     let names: const u8[:][10] = [" | % of the pixels: holes ", " coarse ", " cracks ", " filled ", " checks ", " light rays ", " ahead ", " borrowed ", " missing ", " searched "];
     for x, j in kinds { text.append(names[j]); numbers::put(text, x / many, 2); }
+    text.append("\n    visibly wrong % so many pictures after the hand stopped:");
+    for x, j in clean { text.append(str(" ", stops[j], ": ")); numbers::put(text, x, 2); }
     text.append(", here:");
     for x in here { text.append(" "); numbers::put(text, x / many, 2); }
     print(text);

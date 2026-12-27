@@ -65,6 +65,28 @@ Half a second each, in pictures of a quarter of the size on your phone (carving:
 - **Standing still from nothing** counts from the very first picture.
 - **Turning fast and zooming out** are the hard ones. New places come in as stripes at the edge or as large grains, and get sharp in a moment. I chose that over late pictures.
 
+### What the hard moves cost in the picture
+
+In time does not mean clean. So I also let the hand stop suddenly and looked how long the wrong pixels stay. Per cent of the pixels that you could see are wrong:
+
+| Full speed | In the middle of it | 0.05 s after | 0.25 s | 0.5 s |
+| --- | --- | --- | --- | --- |
+| Zoom out, 30 times farther each second | 10.4 | 9.5 | 6.0 | 4.5 |
+| Turning fast | 8.2 | 6.7 | 4.7 | 3.5 |
+| Walking fast | 3.2 | 3.1 | 1.7 | 1.3 |
+| Zoom in | 2.7 | 2.6 | 2.1 | 1.8 |
+
+| Chip at 65 % of its speed | First | Now, in the middle of it | 0.25 s after | 0.5 s |
+| --- | --- | --- | --- | --- |
+| Zoom out | 10.1 | 8.0 | 5.8 | 4.6 |
+| Turning fast | **18.9** | **7.4** | 3.6 | 3.1 |
+| Walking fast | 6.9 | 4.0 | 2.5 | 2.2 |
+| Zoom in | 3.2 | 3.1 | 2.8 | 2.4 |
+
+- **It never gets to 0:** two right pictures with other grain already differ by one to two per cent.
+- **"First"** was full of stripes: all the time went into work that every pixel needs, and no ray was left. Now the picture gets smaller at once, 288 pixels wide instead of 352, and grows back when the view is calm. At 80 % speed a fast turn went from 16.5 to 5.2.
+- **The price:** on a slow or hot chip a moving picture is softer than it could be. If you prefer sharp with stripes, it is one number.
+
 ### The app itself, on the virtual phone
 
 A program plays the real app on an Android 16 in this computer, with real touches of one and two fingers (`python3 tests/phone.py kosmos 5`). Its chip is made of software and draws 4 to 12 pictures a second, so the speed there says nothing.
@@ -89,7 +111,7 @@ A program plays the real app on an Android 16 in this computer, with real touche
 - **Squares on the ball from space.** The shade of the stone was one number for each small cube. From 600 km up, where the ground looks nearly flat, one saw 8-pixel squares. No test had seen it, only my eyes: the tests compare places, not shades. Now it is a soft grain that fades from size to size while you zoom.
 - **One dab too many.** Each stroke of the finger left a second small one where the finger went up. So the file grew twice as fast as it had to.
 - **My price list was wrong.** Moving old stone to the other half of the memory was counted for all pieces that asked, not for those that moved. That showed pictures of 45 ms that would never have been there.
-- **A hot chip missed pictures.** With the chip at 65 % of its speed, 14 to 19 of 100 pictures were late and up to 7 a minute missed the screen: the work that every pixel needs left no time for rays. Now the picture gets smaller, from 384 to 320 pixels wide there, but only when pictures really come late for half a second. Your phone ran at 51 to 69 % in run 3, so this counts.
+- **A hot chip missed pictures.** With the chip at 65 % of its speed, 14 to 19 of 100 pictures were late and up to 7 in 15 seconds of play missed the screen: the work that every pixel needs left no time for rays. My first repair made the picture smaller only after pictures had come late. Then they were in time, but full of stripes. Now it also gets smaller when rays are missing. Your phone ran at 51 to 69 % in run 3, so this counts.
 - **Less work alone was not the answer.** When I let the app send as few rays as it liked, no picture was late, but 15 of 100 pixels were visibly wrong in a fast turn. Now it has a least amount of work and a latest time, and both hold.
 
 ### What your phone has to tell
