@@ -208,6 +208,7 @@ fn step(h: const Hands&, dt: f64) {
     }
     else if hand_on || touched > PATIENCE { touch_now = 0; }
     touched += dt;
+    stone::hand_soon = touch_now != 0 && touched < 0.12;
     hand(h);
     lowest = min(lowest, if clear > -100000 { clear } else { lowest }); farthest = max(farthest, clear);
     pinch_now = h.pinches; pinch_at = [h.pinch_x, h.pinch_y];
@@ -220,7 +221,7 @@ fn aim() -> bool {
 // ── What is under the fingers ───────────────────────────────────────────────────────────
 // Only the graphics chip knows what a pixel shows. It tells it three pictures later.
 
-struct Asked { zoom: i32[2], hand: i32[2], finger: i32[2], pinch: bool, touch: i64, view: stone::View }
+struct Asked { zoom: i32[2], hand: i32[2], finger: f64[2], pinch: bool, touch: i64, view: stone::View }
 var asked: Asked[8];
 var pinch_now: bool = false; var pinch_at: f64[2] = [0.5, 0.5]; var touch_now: i64 = 0; var touch_at: f64[2] = [0, 0]; var touched: f64 = 0;      // touched: for so many seconds
 struct Hit { there: bool = false, sky: bool = true, for_pinch: bool = false, touch: i64 = 0, way: rays::Vec = rays::Vec { 0, 0, 1 }, far: f64 = 0, out: rays::Vec = rays::Vec { 0, 1, 0 }, pixel: f64 = 0, rough: bool = false }      // rough: finer stone will come soon. way: unit vector to it, far: doublings of a unit. out: straight out of the stone there. pixel: how large one is, 1 unit deep
@@ -229,7 +230,7 @@ let LATER: i32 = 3;                         // so many pictures later
 
 fn pixel_of(at: f64[2]) -> i32[2] { return [clamp(at[0] * rays::world.width, 0, rays::world.width - 1) as! i32, clamp(at[1] * rays::world.exact, 0, rays::world.height - 1) as! i32]; }
 fn ask(extra: stone::Extra&) {              // for the picture that comes next, after `aim`
-    let z = pixel_of(if pinch_now { pinch_at } else { [0.5, 0.5] }); let f = pixel_of(touch_at);
+    let z = pixel_of(if pinch_now { pinch_at } else { [0.5, 0.5] }); let f: f64[2] = [touch_at[0] * rays::world.width, touch_at[1] * rays::world.exact];       // exact: seen flat, half a pixel is a long way on the ground
     // A stroke must follow the stone that was there before it. Under the finger lies the stroke itself. So it asks for the stone just before the ball, unless the finger is that fast
     let before = if hand_on { max(1.5 * hand_wide - LATER * finger_by, 0.0) } else { 0.0 };
     let t = pixel_of([touch_at[0] + finger_to[0] * before * rays::world.exact / rays::world.width, touch_at[1] + finger_to[1] * before]);
@@ -256,7 +257,7 @@ fn hit_of(hand: bool) -> Hit {
 }
 fn way_of(a: const Asked&) -> rays::Vec {                                       // to the finger itself
     let v = a.view;
-    return rays::unit(v.ahead + v.right * ((a.finger[0] + 0.5 - v.width / 2.0) * v.size) - v.up * ((a.finger[1] + 0.5 - v.height / 2.0) * v.size));
+    return rays::unit(v.ahead + v.right * ((a.finger[0] - v.width / 2.0) * v.size) - v.up * ((a.finger[1] - v.height / 2.0) * v.size));
 }
 fn put_mark(what: i32, h: const Hit&, off: f64) {                               // off: so far out of the stone, as a share of the way to it
     let e = floor(h.far); let m = exp2(h.far - e);
@@ -358,8 +359,10 @@ fn report(s: const Session&, h: const hold::Hold&) -> u8[>..] {
     t.append("KONTINUUM, THE ENDLESS STONE\nversion "); t.append(version); t.append("\n");
     phone::about(t); phone::gpu_about(t);
     let time = max(s.last - s.start, 0.001);
+    let in_time = 100 - 100.0 * s.late / max(s.pictures, 1); let holds = in_time >= 99 && s.pictures / time > 115;       // docs/04: "When is it 120?"
+    t.append("\nDoes it hold 120? "); t.append(if !holds { "NO" } else if time < 600 { "YES so far, but only ten minutes count" } else { "YES" });
     t.append("\nplayed: "); t.append(number(time / 60, 1)); t.append(" minutes, "); t.append(str(s.pictures, " pictures\n"));
-    t.append("pictures a second: "); t.append(number(s.pictures / time, 1)); t.append(", in time "); t.append(number(100 - 100.0 * s.late / max(s.pictures, 1), 2)); t.append(" %, the slowest second "); t.append(number(if s.worst < 1000 { s.worst } else { s.rate }, 1));
+    t.append("pictures a second: "); t.append(number(s.pictures / time, 1)); t.append(", in time "); t.append(number(in_time, 2)); t.append(" %, the slowest second "); t.append(number(if s.worst < 1000 { s.worst } else { s.rate }, 1));
     t.append("\nminute by minute:"); for i in s.full { t.append(" "); t.append(number(s.minutes[i], 1)); t.append(" ("); t.append(number(s.in_time[i], 1)); t.append(" %)"); }
     t.append("\npicture: "); t.append(number(s.width / max(s.pictures, 1), 0)); t.append(str(" pixels wide of ", rays::world.most_width, ", now ", rays::world.width, "; largest voxel ")); t.append(number(s.fine / max(s.pictures, 1), 2)); t.append(" pixels");
     t.append("\ngraphics chip: "); t.append(number(s.ms / max(s.pictures, 1), 2)); t.append(" ms for a picture; processor at most "); t.append(number(s.slowest_cpu * 1000, 2)); t.append(" ms");

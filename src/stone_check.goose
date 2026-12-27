@@ -85,6 +85,7 @@ fn run(software: bool, only: i32, fine: f64) -> i32 {
         numbers::put(text, m.shape, 2); text.append(" light "); numbers::put(text, m.light, 2); text.append(" seen "); numbers::put(text, m.seen, 2); text.append(" small "); numbers::put(text, m.small, 2);
         text.append(" sky "); numbers::put(text, m.sky, 2); text.append(" guess "); numbers::put(text, m.guess, 2); text.append(" s "); numbers::put(text, phone::now() - start, 1);
         print(text);
+        if m.shape > 1 || m.light > 1 || m.guess > 0.1 { print("  WRONG: this is not the stone"); wrong += 1; }
     }
     text.clear(); phone::trouble(text);
     if text.len > 0 { print("WRONG: ", text); wrong += 1; }
@@ -115,6 +116,9 @@ fn scene(kind: i32) -> const u8[:] {
     let names: const u8[:][15] = ["standing still", "looking around", "jogging", "sprinting", "zooming in", "zooming out", "in and out again", "carving", "adding", "carving a grain, 2^-90", "flying home", "everything in turn", "looking at the sun", "walking through a hole", "a stroke, and then nothing"];
     return names[kind];
 }
+// So many of 100 pictures may come late, and so much of a picture may be wrong for all to see. Both were about half of that when this was written.
+let LATE: f64[15] = [1, 3, 3, 14, 3, 3, 3, 4, 4, 4, 4, 2, 1, 2, 2];
+let SEEN: f64[15] = [1.6, 6.5, 3, 14, 3.5, 7.5, 3.5, 4.5, 4.5, 1, 4, 2, 1.5, 2, 2];
 // What the hand does after t seconds.
 fn played(kind: i32, t: f64) -> kosmos::Hands {
     var h = kosmos::Hands { .. };
@@ -204,8 +208,12 @@ fn play(software: bool, kind: i32, seconds: f64, clock: f64) -> i32 {
     for go in 60 { if !kosmos::aim() || !phone::begin() { break; } stone::picture(rays::Share { .. }, stone::Extra { bounces: 65536, .. }, true, false); phone::end(); }
     stone::keep_light = false;
     save(str("play", kind, "_right"));
-    phone::trouble(text);
     print(text);
+    text.clear(); phone::trouble(text);
+    let much = LATE[kind]; let ugly = SEEN[kind];
+    if 100 * late / k > much { text.append(str(" too often late, at most ", much, " % is fine here.")); }
+    if clean.seen / j > ugly { text.append(str(" not clean, at most ", ugly, " % SEEN is fine here.")); }
+    if text.len > 0 { print("   WRONG:", text); }
     phone::gpu_close();
-    return 0;
+    return if text.len > 0 { 1 } else { 0 };
 }

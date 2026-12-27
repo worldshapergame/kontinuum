@@ -38,23 +38,29 @@ In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On you
 
 **In 0.1.2 new pixels borrowed light from the pixel beside them. That was a mistake:** on your phone it [pulled shadows along](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches) when you turned. **Since 0.1.4 nothing borrows light.** Each new place asks the sun itself, and once more when its stone has become fine.
 
-This is still only the direct light of one sun. Bounced light comes in Stage 1.
+**Since Stage 1 light bounces** (`shaders/stone/bounce.comp`). So a hole that you carve is lit by its own walls, and the shaded side of a hill by the ground around it.
 
-- Some go to the sun or a lamp. That gives real shadows.
+- Some rays go to the sun. That gives real shadows.
 - Some bounce. Where they land, they read the remembered light. So light bounces on and on, over several pictures, without extra rays.
-- They go first where the light is least certain.
+- About a tenth of the work for rays goes into it: one ray for a block of 8 x 8 pixels, and not for each block in each picture.
+- Each block remembers what it got, about 60 rays, and takes that along when you move. Blocks beside it help when they see stone of the same distance and slope.
+- Where no block fits, at the edge of a small thing, a pixel takes what a slope gets from sunny ground around it. That is a guess.
 
-**4. It splits like everything else.**
+**In the shade and at night** only the sky shines. It is much brighter here than in truth, as if your eye had waited in the dark for a while. One side of it is brighter, as our own sky is with the band of our galaxy. So you can see shapes there, too. The whole picture gets brighter in the dark and darker in the light, as an eye does.
+
+**The sun** is a true ball of light, 0.5 degrees wide. From so far away that it is smaller than a pixel, it is drawn as a point that gets dimmer. That point is the only thing in the picture that no ray found.
+
+**4. It splits like everything else.** *(Not built yet. In Stage 1 all blocks are 8 x 8.)*
 Light starts in blocks of 8 x 8 pixels. A block splits only where the light changes: at edges and shadow borders. An even wall stays in large blocks.
 
-**5. Clean and enlarge.**
+**5. Clean and enlarge.** *(Not built yet. The picture is enlarged softly, without a filter.)*
 A small filter and an upscaler make the final picture. Qualcomm gives one away as open source (Game Super Resolution 2, BSD licence).
 
 ## From a hand's length to a galaxy
 
 - A ray gets wider with distance and stops at larger cells. So a galaxy costs no more per pixel than a stone.
 - Most of space is empty. A short list says which size levels hold anything, so a ray jumps over the empty ones.
-- Every node knows how much light comes from everything inside it. A far galaxy is one light. Come closer and it splits into arms, then stars, then a sun with planets.
+- *(Later, with more suns:)* Every node knows how much light comes from everything inside it. A far galaxy is one light. Come closer and it splits into arms, then stars, then a sun with planets.
 - Step lengths are counted in cells of the current size, not in metres. In metres, the phone's numbers would overflow at such distances.
 
 ## What we take from Specter

@@ -1,4 +1,4 @@
-// Stage 0 without a phone: the same tests on a computer, without a window. For tests/run.py; its speed says nothing about a phone.
+// Without a phone: the tests on a computer, without a window. For tests/run.py; its speed says nothing about a phone. Those of Stage 1 are in src/stone_check.goose.
 import std;
 import phone;
 import rays;

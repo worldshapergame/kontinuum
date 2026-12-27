@@ -11,7 +11,7 @@ import trial;
 import walk;
 import kosmos;
 
-let VERSION = "0.1.8";
+let VERSION = "0.2.0";
 let IN_TIME = 0.0125;                       // seconds: later than this after the one before, a picture missed its 120th of a second
 let BUDGET = 8.333;
 let CLEAN = 10.0;                           // per cent of the picture in blotches (rays::Match): so few are hard to see while it moves

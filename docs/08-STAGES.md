@@ -111,13 +111,45 @@ These lines in the report are the answers:
 
 ## Stage 1: The endless stone
 
-It starts when the speed is solved on your phone and you say so.
+**State: built as version 0.2.0. It waits for your phone.** [How it is played](13-KOSMOS-MODE.md), [all numbers](11-PHONE-MEASUREMENTS.md#version-020-the-endless-stone).
 
 The smallest thing that proves the engine.
 
 - **In it:** one bare planet with a sun. Zoom from a grain of its ground out to galaxy distance. Our path tracer. Carve and add. Save as a tiny kosmos. The detail control.
 - **You test:** zoom in until you are tired of it. Zoom out to space. Carve something, close the game, open it again. Look at the file size.
 - **Good when:** 120 FPS after ten minutes, no end to the zoom, no loading, a file of a few KB.
+
+| Goal | State |
+| --- | --- |
+| 120 FPS after ten minutes | **Only your phone can say it.** Here I played ten minutes with the times that your phone reported: @TEN@ |
+| No end to the zoom | Down to 10^-1177 metres, up to 10^27. So there is an end, but it takes 22 minutes of holding + to reach it |
+| No loading | None. The only wait is about a second when a kosmos opens |
+| A file of a few KB | A new kosmos has 79 bytes, one with 306 strokes 6.4 KB |
+| Carved things are still there | Tested in the game itself: carved, closed, opened again, the same picture |
+
+### Your part
+
+1. Tap **New kosmos**. Hold **+** until you are tired of it. Then hold **−** until the planet is a ball, and longer, until you see only black.
+2. Tap **To my body**.
+3. Tap **Carve** and pull a finger over the ground. Then **Add**. Zoom into what you made, and carve something tiny inside it.
+4. Tap **Back** and open the same kosmos again. Is everything there? How large is the file?
+5. Play for **ten minutes** in one go. Then tap **Report** and paste it here.
+
+The report begins with the answer: **"Does it hold 120?"** It says YES when 99 of 100 pictures came in time, and only after ten minutes.
+
+Tell me about:
+
+- **Stutter**, above all while you carve and when you zoom quickly.
+- **Softness:** while everything rushes past, the picture gets smaller, down to half. It should be sharp again a moment after you stop. Is that all right for you?
+- **The speed of the zoom:** 3 doublings a second with + and −. Too slow, too fast?
+- **The brush:** is a ball of 7 of 100 of the screen's height the right size?
+- **Blotches or black dots**, and where.
+
+### What is not in it
+
+- Only this planet and this sun. So a galaxy away there is nothing to see but rings that say where they are. More of them come in Stage 9.
+- No undo, no brush sizes, no colours. That is Stage 2.
+- Nothing falls. What you add in the air stays there.
 
 ## Stage 2: Building
 

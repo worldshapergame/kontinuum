@@ -4,6 +4,7 @@
   phone.py on                 starts the phone (needs Linux with /dev/kvm, 3 GB of memory, 3 GB in the temporary folder). It ends by itself 20 minutes after its last use
   phone.py check [folder]     installs build/kontinuum-check-emulator.apk, runs the whole check, takes pictures on the way and saves the report
   phone.py leave              starts the check, goes to the home screen in the middle, comes back, and starts it again
+  phone.py kosmos [folder]    the owner's test of Stage 1: a new kosmos, carves, adds, closes it, opens it again, zooms in and out. Takes pictures on the way
   phone.py off                ends the phone and deletes everything about it
 
 Its graphics chip is made of software, so the speeds say nothing about a real phone.
@@ -242,6 +243,58 @@ def check(folder):
     print(text)
 
 
+def words_on(phone):
+    phone.shell('uiautomator dump /sdcard/ui.xml')
+    return [w.replace('&#10;', ' / ') for w in re.findall(r'text="([^"]+)"', phone.shell('cat /sdcard/ui.xml'))]
+
+
+def kosmos(folder):
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+    phone.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
+    phone.shell(f'pm clear {APP}; logcat -c; am start -W -n {APP}/.HomeActivity')
+    time.sleep(2)
+
+    def look(name):
+        phone.shot(folder / f'{name}.png')
+        said = phone.log()
+        if re.search(r'Fatal signal.*kontinuum\)|FATAL EXCEPTION[\s\S]{0,300}kontinuum', said):
+            raise RuntimeError(said[-6000:])
+        print(f'{name}:', ' | '.join(words_on(phone)))
+
+    look('1-home')
+    phone.tap('New kosmos')
+    time.sleep(12)
+    look('2-new')
+    phone.tap('Carve')
+    phone.shell('input swipe 200 900 520 980 2500')
+    time.sleep(4)
+    look('3-carved')
+    phone.tap('Add')
+    phone.shell('input swipe 200 1100 520 1180 2500')
+    time.sleep(4)
+    look('4-added')
+    phone.tap('Look')
+    phone.shell('input keyevent BACK')
+    time.sleep(2)
+    look('5-closed')
+    phone.shell(f'am force-stop {APP}; am start -W -n {APP}/.HomeActivity')     # really from the file, not from what is still in memory
+    time.sleep(2)
+    phone.tap(next(w for w in words_on(phone) if w.startswith('Kosmos ')))
+    time.sleep(12)
+    look('6-again')
+    phone.shell('input swipe 546 1422 546 1422 6000')                           # + held
+    time.sleep(3)
+    look('7-closer')
+    phone.shell('input swipe 546 1526 546 1526 14000')                          # - held
+    time.sleep(3)
+    look('8-farther')
+    phone.tap('To my body')
+    time.sleep(9)
+    look('9-back')
+    phone.tap('Back')
+
+
 def leave():
     phone = device()
     phone.begin()
@@ -268,6 +321,8 @@ if __name__ == '__main__':
         switch_off()
     elif args[:1] == ['check']:
         check(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
+    elif args[:1] == ['kosmos']:
+        kosmos(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
     elif args == ['leave']:
         leave()
     else:

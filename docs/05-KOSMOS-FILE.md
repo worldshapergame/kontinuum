@@ -19,6 +19,25 @@ The file does not store what the world looks like. It stores **what your hands d
 
 A new kosmos is **under 1 KB**.
 
+## Built in Stage 1
+
+A new kosmos is **79 bytes**. Three strokes make it about 200 to 600 bytes, depending on how long they are.
+
+| What | Size |
+| --- | --- |
+| A name, versions and a sum that finds broken files | 12 bytes |
+| Where your body and your eye are and where they look | about 65 bytes |
+| A stroke with 24 points on average, made here by a trembling hand | **20 bytes** |
+| 306 of them | 6.8 KB |
+
+- **It is `kosmos/<name>.kosmos` in the app's own folder** (`native/keep.inc`, `native/files.c`). Each number is guessed from those before it, and only the surprise is written down. So calm strokes cost less than wild ones.
+- **When it is kept:** one second after a stroke ends, every 20 seconds for the place of your eye, and when you leave. It happens beside the game, so no picture waits for it.
+- **A long, slow stroke costs more:** a point is kept for each quarter of the ball's radius.
+- **Strokes at any depth cost the same.** Only the first one in a new place needs all its digits: about 9 bytes for each 10,000,000 times you zoomed in.
+- **Broken files are found:** 200 of 200 that I damaged on purpose. The broken one is kept beside the new one, as `.broken`. A file of a newer version is never touched.
+
+Not built yet: the journal, forgetting what is gone, finding what repeats, and folding (below).
+
 ## Does it fit? I measured it
 
 I made artificial strokes, like a trembling hand, and packed them (`evidence/strokes.py`):

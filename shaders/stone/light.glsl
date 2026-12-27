@@ -3,6 +3,8 @@
 vec3 stone_of(uint l) { return vec3(0.30, 0.285, 0.265) + float(l >> 22 & 7u) * vec3(0.011, 0.0105, 0.010); }
 const vec3 SUNLIGHT = vec3(1.0, 0.95, 0.88);
 const vec3 STARLIGHT = vec3(0.0016, 0.0019, 0.0025);        // what comes from an empty sky. Truly it is a million times less than the sun, but an eye that waits in the dark sees it
+// One side of the sky is brighter: there lies the band of our galaxy. So you see the shape of a stone in the shade, too, and the hole that you carve there
+vec3 starlight(vec3 n) { return STARLIGHT * (1.0 + 0.8 * dot(n, vec3(-0.36, 0.48, -0.8))); }
 // Bright light presses the film together, dark light passes nearly as it is. The screen itself shows about the square of what it gets.
 vec3 shown(vec3 light) { return sqrt(light / (1.0 + 0.4 * light)); }
 

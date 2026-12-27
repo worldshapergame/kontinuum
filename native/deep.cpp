@@ -742,18 +742,26 @@ bool k_stroke_on(void) {
     Stroke &s = strokes[stroke_count - 1];
     Place v;
     from_home(s, touch, v);
-    int32_t p[3];
-    double far = 0;
-    for (int i = 0; i < 3; i++) {
-        double x = in_units(v.x[i], grid_of(s.size));
-        if (!(fabs(x) < 1e9)) return false;
-        p[i] = (int32_t)lround(x);
-        double d = (double)p[i] - s.points[s.many - 1][i];
-        far += d * d;
+    double to[3];
+    for (int i = 0; i < 3; i++) { to[i] = in_units(v.x[i], grid_of(s.size)); if (!(fabs(to[i]) < 1e9)) return false; }
+    bool grew = false;
+    for (int go = 0; go < 5; go++) {
+        const int32_t *last = s.points[s.many - 1], *before = s.points[s.many > 1 ? s.many - 2 : 0];
+        double way[3], step[3], off = 0;
+        for (int i = 0; i < 3; i++) { way[i] = to[i] - last[i]; step[i] = last[i] - before[i]; }
+        const double far = dot3(way, way);
+        if (far < 4) return grew;                                          // not even a quarter of its radius away
+        // One more step like the last one costs almost nothing in the file. So it is taken whenever it lies on the way, exact to one step of the grid, an eighth of the radius
+        const double along = dot3(step, way) / far;
+        for (int i = 0; i < 3; i++) off = fmax(off, fabs(step[i] - way[i] * fmin(along, 1)));
+        int32_t p[3];
+        if (s.many > 1 && along > 0 && off <= 1 && go < 4) for (int i = 0; i < 3; i++) p[i] = last[i] + (int32_t)step[i];
+        else if (s.many > 1 && far < 16 && dot3(step, step) > far && along * far > 0.8 * sqrt(far * dot3(step, step))) return grew;      // it will soon be there
+        else for (int i = 0; i < 3; i++) p[i] = (int32_t)lround(to[i]);
+        add_point(s, p);
+        grew = true;
     }
-    if (far < 4) return false;                                             // not even a quarter of its radius away
-    add_point(s, p);
-    return true;
+    return grew;
 }
 double k_stroke_off(int32_t what) {
     if (stroke_count < 2) return 1e9;

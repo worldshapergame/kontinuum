@@ -39,7 +39,7 @@ void main() {
             float ground = 0.15 * (1.0 - dot(n, up)) * max(dot(up, SUN), 0.0);
             around.x = mix(max(around.x, ground), around.x, sum * 5.0);
         }
-        colour = stone_of(s.y) * (SUNLIGHT * ((s.y & LIT) != 0u ? max(dot(n, SUN), 0.0) : 0.0) + SUNLIGHT * vec3(1.0, 0.95, 0.88) * around.x + STARLIGHT * around.y);
+        colour = stone_of(s.y) * (SUNLIGHT * ((s.y & LIT) != 0u ? max(dot(n, SUN), 0.0) : 0.0) + SUNLIGHT * vec3(1.0, 0.95, 0.88) * around.x + starlight(n) * around.y);
     }
     vec3 out_ = shown(colour * control.bright);
     if (is_sky(s.y)) out_ = max(out_, vec3(1.0, 0.97, 0.92) * far_sun(vec2(pixel) + 0.5));

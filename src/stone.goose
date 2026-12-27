@@ -8,7 +8,6 @@ import deep;
 import hold;
 namespace stone;
 
-let BOUNCE_PART = 6; let PARTS = 8;         // what `picture` measures: new stone for windows and strokes, move, settle, rays, light, make, bounced light, colour
 let LEVELS = 12;                            // a band has so many sizes of nodes
 
 struct Push {                               // the same words as `Push` in shaders/stone/bands.glsl
@@ -38,7 +37,6 @@ var collect_now: bool = false;              // and that begins in the next pictu
 var fresh_halves: i32 = 1;                  // 1: the tree begins anew in the next picture
 var tree: i32 = 0; var drift: i32 = 0;
 var finer_at: i32 = 0;
-
 
 var scarce: bool = false;                   // for tests: as little memory for each pixel as on the phone
 fn open(software: bool) -> bool {
@@ -117,7 +115,8 @@ let AT_MAKE = 16; let AT_RAY = 32; let AT_SUN = 48; let AT_FILL = 96; let AT_THI
 struct Extra { finer: i32, collect: i32 = 0, bounces: i32 = 0, levels: i32 = 4096, zoom_at: i32 = -1, hand_at: i32 = -1 }           // finer: groups of 64 rays that make a finer band ready. collect: nodes that move to the other memory. bounces: of 65536 tiles, how many look for light. levels: at most so many nodes at once for strokes. zoom_at, hand_at: two pixels, x | y << 16: what do they see?
 
 var keep_light: bool = false;               // a fresh picture still knows what bounced off before: for the tests
-// The next picture, after `aim`. fresh: there is no picture before. tell: counts steps.
+// The next picture, after `aim`. The clock of the chip is read between its nine parts: windows and strokes, move, settle, rays, light, bounced light, make, colour, enlarge.
+// fresh: there is no picture before. tell: counts steps.
 fn picture(share: rays::Share, extra: Extra, fresh: bool, tell: bool) {
     let w = &rays::world;
     var p = push();
@@ -205,7 +204,13 @@ let FULL = 0.6;                             // from here on, what matters moves 
 let COLLECT = 3000;                         // so many nodes in each picture: on the phone it should take about 0.4 ms
 let BOUNCE_WORK = 1.6;                      // a ray for bounced light, with its light ray, in rays
 
-fn seven(ms: const f64[:]) -> f64[7] { return [ms[1], ms[2], ms[3] + ms[5], ms[4], ms[6], ms[7], ms[8] + ms[0]]; }
+fn seven(ms: const f64[:]) -> f64[7] {
+    levels = if ms[0] > levels { ms[0] } else { levels + (ms[0] - levels) * 0.06 };
+    return [ms[1], ms[2], ms[3] + ms[5], ms[4], ms[6], ms[7], ms[8]];
+}
+var levels: f64 = 0;                        // ms for windows that move and stone that the hand changes, lately
+var hand_soon: bool = false;                // a finger has just come down. The stone changes three pictures later, and what that takes is known three more pictures later: too late
+let FOR_HAND = 1.8;                         // so this is kept free for it, in ms
 // For hold::learned: rays for other things are work, too.
 fn count_of(t: const Told&) -> rays::Count {
     var c = t.count;
@@ -234,6 +239,7 @@ fn tend(t: const Told&) {
 }
 // How much the next picture may do.
 fn share(h: hold::Hold&, extra: Extra&) -> rays::Share {
+    hold::aside = if hand_soon { max(levels, FOR_HAND * hold::goal / 7) } else { levels };
     let s = hold::choose(h);
     let work = (if s.room > 0 { s.room as f64 } else { 2.0 * rays::world.pixels }) / 1.2 / (1 - hold::elsewhere) / BOUNCE_WORK;      // in rays, all together
     let tiles = rays::world.pixels / 64.0;

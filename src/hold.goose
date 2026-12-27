@@ -1,4 +1,4 @@
-// Stage 0: holds 120 pictures a second. After each finished picture it learns what a pixel, a ray and a new node of the tree cost on this chip, now.
+// Holds 120 pictures a second, for both stages. After each finished picture it learns what a pixel, a ray and a new node of the tree cost on this chip, now.
 // Then it decides how much the next picture may do: how many rays, how large the voxels, how large the picture. It can always do less; it never waits.
 import std;
 import math;
@@ -34,7 +34,8 @@ var elsewhere: f64 = 0;
 // Stage 1 also moves much faster: a whole picture may be new. So there it may become smaller for a moment, and leave out more, but it is never late.
 var smallest: f64 = 0.75;                   // of the largest width: 384 of 512, however slow the chip is
 var needed: f64 = 0.6;                      // at least this share of the rays that a good picture needs, even if it comes late
-fn as_before() { full = -1; places = 0; elsewhere = 0; smallest = 0.75; needed = 0.6; }       // for Stage 0
+var aside: f64 = 0;                         // ms that this picture needs for something else: stone that the hand changes, windows that move
+fn as_before() { full = -1; places = 0; elsewhere = 0; aside = 0; smallest = 0.75; needed = 0.6; }       // for Stage 0
 
 struct Hold {
     known: bool = false,
@@ -98,7 +99,7 @@ fn least_work(h: const Hold&) -> f64 { 2.2 * h.holes + FILL * h.fills + 0.25 * m
 // ms for a picture of this width with that.
 fn least_ms(h: const Hold&, width: i32) -> f64 {
     let n = pixels_of(width);
-    return h.last + min(h.node * min(h.asked, limit(h)), LEAST_NODES * goal) + n * (h.pixel + h.ray * least_work(h));
+    return h.last + aside + min(h.node * min(h.asked, limit(h)), LEAST_NODES * goal) + n * (h.pixel + h.ray * least_work(h));
 }
 
 // Voxels grow when more new detail is asked for than fits, the more the faster, and shrink again slowly.
@@ -135,13 +136,13 @@ fn choose(h: Hold&) -> rays::Share {
         rays::set_size(width);
     }
 
-    let need = h.last + rays::world.pixels * (h.pixel + h.ray * least_work(h));
+    let need = h.last + aside + rays::world.pixels * (h.pixel + h.ray * least_work(h));
     h.for_nodes = clamp((goal - need) / goal, LEAST_NODES, FOR_NODES);
     let nodes = limit(h);
     h.fine = finer(h.fine, h.asked, nodes);
 
     let n = rays::world.pixels as f64;
-    let others = h.last + h.node * min(h.asked, nodes) + n * h.pixel;             // ms for everything but rays
+    let others = h.last + aside + h.node * min(h.asked, nodes) + n * h.pixel;             // ms for everything but rays
     let good = least_work(h) * n;
     var can = max((goal - others) / h.ray, good);                                 // work for rays
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.

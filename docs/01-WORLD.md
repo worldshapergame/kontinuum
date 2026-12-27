@@ -40,9 +40,10 @@ Voxels get larger only for the moments when 120 FPS needs it, and return to one 
 ## The tree (instead of chunks)
 
 - The whole cosmos is one tree. Every cell splits into 4 x 4 x 4 smaller cells, again and again.
-- One tree node is 12 bytes: which of its 64 cells hold something, and where to find them. In the app of Stage 0 it has 16, with a colour and a slope for each node.
+- One tree node is 12 bytes: which of its 64 cells hold something, and where to find them. In the app it has 16, with a slope, and 4 more for how bright it is.
 - No world chunks, no render distance, no last level.
 - In memory there is only the part that someone can notice now. When you zoom in, cells split. When you leave, they are forgotten, because the rule can make them again.
+- **How it forgets, since Stage 1:** there are two memories for the tree. When one is more than half full, what you can still see moves to the other one, some thousand nodes in each picture. Then they change places. Nothing stops for it.
 
 I measured this with a planet that has relief at every size (`evidence/`):
 
@@ -52,11 +53,22 @@ I measured this with a planet that has relief at every size (`evidence/`):
 
 ## How big and how small
 
-- A place is three whole numbers of 256 bits each.
-- The largest place is about 4 x 10^28 metres, some 45 times the width of the observable universe.
-- The smallest step is about 7 x 10^-49 metres, far below anything physics has a name for.
+**Built in Stage 1** (`native/deep.cpp`):
+
+- A place is three whole numbers with as many digits as the place needs, at most 4,224 binary ones.
+- The largest place is about 10^29 metres away, farther than light has ever travelled.
+- The smallest step is about 10^-1230 metres. The plan was 10^-49, but more digits turned out to cost almost nothing: each picture still needs less than a third of a millisecond on the processor.
 - It is one constant in the source. A mod can make it longer, so there is no true end.
 - The graphics chip never sees these huge numbers. It gets places relative to your eye, one size level at a time. That is why nothing shakes far from the start point.
+
+**One size level at a time** means:
+
+- Around your eye lie up to 7 trees, one inside the other. We call them **bands**. Each covers 256 times more than the one before, and its smallest cells are 256 times larger.
+- A ray begins in the band where the stone is, and goes on into the next one where that ends. The seams between bands cannot be seen: the tests compare the pictures.
+- When you zoom in, the next finer band is made ready before you need it. So there is no loading.
+- Each band has 24 binary digits, and a phone can calculate with those exactly.
+
+**The rule of the ground** has waves from 64 km down, each half as long as the one before, without an end. It is the ground of Stage 0 with more waves below it. The upper ones are straight lines at the size of a grain, so they are added up once for each picture and not for each pixel.
 
 ## Zoom: your view and your hand
 
