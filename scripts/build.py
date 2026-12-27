@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds Stage 0 of Kontinuum, the check of the phone. Everything it needs is fetched in fixed versions (tools/pins.json).
+"""Builds Kontinuum: the check of the phone (Stage 0) and the endless stone (Stage 1), in one app. Everything it needs is fetched in fixed versions (tools/pins.json).
 
   build.py              the app for the phone: build/kontinuum-check.apk
   build.py emulator     the same app for the virtual phone of a PC (x86-64): build/kontinuum-check-emulator.apk
@@ -192,6 +192,9 @@ def papers():
         out.update({f'source/{f.relative_to(ROOT).as_posix()}': f.read_bytes() for f in files_in(ROOT / folder)})
     goose = part('goose-source')
     out['licences/Goose.txt'] = (goose / 'LICENSE').read_bytes()
+    notice = (part('ndk') / 'NOTICE.toolchain').read_text(errors='replace')                  # of the C++ library, which is a part of our libraries
+    first = notice.index('The LLVM Project is under the Apache License v2.0 with LLVM Exceptions')
+    out['licences/LLVM.txt'] = notice[first:notice.index('\n====', notice.index('LLVM Exceptions to the Apache 2.0 License', first))].encode()
     out['licences/TinyCC.txt'] = (goose / 'third_party/tinycc/COPYING').read_bytes()
     out.update({f'source/tinycc/{f.relative_to(goose / "third_party/tinycc").as_posix()}': f.read_bytes() for f in files_in(goose / 'third_party/tinycc')})
     return out

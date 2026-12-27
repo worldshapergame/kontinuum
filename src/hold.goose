@@ -137,10 +137,13 @@ fn choose(h: Hold&) -> rays::Share {
     let good = least_work(h) * n;
     var can = max((goal - others) / h.ray, good);                                 // work for rays
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
-    let late = (if for_light > 0 { LATE - 0.1 } else { LATE }) * hold::goal;
+    let late = (if for_light > 0 { LATE - 0.17 } else { LATE }) * hold::goal;
     // Zooming tears the picture far more than walking does. There it is better that some new pixels wait a little longer: every picture is in time, however fast the fingers are.
     let kosmos = for_light > 0;
-    if others + can * h.ray > late { can = max((late - others) / h.ray, (if kosmos { 0.2 } else { 0.6 }) * good); }
+    if others + can * h.ray > late {
+        let least = if kosmos { min(0.16 * good, (1.09 * hold::goal - others) / h.ray) } else { 0.6 * good };          // in the kosmos never so much that the picture would miss the screen
+        can = max(max((late - others) / h.ray, least), 0.03 * good);
+    }
     can = max(can - FILL * h.fills * n, 0.5 * can);                               // the cracks are filled whatever happens
     let light = for_light * can * clamp(can / good, 0.3, 1);                      // rays for the light around: a steady part, it may never stop. But new places come first
     can -= light;
@@ -150,5 +153,5 @@ fn choose(h: Hold&) -> rays::Share {
     let poor = clamp(0.7 * left / max(h.poor * n, 1), 0.02, 1);
     left = max(left - poor * h.poor * n, 0);
     let again = clamp(left / n / (1 + 4 * h.lent), 0.5 * AGAIN, MOST_AGAIN);
-    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (can * 1.2) as! i32, light: light as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING || (kosmos && (holes < 1 || h.asked > 1.3 * nodes)), .. };
+    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (can * (if kosmos { 1.1 } else { 1.2 })) as! i32, light: light as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING || (kosmos && (holes < 1 || h.asked > 1.3 * nodes)), .. };
 }

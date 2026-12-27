@@ -4,6 +4,8 @@
   phone.py on                 starts the phone (needs Linux with /dev/kvm, 3 GB of memory, 3 GB in the temporary folder). It ends by itself 20 minutes after its last use
   phone.py check [folder]     installs build/kontinuum-check-emulator.apk, runs the whole check, takes pictures on the way and saves the report
   phone.py leave              starts the check, goes to the home screen in the middle, comes back, and starts it again
+  phone.py kosmos [minutes]   plays the endless stone: zooms with two fingers, carves, adds, kills the app, opens it again and compares, goes out to space and home, walks. Then so many
+                              minutes of play. Pictures in build/phone
   phone.py off                ends the phone and deletes everything about it
 
 Its graphics chip is made of software, so the speeds say nothing about a real phone.
@@ -14,6 +16,7 @@ import re
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -199,6 +202,50 @@ class Device:
         self.tap('Start the check')
 
 
+    # Two fingers. Android's own `input` knows only one, so these are raw events, written into the touch screen as its driver would.
+    def touch_screen(self):
+        self.adb('root', check=False)
+        time.sleep(2)
+        self.adb('wait-for-device')
+        for block in re.split(r'add device \d+: ', self.shell('getevent -pl', check=False))[1:]:
+            if 'multi_touch_1"' in block:
+                self.touch = block.split('\n')[0].strip(), *(int(re.search(rf'ABS_MT_POSITION_{a}.*?max (\d+)', block).group(1)) for a in 'XY')
+                return
+        raise RuntimeError('no touch screen found')
+
+    def pinch(self, start, end, times=1, middle=(0.5, 0.55), move=(0, 0), seconds=0.5):
+        """start, end: how far the fingers are apart, as parts of the width. move: so far they go together."""
+        name, wide, high = self.touch
+        event = lambda kind, code, value: struct.pack('<qqHHi', 0, 0, kind, code, value)
+        for _ in range(times):
+            steps, line = max(int(seconds / 0.04), 2), ''
+            for i in range(steps + 2):
+                t, data = min(i / steps, 1), b''
+                for finger in range(2):
+                    data += event(3, 0x2f, finger)
+                    if i == 0:
+                        data += event(3, 0x39, int(time.time() * 10) % 60000 + finger)
+                    if i > steps:
+                        data += event(3, 0x39, -1)
+                    else:
+                        x, y = middle[0] + move[0] * t + (finger - 0.5) * (start + (end - start) * t), middle[1] + move[1] * t
+                        data += event(3, 0x35, int(x * wide)) + event(3, 0x36, int(y * high)) + event(3, 0x3a, 50)
+                if i == 0 or i > steps:
+                    data += event(1, 0x14a, int(i == 0))
+                line += "printf '%s' > %s; sleep 0.03; " % (''.join('\\%03o' % b for b in data + event(0, 0, 0)), name)
+            self.shell(line)
+
+    def pixels(self):
+        """(width, height, bytes): four bytes for each pixel."""
+        raw = self.adb('exec-out', 'screencap', raw=True)
+        wide, high = struct.unpack('<II', raw[:8])
+        return wide, high, raw[-wide * high * 4:]
+
+    def words(self):
+        self.shell('uiautomator dump /sdcard/ui.xml')
+        return [w.replace('&#10;', '\n') for w in re.findall(r'text="([^"]+)"', self.shell('cat /sdcard/ui.xml'))]
+
+
 def device():
     now = state()
     if not now:
@@ -258,6 +305,138 @@ def leave():
     phone.shell(f'am force-stop {APP}')
 
 
+def kosmos(minutes, folder):
+    phone, wrong = device(), []
+    folder.mkdir(parents=True, exist_ok=True)
+    files = f'/data/data/{APP}/files'
+
+    def right(is_so, what):
+        print('  right:' if is_so else '  WRONG:', what, flush=True)
+        if not is_so:
+            wrong.append(what)
+
+    def open_it():
+        phone.shell(f'logcat -c; am start -W -n {APP}/.CheckActivity')
+        time.sleep(1.5)
+        phone.tap('Open the kosmos')
+        time.sleep(9)
+
+    def said():
+        """What stands at the top right: (how wide the picture is, strokes, bytes), and all of it."""
+        for _ in range(5):
+            text = next((w for w in phone.words() if 'picture is' in w), '')
+            m = re.search(r'picture is (.+) wide[\s\S]*?(\d+) strokes?, the file has ([\d.]+) (bytes|KB)', text)
+            if m:
+                return (m.group(1), int(m.group(2)), round(float(m.group(3)) * (1000 if m.group(4) == 'KB' else 1))), text
+            time.sleep(1)
+        raise RuntimeError('no words on the screen: ' + phone.log()[-2000:])
+
+    def differs(a, b):
+        """How many of 100 points of the ground, between the buttons, are another brightness now?"""
+        wide, high = a[:2]
+        at = [(y * wide + x) * 4 + 1 for y in range(high * 35 // 100, high * 60 // 100, 3) for x in range(wide // 20, wide * 3 // 4, 3)]
+        return 100 * sum(abs(a[2][i] - b[2][i]) > 40 for i in at) / len(at)
+
+    phone.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
+    phone.touch_screen()
+    phone.shell(f'pm clear {APP}')
+    open_it()
+    begin, text = said()
+    phone.shot(folder / 'kosmos-0-start.png')
+    right(begin[1] == 0 and begin[2] < 200 and begin[0].endswith(' m'), f'a new kosmos: {begin}')
+
+    phone.pinch(0.2, 0.8, 3)
+    time.sleep(3)
+    near, text = said()
+    phone.shot(folder / 'kosmos-1-near.png')
+    phone.pinch(0.2, 0.8, 9)
+    time.sleep(4)
+    nearer, text = said()
+    phone.shot(folder / 'kosmos-2-nearer.png')
+    right(len({begin[0], near[0], nearer[0]}) == 3, f'two fingers come closer: {begin[0]}, {near[0]}, {nearer[0]}')
+    phone.tap('Home')
+    time.sleep(9)
+    home, text = said()
+    right(home[0] == begin[0], f'and the way home: {home[0]}')
+
+    phone.tap('Carve')
+    phone.shell('input swipe 200 900 500 1000 700')
+    phone.tap('Add')
+    phone.shell('input swipe 200 1200 480 1250 700')
+    time.sleep(8)
+    two, text = said()
+    phone.shot(folder / 'kosmos-3-carved.png')
+    size = int(phone.shell(f'stat -c %s {files}/my.kosmos'))
+    right(two[1] == 2 and size == two[2] and size < 400, f'carved once, added once: {two[1]} strokes, {size} bytes on the disk')
+    phone.shell('input swipe 380 760 560 800 500')
+    before = phone.pixels()
+    phone.shell(f'kill -9 $(pidof {APP})')
+    print('   killed. On the disk:', ' '.join(phone.shell(f'cd {files}; stat -c "%n %s" *').split()))
+    time.sleep(1)
+    open_it()
+    time.sleep(6)
+    after = phone.pixels()
+    three, text = said()
+    phone.shot(folder / 'kosmos-4-opened-again.png')
+    right(three[1] == 3, f'killed at once after the third stroke and opened again: {three[1]} strokes, {three[2]} bytes')
+    off = differs(before, after)
+    right(off < 8, f'the same picture as before: {off:.1f} % of the points differ')
+
+    phone.pinch(0.8, 0.2, 9)
+    time.sleep(3)
+    far, text = said()
+    phone.shot(folder / 'kosmos-5-from-above.png')
+    phone.pinch(0.8, 0.2, 8)
+    time.sleep(3)
+    farther, text = said()
+    phone.shot(folder / 'kosmos-6-space.png')
+    right(len({home[0], far[0], farther[0]}) == 3, f'and out: {far[0]}, {farther[0]}')
+    phone.tap('Home')
+    time.sleep(9)
+    phone.tap('Look')
+    phone.shell('input swipe 500 900 250 850 600')
+    time.sleep(3)
+    phone.shot(folder / 'kosmos-7-home.png')
+    right(said()[0][0] == begin[0], 'home again')
+
+    pid, begun, k, most = phone.shell(f'pidof {APP}').strip(), time.time(), 0, 0
+    while time.time() - begun < minutes * 60:
+        way = k % 10
+        if way in (0, 5): phone.shell('input swipe 500 800 200 850 900')
+        elif way in (1, 6): phone.shell('input swipe 124 1476 124 1420 2500')                     # the stick
+        elif way == 2: phone.pinch(0.2, 0.8, 4)
+        elif way == 3: phone.tap('Carve'); phone.shell('input swipe 200 900 500 1000 700')
+        elif way == 4: phone.pinch(0.5, 0.5, 1, move=(0.2, 0.05))                                  # around the place between them
+        elif way == 7: phone.tap('Add'); phone.shell('input swipe 200 1000 420 800 700')
+        elif way == 8: phone.pinch(0.8, 0.2, 9); phone.tap('Look')
+        else: phone.tap('Home'); time.sleep(4)
+        k += 1
+        if k % 10 == 0:
+            memory = int((re.search(r'TOTAL PSS:\s+(\d+)', phone.shell(f'dumpsys meminfo {APP}', check=False)) or re.search(r'(0)', '0')).group(1)) // 1024
+            most = max(most, memory)
+            now, text = said()
+            print(f'   {(time.time() - begun) / 60:.1f} min: {memory} MB, ' + text.replace('\n', ' | '), flush=True)
+    if minutes:
+        log = phone.log()
+        right(phone.shell(f'pidof {APP}').strip() == pid and 'Fatal signal' not in log, f'{minutes} minutes of play, {k} gestures, without a stop. At most {most} MB')
+        phone.shot(folder / 'kosmos-8-played.png')
+        now, text = said()
+        phone.shell(f'am force-stop {APP}')
+        time.sleep(1)
+        open_it()
+        again, text = said()
+        right(again[1] == now[1], f'closed and opened: {again[1]} strokes, {again[2]} bytes')
+    phone.tap('Back')
+    time.sleep(3)
+    phone.tap('Walk around')
+    time.sleep(6)
+    phone.shot(folder / 'kosmos-9-walk.png')
+    right(any('m/s' in w for w in phone.words()), 'walk mode still opens after it')
+    phone.shell(f'am force-stop {APP}')
+    print(f'{len(wrong)} wrong' if wrong else 'all right')
+    return 1 if wrong else 0
+
+
 if __name__ == '__main__':
     args = sys.argv[1:]
     if args[:1] == ['--guard']:
@@ -270,5 +449,7 @@ if __name__ == '__main__':
         check(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
     elif args == ['leave']:
         leave()
+    elif args[:1] == ['kosmos']:
+        sys.exit(kosmos(float(args[1]) if len(args) > 1 else 0, build.BUILD / 'phone'))
     else:
         sys.exit(__doc__)

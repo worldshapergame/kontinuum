@@ -182,6 +182,7 @@ public class KosmosActivity extends WalkActivity {
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) waits = free.isEmpty() ? null : free.get(0);
         if (!drawing && waits != null && free.contains(waits) && waits.moved) {
             pen = waits;
+            waits = null;                                        // else it would leave a dab where it goes up, too
             drawing = true;
             touch(0, pen.fromX / w, pen.fromY / h, SIZES[size], mode == CARVE);
         }

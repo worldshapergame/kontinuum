@@ -19,6 +19,8 @@ The file does not store what the world looks like. It stores **what your hands d
 
 A new kosmos is **under 1 KB**.
 
+**Built in Stage 1, with real code:** a new kosmos has 125 bytes. 40 long strokes, 319 pieces of line, have 1,156 bytes: 29 for each stroke. Places are kept as differences with as many bits as they need, so a stroke on an atom costs as much as one on a mountain. Copies, burns and rubble come in later stages.
+
 ## Does it fit? I measured it
 
 I made artificial strokes, like a trembling hand, and packed them (`evidence/strokes.py`):
@@ -61,4 +63,6 @@ No method can keep endless, all-different detail in 10 MB. That is a law of math
 
 - A new file is written completely before the old one is replaced. A crash or an empty battery cannot destroy a kosmos.
 - Every change is added at once in a small journal, so at most the last moment is lost.
+- Both are built since Stage 1 and tested: 3,192 damaged or cut files were all noticed, a journal that ends in the middle loses only its last stroke, and 20 strokes made while the file was being written were all kept.
+- A damaged file is put aside and never deleted.
 - Old rule versions stay in the game. So an old kosmos looks the same after an update.

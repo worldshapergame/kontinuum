@@ -52,7 +52,7 @@ The knob stops at the ring, as in Trivox, but your finger may go on.
 - **The sun comes along,** so it never gets dark.
 - **Hills are up to about 1.5 km high.** Hold ▲ for some seconds before you go fast, or you race through the inside of them.
 - **The highest place is 98 km up.** The cube that holds the stone ends there.
-- **The finest detail is half a millimetre.** Endless zoom is Stage 1.
+- **The finest detail is half a millimetre.** [The endless stone](13-THE-ENDLESS-STONE.md) has no such limit. Its stick and arrows are those of walk mode.
 - **A short stop now and then.** The memory for the stone holds 128 MB. When it is nearly full, the stone is made anew around you, usually in about a quarter of a second.
 
 ## What changed in 0.1.8
@@ -71,5 +71,9 @@ The knob stops at the ring, as in Trivox, but your finger may go on.
 
 - **The stick follows the camera.** Until 0.1.4, forward was a fixed direction of the world, and turning the camera did not change your way. That was my mistake: the stick was never turned with the camera.
 - **The speed goes on growing beyond the ring.** Until 0.1.4 the distance counted only up to the ring.
+
+## What changed in 0.2.0
+
+- **Nothing you can feel.** The endless stone uses the same stick, arrows and speeds, so that part of the code is shared now. The tests of Stage 0 give the same numbers as before.
 
 The code: `src/walk.goose`, `native/walk.c`, `android/java/WalkActivity.java`.

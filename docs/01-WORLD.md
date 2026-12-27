@@ -43,6 +43,7 @@ Voxels get larger only for the moments when 120 FPS needs it, and return to one 
 - One tree node is 12 bytes: which of its 64 cells hold something, and where to find them. In the app of Stage 0 it has 16, with a colour and a slope for each node.
 - No world chunks, no render distance, no last level.
 - In memory there is only the part that someone can notice now. When you zoom in, cells split. When you leave, they are forgotten, because the rule can make them again.
+- **How it forgets, built in Stage 1:** the memory has two halves. When one is 55 % full, new cells go into the other one, and what rays still meet moves there, too, a little in each picture. After about half a second everything that is still seen has moved, and the old half is free. No picture waits for it.
 
 I measured this with a planet that has relief at every size (`evidence/`):
 
@@ -57,6 +58,8 @@ I measured this with a planet that has relief at every size (`evidence/`):
 - The smallest step is about 7 x 10^-49 metres, far below anything physics has a name for.
 - It is one constant in the source. A mod can make it longer, so there is no true end.
 - The graphics chip never sees these huge numbers. It gets places relative to your eye, one size level at a time. That is why nothing shakes far from the start point.
+
+**Built in Stage 1.** Around the eye lie windows, one inside the other, each a cube of 2^32 steps and 65,536 times larger than the one inside it. A ray begins in the finest one that it needs and goes over into the next one when it has gone far. So a way from a grain of sand to another galaxy has 14 windows, and in each of them the ordinary numbers of the chip are exact enough. The processor does the exact sums with 256 bits, once for each picture and not for each pixel.
 
 ## Zoom: your view and your hand
 

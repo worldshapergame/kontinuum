@@ -38,13 +38,15 @@ In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On you
 
 **In 0.1.2 new pixels borrowed light from the pixel beside them. That was a mistake:** on your phone it [pulled shadows along](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches) when you turned. **Since 0.1.4 nothing borrows light.** Each new place asks the sun itself, and once more when its stone has become fine.
 
-This is still only the direct light of one sun. Bounced light comes in Stage 1.
+**Since Stage 1 light also goes from stone to stone.** Each piece of the tree remembers how much light comes to it, how many rays said so and from where most of it came. In each picture about 13 of 100 rays leave from tiles of 4 x 4 pixels that know least, in a random way, and ask what they meet: is it in the sun, and what does it remember itself? So light bounces on and on, without more rays. A new piece begins with what its larger piece knew.
 
 - Some go to the sun or a lamp. That gives real shadows.
 - Some bounce. Where they land, they read the remembered light. So light bounces on and on, over several pictures, without extra rays.
 - They go first where the light is least certain.
 
-**4. It splits like everything else.**
+**At every distance, built in Stage 1.** The sun, the dark side, the faint light of the stars and the galaxy, and an eye that gets used to the dark. When a light ray meets stone that is not made yet, it goes on behind it and takes the best guess, and it asks again soon.
+
+**4. It splits like everything else.** (Not built yet: tiles are always 4 x 4 pixels.)
 Light starts in blocks of 8 x 8 pixels. A block splits only where the light changes: at edges and shadow borders. An even wall stays in large blocks.
 
 **5. Clean and enlarge.**

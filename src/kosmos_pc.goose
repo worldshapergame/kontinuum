@@ -80,9 +80,11 @@ fn check(software: bool, only: i32, fine: f64) -> i32 {
     var wrong: i32 = 0;
     kosmos::fresh_kosmos();
     if only == 9 { wrong += ready(); }
-    if only == 8 { if !kosmos::start_stone() { return 1; } for i in 60 { if !one(rays::Share { check: 1024, wishes: rays::world.room / 158, fine: 2, light: rays::world.room / 100, .. }, i == 0) { return 1; } kosmos::learn(newest(), 0.1); if i == 1 || i == 3 || i == 7 || i == 15 || i == 59 { save(str("start", 100 + i, ".rgba")); say(str(i + 1), against_cast(8)); } } }
     if only == 7 { wrong += quick_strokes(); }
-    if only >= 200 { wrong += replay(only / 100 - 2, (only % 100) / 10.0); }
+    if only >= 2000 { loud = true; wrong += replay((only % 1000) / 100, (only % 100) / 10.0); }
+    else if only >= 200 { wrong += replay(only / 100 - 2, (only % 100) / 10.0); }
+    if only == 60 { wrong += ten_minutes(10, 1); }
+    if only == 61 { wrong += ten_minutes(1, 1); }
     if only == 0 { wrong += look_around(); }
     if only >= 10 && only < 20 { wrong += from_height(only - 10); }
     if only >= 20 && only < 60 { wrong += from_depth(only - 20); }
@@ -241,6 +243,58 @@ fn carving() -> i32 {
     return wrong;
 }
 
+// Ten minutes of play, picture by picture, with the prices of the phone: looking around, walking, zooming in for ten seconds, carving there, zooming out to space, turning there, the way home,
+// walking. The same every minute, always on the same kosmos. After four minutes the pretend phone is hot and has 80 % of its speed, after seven minutes 65 %. Does it stay in time, does the
+// memory last, does the picture stay right, how large does the file get? `fast`: only every so many-th second of each part, for a quick look.
+fn ten_minutes(minutes: i64, part: f64) -> i32 {
+    hold::for_light = kosmos::FOR_LIGHT;
+    if !kosmos::start_stone() { return 1; }
+    rays::set_size(hold::least_size());
+    let ways: i64[9] = [0, 2, 4, 0, 6, 5, 1, 9, 3];
+    let seconds: f64[9] = [6, 8, 10, 4, 3, 14, 5, 5, 5];
+    var h = hold::Hold { .. };
+    var cost: f64[56] = [0; 56]; var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];
+    var k = 0; var wrong: i32 = 0;
+    let begun = phone::now();
+    for minute in minutes {
+        var sums: f64[>..] = []; var late = 0; var missed = 0; var behind = 0.0; var fine = 0.0; var width = 0.0; var far = 0.0; var worst = 0.0; var most_used = 0.0; var deep = 1e300; var high = 0.0;
+        let clock = if minute < 4 { 1.0 } else if minute < 7 { 0.8 } else { 0.65 };
+        for s in 9 {
+            if ways[s] == 9 { kosmos::home(); }
+            let many = (seconds[s] * 120 * part) as i64;
+            var part_late = 0; var part_most = 0.0; let part_missed = missed;
+            for i in many {
+                if k >= 4 { let n = (k - 3) & 7; hold::learned(h, cost[n * 7..n * 7 + 7], kosmos::for_hold(kosmos::told_of(rays::world.turn - 3)), pixels[n], rooms[n]); }
+                let share = hold::choose(h);
+                if ways[s] == 9 { kosmos::tick(1.0 / 120); } else { act(ways[s], if ways[s] == 6 { i * 180 / max(many - 40, 1) } else { i }); }
+                if !one(share, k == 0) { return 1; }
+                let t = newest(); let n = rays::world.pixels as f64;
+                kosmos::learn(t, 1.0 / 120);
+                let ms = kosmos::on_phone(t, share.wishes, n);
+                var sum = 0.0;
+                for x, j in ms { cost[(k & 7) * 7 + j] = x / clock; sum += x / clock; }
+                pixels[k & 7] = n; rooms[k & 7] = if share.room > 0 { share.room } else { 1e9 };
+                if sum > 11 && k > 4 { print("   slow: way ", ways[s], " picture ", i, " ", sum, " parts ", ms, " rays ", t.count.rays, " load ", t.count.load, " searched ", t.searched, " wishes ", t.count.wishes, " may ", share.wishes, " copied ", t.copied, " edits ", t.changed, " phase ", kosmos::memory.phase, " middle ", kosmos::tell(5)); }
+                if k > 4 { sums.push(sum); if sum > 8.333 { late += 1; part_late += 1; } part_most = max(part_most, sum); behind = max(behind + sum - 8.333, 0); if behind > 8.333 { missed += 1; behind = 0; } }
+                fine += h.fine; width += rays::world.width; most_used = max(most_used, hold::used()); deep = min(deep, kosmos::tell(5)); high = max(high, kosmos::tell(10));
+                k += 1;
+            }
+            let c = against_cast(16); far += c.far; if c.far > worst { worst = c.far; }
+            print("  way ", ways[s], ": late ", 100.0 * part_late / many, " % slowest ", part_most, " missed ", missed - part_missed, " far ", c.far, " memory ", 100 * hold::used(), " phase ", kosmos::memory.phase, " voxel ", h.fine, " now at ", kosmos::tell(5));
+        }
+        let n = max(sums.len, 1) as f64;
+        var text: u8[>..] = [];
+        text.append(str("minute ", minute + 1, " of play:"));
+        let v = [clock, n, numbers::middle(sums), numbers::at_share(sums, 0.99), numbers::at_share(sums, 1), 100 * late / n, missed, width / n, fine / n, far / 9, worst, 100 * most_used];
+        let t: const u8[:][12] = [" speed of the chip ", " pictures ", " ms ", " 99 of 100 below ", " slowest ", " late % ", " missed ", " width ", " voxel ", " | by far from the exact ray while moving % ", " worst ", " | memory % "];
+        for x, j in v { text.append(t[j]); numbers::put(text, x, 2); }
+        text.append(str(" halves changed ", kosmos::memory.turns, " | from ", deep, " m to ", high, " m, strokes ", kosmos::strokes(), " file ", kosmos::file_bytes(), " bytes | here ", (phone::now() - begun) as i64, " s"));
+        print(text);
+        if 100 * late / n > 8 || missed > 0 || worst > 25 { wrong = 1; }
+    }
+    return wrong;
+}
+
 // How long is it from nothing to a good picture? The game never shows a loading screen.
 fn ready() -> i32 {
     if !kosmos::start_stone() { return 1; }
@@ -326,6 +380,7 @@ fn differ(a: const f64[:], b: const f64[:]) -> Seen {
     let all = 100.0 / (w * h);
     return Seen { s.visible * all, s.blotches * all, s.small * all, s.middle * all / 100 };
 }
+var loud: bool = false;
 fn replay(way: i64, seconds: f64) -> i32 {
     hold::for_light = kosmos::FOR_LIGHT;
     if !kosmos::start_stone() { return 1; }
@@ -348,6 +403,7 @@ fn replay(way: i64, seconds: f64) -> i32 {
         let ms = kosmos::on_phone(t, s.wishes, n);
         var sum = 0.0;
         for x, j in ms { sum += x; cost.push(x); if i > 3 { parts[j] += x; } }
+        if loud && i > 3 && sum > 8.0 { print("   late ", i, ": ", sum, " parts ", ms, " holes ", t.count.holes, " poor ", t.count.poor, " rays ", t.count.rays, " load ", t.count.load, " suns ", t.count.suns, " searched ", t.searched, " bounces ", t.bounces, " wishes ", t.count.wishes, " may ", s.wishes, " room ", s.room, " light ", s.light, " ray ms ", h.ray, " edits ", t.changed); }
         told.push(t); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
         { let c = t.count; let all = [c.holes, c.poor, c.cracks, c.fills, c.checks, c.suns, c.scouts, c.lent, c.missing, t.searched]; for x, j in all { kinds[j] += 100 * x / n; } }
         for j in 9 { here[j] += phone::ms(j as! i32); }

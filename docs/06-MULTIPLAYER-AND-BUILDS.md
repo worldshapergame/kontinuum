@@ -19,6 +19,7 @@
 - Goose is an open-source language by Wouter van Oortmerssen (Apache-2.0). Agon uses version 2026.6, and so do we.
 - It becomes C, so the same game code runs on Android, Windows and Linux.
 - **Goose:** the game, the world, solids, saving, multiplayer, mods.
+- **C++:** since Stage 1 the exact places, the brush and the file (`native/kosmos.cpp`, `native/file.cpp`), because numbers of 256 bits are quick and simple there.
 - **C:** a thin layer for Vulkan, window, touch, sound and network. Goose has no ready parts for these. The innermost loops of the solids may also be C, if that proves faster.
 - **Shaders (GLSL):** everything on the graphics chip: rays, light, flow, new detail.
 
@@ -44,6 +45,9 @@ python3 scripts/build.py          the app for the phone
 python3 tests/run.py              the ray tests, on a graphics chip made of software
 python3 tests/run.py swift        the same with another compiler (also: newer, checked, large)
 python3 tests/run.py replay       the moving parts, with the times that your phone reported
+python3 tests/run.py kosmos       the endless stone: exact places, the file, pictures from 10^-38 m to space
+python3 tests/run.py kosmos replay  its moving parts, with the prices of your phone
+python3 tests/run.py kosmos 1060 ten minutes of play
 python3 tests/phone.py on         a virtual phone with Android 16
 python3 tests/phone.py check      the whole check on it
 ```

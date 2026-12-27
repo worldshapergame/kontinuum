@@ -2,7 +2,9 @@
 
 A physics and building game with no largest and no smallest thing, for phone and PC. Written in Goose. By Brainiac.
 
-**Now:** Stage 0, a small app that checks the phone. On 26 December 2026 version 0.1.2 ran on the real phone at **120 pictures a second** with the real stone. But the picture was small (256 x 560 pixels), and it smeared where something was seen for the first time.
+**New: Stage 1, the endless stone, version 0.2.0.** One bare ball of stone with a sun. Zoom in to 10^-38 m and out to 5 x 10^27 m without a stop, carve and add, and find it all again in a file of a few hundred bytes. [How to play it](docs/13-THE-ENDLESS-STONE.md). It is built and tested on this side, and [it waits for a test on the real phone](docs/08-STAGES.md#stage-1-the-endless-stone).
+
+**Stage 0,** a small app that checks the phone. On 26 December 2026 version 0.1.2 ran on the real phone at **120 pictures a second** with the real stone. But the picture was small (256 x 560 pixels), and it smeared where something was seen for the first time.
 
 **Version 0.1.4 repairs that:** stone is made before it comes into view, light is not copied any more, and the picture has at least 384 x 840 pixels. In a replay with the phone's own costs, blotches in a fast turn fell from 57.2 to 16.0 %.
 
@@ -37,6 +39,7 @@ A physics and building game with no largest and no smallest thing, for phone and
 10. [Sources](docs/10-SOURCES.md)
 11. [What your phone measured](docs/11-PHONE-MEASUREMENTS.md)
 12. [Walk mode](docs/12-WALK-MODE.md)
+13. [The endless stone](docs/13-THE-ENDLESS-STONE.md)
 
 **[Your answers to the four questions](docs/QUESTIONS.md)**
 

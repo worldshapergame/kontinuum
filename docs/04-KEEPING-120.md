@@ -58,7 +58,14 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 - **Since 0.1.8 the ground's own rule fills the pixels that open while you walk.** That costs about a fifth of a ray, by my count. So rays are left for what is truly new.
 - If a picture would come too late for the screen, a few of the newest pixels at the edge wait for the next one.
 
-**3. Least noticed first.** Fast-moving areas, dark areas, far things and the edge of the screen lose detail first. What you hold or look at loses it last.
+**In the kosmos (Stage 1) the time comes first, always.** Zooming can make the whole picture new, again and again, which walking and turning never do. So there:
+
+- new places may wait as long as it takes, whole tiles of 8 x 8 pixels in turn, so that none waits longer than the others
+- 13 % of the work for rays goes to the light from stone to stone, less when much is new
+- new detail may take up to 40 % of the time after a zoom, because a ray without stone can only guess. Where stone is missing, the ray asks the rule itself where the ground is. That costs more than a ray through made stone, but the place is right from the first picture on
+- when the phone gets warm, the goal of 7.0 ms goes down by up to 14 %, long before Android makes the chip slower
+
+**3. Least noticed first.** (Not built yet.) Fast-moving areas, dark areas, far things and the edge of the screen lose detail first. What you hold or look at loses it last.
 
 **4. Watches the heat.** Android can say how close the phone is to slowing down. We lower detail gently before that happens.
 

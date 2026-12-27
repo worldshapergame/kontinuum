@@ -232,7 +232,7 @@ fn on_phone(t: Told, wishes: f64, pixels: f64) -> f64[7] {
     out[0] += 0.08 + (if t.changed > 0 { 0.2 + t.changed * NODE_NS * ns } else { 0.0 });
     out[2] = (out[2] + t.searched * SEARCH_NS * ns) * WINDOW;
     out[3] = (out[3] + t.bounces * BOUNCE * 137.0 * ns) * WINDOW;
-    out[4] += min(c.wishes as f64, wishes) * (NODE_NS - 390) * ns + (if memory.phase == 1 { 0.05 + t.copied * 60.0 * ns } else if memory.phase == 2 { 0.1 } else { 0.0 });
+    out[4] += min(c.wishes as f64, wishes) * (NODE_NS - 390) * ns + (if memory.phase == 1 { 0.05 + min(t.copied as f64, COPIES * share_of_room()) * 120.0 * ns } else if memory.phase == 2 { 0.1 } else { 0.0 });
     out[5] = (SHADE_NS + TILE_NS / 16) * pixels * ns;
     return out;
 }

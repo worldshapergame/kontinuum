@@ -111,13 +111,28 @@ These lines in the report are the answers:
 
 ## Stage 1: The endless stone
 
-It starts when the speed is solved on your phone and you say so.
+**State: built as version 0.2.0. It waits for your phone.** [How to play it](13-THE-ENDLESS-STONE.md), [all numbers](11-PHONE-MEASUREMENTS.md#version-020-the-endless-stone).
 
 The smallest thing that proves the engine.
 
 - **In it:** one bare planet with a sun. Zoom from a grain of its ground out to galaxy distance. Our path tracer. Carve and add. Save as a tiny kosmos. The detail control.
 - **You test:** zoom in until you are tired of it. Zoom out to space. Carve something, close the game, open it again. Look at the file size.
 - **Good when:** 120 FPS after ten minutes, no end to the zoom, no loading, a file of a few KB.
+
+| Good when | State |
+| --- | --- |
+| No end to the zoom | Built. From 10^-38 m to 5 x 10^27 m without a stop, and compared with an exact ray all the way. Beyond that the numbers of 256 bits end |
+| No loading | Built. The first picture is a whole one, there is no loading screen |
+| A file of a few KB | Built. A new kosmos has 125 bytes, 40 long strokes have 1.2 KB |
+| 120 FPS after ten minutes | **Only your phone can say it.** Here it is calculated with the prices that your phone reported, for ten minutes of play and with a chip that gets hot: [the numbers](11-PHONE-MEASUREMENTS.md#ten-minutes-of-play) |
+
+### Your part
+
+1. Open the app and tap **"Open the kosmos"**. [All controls](13-THE-ENDLESS-STONE.md#the-controls).
+2. Zoom in with two fingers until you are tired of it. Zoom out until the stone is a point. Tap "Home".
+3. Carve something and add something, close the app completely, open it again. Is everything there? Look at the size of the file at the top right.
+4. Play for ten minutes. Then read me the words at the top right: pictures a second, and how many of 100 in time.
+5. Tell me about: stutter, stripes and grains when you move fast, how the light looks, a phone that gets warm, and whether the brush does what your finger wants.
 
 ## Stage 2: Building
 
