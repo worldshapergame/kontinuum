@@ -8,11 +8,11 @@ A physics and building game with no largest and no smallest thing, for phone and
 - **carve and add stone** at every size, with one finger.
 - **leave and come back:** all of it lies in one tiny file. 200 strokes take about 5 KB.
 
-| Where you start | Carved and added with a finger | The planet from 10,000 km |
-| --- | --- | --- |
-| ![Where you start](pictures/start.jpg) | ![Carved with a finger](pictures/carved.jpg) | ![The planet, zoomed out](pictures/planet.png) |
+| Where you start | Carved and added with a finger | Added stone | The planet from 10,000 km |
+| --- | --- | --- | --- |
+| ![Where you start](pictures/start.jpg) | ![Carved with a finger](pictures/carved.jpg) | ![Balls of added stone, half in shadow](pictures/added.jpg) | ![The planet, zoomed out](pictures/planet.png) |
 
-The first two show the app on a virtual phone, which is much slower than a real one, so they are coarse. The planet is a picture in the size of a real phone, made by the test on a computer.
+The first two show the app on a virtual phone, which is much slower than a real one, so they are coarse. The other two have the picture size of a real phone. The test made them on a computer.
 
 It waits for a test on the real phone. [What it can do, and your part](docs/08-STAGES.md#stage-1-the-endless-stone). [All numbers](docs/11-PHONE-MEASUREMENTS.md).
 

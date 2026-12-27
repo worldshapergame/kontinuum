@@ -13,7 +13,7 @@ Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). 
 | No end to the zoom | From 10^-1114 to 10^30 metres. While it zooms, a person could see a mistake in 0 to 1 % of the pixels, at the worst place in 4.3 % |
 | No loading | No loading screen anywhere. Before the first picture the app works for 0.3 seconds, and **5 pictures later everything is fine and lit** |
 | A file of a few KB | 46 bytes when new, 4.9 to 7.0 KB with 200 strokes |
-| 120 pictures a second | 6.0 to 7.1 ms for a picture, calculated. The slowest: 8.1. The limit is 8.33. Only while you carve, 2 of 100 come late |
+| 120 pictures a second | 5.6 to 7.1 ms for a picture, calculated. The slowest: 8.1. The limit is 8.33. Only while you carve, 2 of 100 come late |
 | The same after ten minutes | The memory stays below 72 % after ten minutes of flying. **Heat only your phone can show** |
 
 ### Walking, looking and turning, with the new light
@@ -22,14 +22,14 @@ The same replay as for 0.1.8: pictures of 384 x 840, 120 a second, each with as 
 
 | Small blotches | 0.1.8 | 0.2.0, in the light of 0.1.8 | 0.2.0, as you see it | Time for a picture, calculated | Slowest of 100 | Late |
 | --- | --- | --- | --- | --- | --- | --- |
-| Standing still | 0.5 % | **0.0 %** | 0.1 % | 5.68 ms | 6.07 ms | 0 % |
-| Slow, 0.9 m/s | 2.1 % | **0.6 %** | 2.2 % | 6.04 ms | 6.85 ms | 0 % |
-| Jog, 2.5 m/s | 2.8 % | **1.4 %** | 3.9 % | 6.31 ms | 7.22 ms | 0 % |
-| Sprint, 8 m/s | 2.8 % | **1.3 %** | 3.1 % | 6.53 ms | 7.81 ms | 0 % |
-| Walking fast, after 1.5 s | not measured | **2.4 %** | 4.9 % | 6.52 ms | 7.73 ms | 0 % |
-| Looking around, after 2 s | 4.9 % | **2.9 %** | 7.0 % | 6.46 ms | 7.57 ms | 0 % |
-| Turning fast, after 1 s | 5.6 % | **5.0 %** | 9.6 % | 7.13 ms | 8.10 ms | 0 % |
-| Carving without a pause, 2.5 s, then half a second of rest | no hand yet | **1.8 %** | 3.6 % | 6.72 ms | 8.48 ms | 2.0 % |
+| Standing still | 0.5 % | **0.0 %** | 0.1 % | 5.62 ms | 6.01 ms | 0 % |
+| Slow, 0.9 m/s | 2.1 % | **0.7 %** | 2.5 % | 6.14 ms | 6.72 ms | 0 % |
+| Jog, 2.5 m/s | 2.8 % | **1.4 %** | 3.8 % | 6.37 ms | 7.18 ms | 0 % |
+| Sprint, 8 m/s | 2.8 % | **1.2 %** | 2.9 % | 6.52 ms | 7.85 ms | 0 % |
+| Walking fast, after 1.5 s | not measured | **2.1 %** | 4.4 % | 6.62 ms | 7.69 ms | 0 % |
+| Looking around, after 2 s | 4.9 % | **3.1 %** | 7.1 % | 6.46 ms | 7.63 ms | 0 % |
+| Turning fast, after 1 s | 5.6 % | **4.8 %** | 9.3 % | 7.12 ms | 8.09 ms | 0 % |
+| Carving without a pause, 2.5 s, then half a second of rest | no hand yet | **1.8 %** | 3.4 % | 6.65 ms | 8.55 ms | 2.0 % |
 
 "Small blotches" are patches of 4 x 4 pixels that are too bright or too dark, in per cent of the picture, as [below for 0.1.8](#in-short-1). The first four are after one second.
 
@@ -62,7 +62,8 @@ At each depth it zooms on for 9 doublings, 4 in a second, with the work that a p
 
 - **"Exact"** means: a slow program with exact numbers looks at 64 places of the picture. Is the stone there, and does the sun shine there? Where ground is more than 10^9 times farther away than what is below you, only "stone or not" counts, and the light: no step that you take there can show how far it is.
 - **At 10^-12 metres it is the worst.** There finer waves rise while you zoom and put lit ground in the shadow. It was 7.9 % at first. Now [news about light spreads](02-LIGHT.md#how-it-works).
-- **In the app you zoom up to 8 doublings a second.** I tried that, too, with the work of your phone: 0.1 seconds after you stop, only 0.5 % of the picture is still coarse.
+- **In the app you zoom up to 8 doublings a second.** I tried that, too, with the work of your phone, down to ten sizes between 10^-2 and 10^-120 metres. In the moment you stop, a person sees 0.0 to 2.7 % wrong. After 0.8 seconds: 0.0 to 0.8 %.
+- **If you stop inside a shadow** after such a fast zoom, the weak light in it is not right yet: half of the picture is too dark at first, 24 % after a quarter of a second, 4 % after half a second, 1.5 % after one second. It looks like an eye that gets used to the dark.
 - **The processor** works out where the eye is beside the graphics chip. Here on a PC: 0.2 ms at 10^-60 metres, 0.8 ms at 10^-1100. Deep down one picture sometimes had to do the work of a hundred, up to 20 ms, when there were few pictures or the zoom was fast. Now the work is spread as fast as the eye moves, and the slowest took 3.5 ms. Your phone is slower, but it has 8.33 ms for it.
 
 ### The hand and the file
@@ -78,7 +79,7 @@ At each depth it zooms on for 9 doublings, 4 in a second, with the work that a p
 
 The flight of the "Test" button, all ten minutes, with small pictures and a small memory of 16 MB. It flies over the ground, zooms in to 10^-14 metres and out to 10^8.
 
-- **7.6 million new nodes** were made, more than seven times what fits into that memory.
+- **7.7 million new nodes** were made, more than seven times what fits into that memory.
 - The memory was 50 to 71 % full, **in the last minutes no fuller than in the first**.
 - After ten minutes the last picture was right in every pixel, stone and light.
 
@@ -87,28 +88,28 @@ The flight of the "Test" button, all ten minutes, with small pictures and a smal
 | Test | What it compares | Result |
 | --- | --- | --- |
 | Four views, small and two of them in the size of your phone | every pixel with a second, slow way to find the stone, and 64 pixels with exact numbers | all right |
-| Four pretend phones: normal, slow, warm, little memory | does the detail control keep the time? | 97.3 to 100 % of the pictures in time. **Looking around quickly is the hardest** |
+| Four pretend phones: normal, slow, warm, little memory | does the detail control keep the time? | 96.0 to 100 % of the pictures in time. **Looking around quickly is the hardest** |
 | Zoom, 16 places, and 3 more deep down | as in the table above | all right |
 | Hand and file at 3 sizes, one of them in the size of your phone, holes in holes at 4 depths | every stone after closing and opening | all right |
 | The exact numbers alone, 21,588 steps from space to 10^-1114 metres | the quick way with a full calculation | off by less than a millionth of the distance |
-| Memory: three flights of 12 seconds in the size of your phone | is there room, and is the last picture right? | 106 to 114 MB at most, of 128. All right |
+| Memory: three flights of 12 seconds in the size of your phone | is there room, and is the last picture right? | 101 to 115 MB at most, of 128. All right |
 | The same pictures on three different compilers for the test chip | is it the chip, or is it me? | all right |
 | Vulkan's own checker | forbidden calls | none found |
-| The app on the virtual phone: kosmos, walk mode, the check, leaving in the middle, a damaged file | does it do what it should, and what do the pictures look like? | all right before the last change of the hand; it runs again with the finished app |
+| The app on the virtual phone: kosmos, walk mode, the check, leaving in the middle, a damaged file | does it do what it should, and what do the pictures look like? | all right |
 
 To repeat them: `python3 tests/run.py`, `python3 tests/run.py replay`, `python3 tests/phone.py on` and then `kosmos`, `walk`, `check` or `leave`.
 
 ### In the app, on the virtual phone
 
-The app itself, on an Android 16 in a computer. Its graphics chip is made of software and shows 6 to 19 pictures a second.
+The app itself, on an Android 16 in a computer. Its graphics chip is made of software and shows 6 to 12 pictures a second.
 
 | What I did | What happened |
 | --- | --- |
-| Opened the kosmos | Ground, horizon and black sky, all lit, in the first picture. 2.5 seconds on that chip |
-| Held **+** for 18 seconds | From 1.4 metres down to 3 x 10^-9 metres, without a stop |
-| Carved three times, added twice, with the finger | Hole and stone stand there at once, with their shadows. 246 bytes |
-| Went to the home screen, ended the app, opened it again | The same place, the same picture, all five strokes. 154 bytes |
-| Held **−** | Past the planet, the sun and 500,000 light years, to "the farthest place". The planet ends as one point of light |
+| Opened the kosmos | Ground, horizon and black sky, all lit, in the first picture. 3 seconds on that chip |
+| Held **+** for 18 seconds | From 1.4 metres down to 9 x 10^-14 metres, without a stop |
+| Carved three times, added twice, with the finger | Hole and stone stand there at once, with their shadows. 294 bytes |
+| Went to the home screen, ended the app, opened it again | The same place, all five strokes. 181 bytes. The ground behind them had been lit before and lay in shadow now, which is right: before, that slow chip still showed [old light](#what-is-not-perfect) |
+| Held **−** | Past the planet, the sun and all galaxies, 10^14 light years, to "the farthest place". The planet ends as one point of light |
 | Opened the app for the first time | It says what it waits for until the ground is there |
 | Changed two bytes of the file | It is put aside, a new kosmos begins, and the app says so |
 | Tapped **Test** | Flew for a minute (ten on a real phone), then stood where it was before, and the report was there |
@@ -136,9 +137,9 @@ The app itself, on an Android 16 in a computer. Its graphics chip is made of sof
 ### What is not perfect
 
 - **A sudden fast turn** still shows blotches for a moment, as above.
-- **Where you zoom into a shadow,** it is dark at first. Your eye opens within a second or two.
+- **Where you zoom into a shadow,** it is dark at first. The light in it is right after about a second, as above.
 - **At the edge of the numbers,** at 10^-1114 metres, the zoom stops, and the app says "the deepest place".
-- **On a very slow chip** (5 to 15 pictures a second, as the virtual phone) dots stand in the picture for some seconds after a very fast zoom: old light. The same number of pictures takes your phone a quarter of a second.
+- **On a very slow chip** (5 to 15 pictures a second, as the virtual phone) old light stays for many seconds after a fast zoom: ground that should lie in shadow is still lit. It needs about a hundred pictures. Your phone shows them in less than a second.
 - **The very first start after an update** waits until the phone has translated my programs for its chip. The app says so when it takes longer than a second. I cannot measure it for your phone. After that they lie in a file.
 
 ## Version 0.1.8, blotches while walking

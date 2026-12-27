@@ -292,7 +292,9 @@ fn hand_and_file(place: f64) -> i32 {
         if i == 5 && off / w.room > 12 { print("  WRONG: that is not the place that was saved"); wrong += 1; }
     }
     print("  ", bytes, " bytes for ", strokes, " strokes with ", moves, " moves at 10^", floor(near * log10(2.0) * 10) / 10, " m; the slowest move of the hand took ", floor(slowest * 10000) / 10, " ms");
-    if bytes > 4000 || phone::strokes() != strokes || abs(w.aim.near - near) > 0.1 { print("  WRONG: not the same kosmos: ", phone::strokes(), " strokes, the nearest stone at 2^", w.aim.near, " m and before at 2^", near); wrong += 1; }
+    // The file keeps the place of the eye to a 256th of the way to the stone. So little moves the ground by nothing that one sees, but the smallest waves below lean another way there,
+    // and the estimate of how near the stone is jumps by up to 2^0.2 (measured at 400 places)
+    if bytes > 4000 || phone::strokes() != strokes || abs(w.aim.near - near) > 0.3 { print("  WRONG: not the same kosmos: ", phone::strokes(), " strokes, the nearest stone at 2^", w.aim.near, " m and before at 2^", near); wrong += 1; }
     var text: u8[>..] = [];
     phone::trouble(text);
     if text.len > 0 { print("WRONG: ", text); wrong += 1; }
