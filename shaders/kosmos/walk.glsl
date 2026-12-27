@@ -161,7 +161,7 @@ float whole_way(Found f) { return f.t > 1e29 ? SKY : min(f.t * exp2(16.0 * float
 Found walk_to_sun(vec3 at, vec3 n, vec3 sun, float size, float wide) {
     int f = 0, last = widest(at) < 2097152.0 ? 0 : 1000;
     for (int go = 0; go < 8 && max(widest(at), size) > END; go++) { at *= 1.0 / 65536.0; size *= 1.0 / 65536.0; f++; }
-    uvec3 from = EYE.at[f].xyz + uvec3(ivec3(floor(at + n * (8.0 * size + 3.0))));
+    uvec3 from = EYE.at[f].xyz + uvec3(ivec3(floor(at + n * (11.0 * size + 3.0))));
     Found r = walk(from, f, sun, 0.0, 4.0 * size, wide, SUN_LEVEL, last);
     if (r.t > 1.5e30) { r.t = state.sun_beyond == 1u ? SKY : END; r.missing = state.sun_beyond == 0u; }
     return r;

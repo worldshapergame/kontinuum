@@ -79,7 +79,7 @@ In the report, the line **"Does the stone hold 120?"** is the answer.
 
 ## Stage 0, third part: The clean picture
 
-**State: built as version 0.1.4. It waits for your phone.** [All numbers, and what did not work](11-PHONE-MEASUREMENTS.md#version-014-waiting-for-your-phone).
+**State: built as version 0.1.4, repaired in 0.1.8. It waits for your phone.** [All numbers of 0.1.4](11-PHONE-MEASUREMENTS.md#version-014-the-clean-picture), [all numbers of 0.1.8](11-PHONE-MEASUREMENTS.md#version-018-blotches-while-walking).
 
 | Step | State |
 | --- | --- |
@@ -87,15 +87,16 @@ In the report, the line **"Does the stone hold 120?"** is the answer.
 | 2. Stone is made before it comes into view | Built. In the replay the blotches in the first second of a fast turn fell from 57.2 to 16.0 % |
 | 3. The chip runs at full speed | Built. The app asks Android for it. **Only your phone can show if it obeys** |
 | 4. A larger picture, at least 384 x 840 | Built. It holds 120 only if step 3 works |
-| 5. An honest check | Built. One answer for the stone, one for the moving picture |
+| 5. An honest check | Built. One answer for the stone, one for the moving picture, and since 0.1.8 one for walking |
+| 6. No blotches while you walk | You saw them in 0.1.6. Repaired in 0.1.8: in the replay of a sprint they fell from 12.0 to 2.8 % |
 
-Version 0.1.3 was [walk mode](12-WALK-MODE.md). It is in 0.1.4, too, and its picture got the same repairs.
+Version 0.1.3 was [walk mode](12-WALK-MODE.md), 0.1.5 to 0.1.7 made its steering better. Its picture gets all the repairs, too.
 
 ### Your part
 
-1. Start the check, wait two to three minutes, tap "Copy report" and paste it here.
-2. While it runs, look at **"turning fast"**, most of all at its first second. Is new land clean now, or do you still see blotches?
-3. Then tap **"Walk around"** and turn quickly with your finger. That is the best test for your eyes.
+1. Tap **"Walk around"** and walk: slowly, then a jog, then a sprint. Do you still see blotches on the ground?
+2. Turn quickly with your finger. Is it as clean as before, or better?
+3. Start the check, wait about three minutes, tap "Copy report" and paste it here.
 4. Tell me about: smears, blotches, stutter, sharpness, and a phone that gets warm.
 
 These lines in the report are the answers:
@@ -103,6 +104,7 @@ These lines in the report are the answers:
 - **"Does the stone hold 120?"**
 - **"Is the stone right?"** Only the still views.
 - **"Is it clean while it moves?"** YES, ALMOST or NO.
+- **"Is it clean while it walks?"** The same, new in 0.1.8.
 - **"Does the chip run faster when asked?"** If this says NO and the pictures come late, the picture has to get smaller again, or we find another way. Then I ask you.
 
 **Good when:** 120 holds, the stone is right, and **you** see no smear and no blotches. If the app says ALMOST and you like what you see, it is good.

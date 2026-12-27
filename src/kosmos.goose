@@ -205,7 +205,7 @@ fn zoom(x: f64, y: f64, by: f64) {
 
 // ── The picture ─────────────────────────────────────────────────────────────────────────
 
-struct Pipes { move: i32, settle: i32, thick: i32, ray: i32, sun: i32, scout: i32, plan: i32, make: i32, redo: i32, sweep: i32, drop: i32, beyond: i32, light: i32, bounce: i32, shade: i32, compare: i32, peek: i32 }
+struct Pipes { move: i32, settle: i32, fill: i32, thick: i32, ray: i32, sun: i32, scout: i32, plan: i32, make: i32, redo: i32, sweep: i32, drop: i32, beyond: i32, light: i32, bounce: i32, shade: i32, compare: i32, peek: i32 }
 var pipes: Pipes;
 struct Eye { right: rays::Vec, up: rays::Vec, ahead: rays::Vec, size: f64, width: i32, height: i32, low: i32 }
 var eyes: Eye[64];
@@ -289,11 +289,11 @@ fn open(software: bool) -> bool {
         && phone::buffer(phone::TOLD, 16777216, true) && phone::buffer(phone::CAMERAS, 64 * 160, true)
         && phone::pictures(w.most_width, w.most_height, if software { 240 } else { 960 }, if software { 520 } else { 2080 });
     guard fine else { return false; }
-    pipes = Pipes { move: phone::pipe("k_move"), settle: phone::pipe("k_settle"), thick: phone::pipe("k_thick"), ray: phone::pipe("k_ray"), sun: phone::pipe("k_sun"), scout: phone::pipe("k_scout"),
+    pipes = Pipes { move: phone::pipe("k_move"), settle: phone::pipe("k_settle"), fill: phone::pipe("k_fill"), thick: phone::pipe("k_thick"), ray: phone::pipe("k_ray"), sun: phone::pipe("k_sun"), scout: phone::pipe("k_scout"),
         plan: phone::pipe("k_plan"), make: phone::pipe("k_make"), redo: phone::pipe("k_redo"), sweep: phone::pipe("k_sweep"), drop: phone::pipe("k_drop"), beyond: phone::pipe("k_beyond"), light: phone::pipe("k_light"), bounce: phone::pipe("k_bounce"), shade: phone::pipe("k_shade"),
         compare: phone::pipe("k_compare"), peek: phone::pipe("k_peek") };
     let p = pipes;
-    guard min(min(min(p.move, p.settle), min(p.thick, p.ray)), min(min(min(p.sun, p.scout), min(p.plan, p.make)), min(min(min(p.redo, p.beyond), min(p.sweep, min(p.light, p.bounce))), min(min(p.drop, p.shade), min(p.compare, p.peek))))) >= 0 else { return false; }
+    guard min(min(min(p.move, min(p.settle, p.fill)), min(p.thick, p.ray)), min(min(min(p.sun, p.scout), min(p.plan, p.make)), min(min(min(p.redo, p.beyond), min(p.sweep, min(p.light, p.bounce))), min(min(p.drop, p.shade), min(p.compare, p.peek))))) >= 0 else { return false; }
     guard phone::begin() else { return false; }
     phone::open_picture();
     return phone::end();
@@ -308,7 +308,7 @@ fn learned(h: hold::Hold&, ms: const f64[:], turn: i32, pixels: f64, room: f64) 
     c.load += (2 * jobs) as i64;
     var parts: f64[7] = [0; 7];
     for x, i in ms { parts[i] = x; }
-    let again = phone::word(phone::TOLD, 512 + (turn & 7) as i64 * 16 + 12) as f64;       // what the brush took is no work for pixels: it comes and goes
+    let again = phone::word(phone::TOLD, 512 + (turn & 7) as i64 * 16 + 15) as f64;       // what the brush took is no work for pixels: it comes and goes
     parts[1] = max(ms[1] - again * h.node, 0.5 * ms[1]);
     redone = max(again, redone * 0.95);
     hold::learned(h, parts[..], c, pixels, room);
@@ -404,7 +404,7 @@ fn picture(share: rays::Share, fresh: bool) {
     p.holes = share.holes; p.poor = share.poor; p.check = share.check; p.check_at = w.check_at; p.wishes = share.wishes; p.fine = share.fine as f32;
     p.room = if share.room > 0 { share.room } else { 2 * w.room };
     p.shift_x = rays::shift_x; p.shift_y = rays::shift_y;
-    p.flags = (if fresh { 8 + 16 } else { 8 }) + (if forget_all { 1 } else { 0 });
+    p.flags = (if fresh { 8 + 16 } else { 8 }) + (if forget_all { 1 } else { 0 }) + (if share.half { 256 } else { 0 });
     if forget_all { phone::fill(phone::NODES, 0, 0); phone::fill(phone::LIGHT, 0, 0); phone::then(); }
     phone::stamp();
     phone::fill(phone::BLOCKS, 0x7fffffff, w.pixels); phone::then();
@@ -432,7 +432,8 @@ fn picture(share: rays::Share, fresh: bool) {
     }
     phone::run(q.beyond, p, 1, 1);
     phone::run_counted(q.thick, p, phone::CONTROL, 160); phone::then();
-    phone::run_counted(q.ray, p, phone::CONTROL, 32); phone::then(); phone::stamp();
+    phone::run_counted(q.ray, p, phone::CONTROL, 32); phone::then();
+    phone::run_counted(q.fill, p, phone::CONTROL, rays::FILL_AT); phone::then(); phone::stamp();
     phone::run_counted(q.sun, p, phone::CONTROL, 48); phone::then();
     var l = p;
     l.reach = light_share as f32;

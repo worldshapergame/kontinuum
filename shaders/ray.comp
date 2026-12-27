@@ -13,6 +13,7 @@
 #ifdef KOSMOS
 #include "kosmos/walk.glsl"
 #include "kosmos/rule.glsl"
+#include "kosmos/ground.glsl"
 #define NEAREST nearest_of(near)
 #else
 #include "walk.glsl"
@@ -58,11 +59,15 @@ void main() {
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);
         if (f.t < 1e29) {
 #ifdef KOSMOS
+            float cell = f.shift > 30 ? 2147483648.0 : float(1u << f.shift), off;
+            if (cell < 8.0 * size * f.t && (f.look >> 22 & 7u) != SUN) f.look = on_ground(f.f, d, f.t, max(f.t - 2.0 * cell, 1.0), f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
+            else f.look = fine_look(EYE.at[f.f].xyz + uvec3(ivec3(floor(d * f.t))), f.f, f.look, f.shift, 2.0 * size * f.t);
             float z = whole_way(f) / len;
-            f.look = fine_look(EYE.at[f.f].xyz + uvec3(ivec3(floor(d * f.t))), f.f, f.look, f.shift, 2.0 * size * f.t);
 #else
+            float cell = float(1u << f.shift), off;
+            if (cell < 8.0 * size * f.t) f.look = on_ground(eye, pc.reach, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
+            else f.look = fine_look(eye + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * size * f.t);        // still very coarse: the true ground is too far away to be found from here
             float z = f.t / len;
-            f.look = fine_look(eye + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * size * f.t);
 #endif
             bool hole = (e >> 23 & 1u) != 0u, asks = (e >> 22 & 1u) != 0u;
             bool same = !hole && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - z) < 0.02 * z;

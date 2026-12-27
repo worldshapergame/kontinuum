@@ -18,10 +18,13 @@ A ray walks through the tree and stops at the first full cell that is not larger
 A picture is made in these steps now:
 
 1. **Move.** Every place that the last picture saw goes to the pixel where it is now. If two want the same pixel, the nearer one wins.
-2. **Settle.** Each pixel looks at what it got. Small cracks are closed with the place that was lost there. Real holes and edges get a ray. So do a few old pixels in turn: every pixel is looked at again about once a second.
+2. **Settle.** Each pixel looks at what it got. If two places landed on one pixel, the one that lost goes back beside it. Real holes and edges get a ray. So do a few old pixels in turn: every pixel is looked at again about once a second.
 3. **Look ahead**, since 0.1.4. Some rays go past the edge of the screen, to the side where you turn, and ask for the stone and the light there.
-4. **Rays.** Each starts close to its target, at the depth of its neighbours, and deep in the tree instead of at its root. Where a whole area is new, four thick rays for 8 x 8 pixels go first and find the empty space.
-5. **Light.** Only where it is not known yet.
+4. **Rays.** Each starts close to its target, at the depth of its neighbours, and deep in the tree instead of at its root. Where a whole area is new, four thick rays for 8 x 8 pixels go first and find the empty space. **Since 0.1.8 a ray does not end at the front of a voxel,** but goes on to the true ground behind it.
+5. **Fill**, since 0.1.8. When you walk, the ground in front of you spreads, and new pixels open between the old ones: about 4 of 100 in each picture. The rule that makes the ground also says what lies there. That needs no ray. Where a whole strip is new, every second pixel gets a ray and the others are filled this way.
+6. **Light.** Only where it is not known yet.
+
+**Why the last two matter:** until 0.1.6 a pixel remembered a place slightly in front of the ground, and opened pixels showed a copy of their neighbour. While you turn, nobody sees that. While you walk, both slide over the ground and tear its grain into [soft spots](11-PHONE-MEASUREMENTS.md#version-018-blotches-while-walking).
 
 How right the picture is, was compared pixel by pixel with one where every pixel got its own ray from zero: [the numbers](11-PHONE-MEASUREMENTS.md#run-3-app-012-26-december-2026-from-your-phone-all-numbers-count).
 

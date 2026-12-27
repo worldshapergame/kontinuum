@@ -638,12 +638,12 @@ extern "C" int32_t k_hit(void) { return hit; }
 extern "C" double k_trace(int32_t spot, const double *d, double pixel, double most, int32_t skip) {
     double o[3], x[3], n[3], t = 0;
     for (int k = 0; k < 3; k++) { Long e = spots[spot].at[k]; sub(e, a.at.at[k]); o[k] = to_double(e, a.low); }
-    double last = 0;
+    double last = 0, f = 0, wide = 0;
     for (int go = 0; go < 400; go++) {
         for (int k = 0; k < 3; k++) x[k] = o[k] + d[k] * t;
-        double wide = t * pixel;
+        wide = t * pixel;
         int least = wide > 2 ? (int)floor(log2(wide)) : 1;
-        double f = field(x, least, skip, n, &hit);
+        f = field(x, least, skip, n, &hit);
         if (f < 0.5 * wide || (go == 0 && f <= 0)) {
             if (go == 0) return 0;
             if (f < -wide && t > last) {                            // it went in too far: half the way back, some times
@@ -661,7 +661,7 @@ extern "C" double k_trace(int32_t spot, const double *d, double pixel, double mo
         t += f * 0.6 > 0.5 * wide ? f * 0.6 : 0.5 * wide;
         if (t > most) return -1;
     }
-    return t;
+    return f < 2 * wide ? t : -1;                                       // it only came close to the ground, and goes on into the sky
 }
 
 // ── For the graphics chip ───────────────────────────────────────────────────────────────

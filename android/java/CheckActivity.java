@@ -72,7 +72,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
             report = crash;
             last.edit().putString("report", report).apply();
         }
-        if (report.isEmpty()) showStart("Kontinuum", "Your kosmos: one planet of stone that never ends, inwards and outwards. The check of the phone takes about two minutes and has to run in one go. In walk mode you only look around.", "Start the check"); else showReport(true);
+        if (report.isEmpty()) showStart("Kontinuum", "Your kosmos: one planet of stone that never ends, inwards and outwards. The check of the phone takes about three minutes and has to run in one go. In walk mode you only look around.", "Start the check"); else showReport(true);
     }
 
     // Did the last check end in a crash? The C layer keeps its last step and the report so far in a small file, and empties it when all went well.
@@ -289,7 +289,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     }
 
     private void showInterrupted() {                             // a call came, or the person left: the numbers would be wrong
-        showStart("The check was interrupted", "It has to run in one go, about two minutes. Please start it again.", "Start again");
+        showStart("The check was interrupted", "It has to run in one go, about three minutes. Please start it again.", "Start again");
     }
 
     private void showStart(String what, String why, String start) {

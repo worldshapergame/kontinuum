@@ -20,7 +20,7 @@ Stage 1, the endless stone. `newer`, `swift` and `checked` go with `kosmos`, too
                       (about 25 minutes, in one thread). Without N: a choice of them that takes about two minutes
   run.py kosmos replay [N ...]    as `replay` above, for the endless stone. N: 100 looking around, 200 turning fast, 300 zooming in from standing, 400 zooming out, 500 zooming in at 10^-60 m,
                       600 walking, 700 zooming in from space, 800 zooming in and turning, 900 carving while turning, 1000 and 1100 zooming in and out as fast as the keys
-                      go, 1200 as fast as fingers can, plus tenths of a second
+                      go, 1200 as fast as fingers can, 1300 a sprint, 1400 a jog, 1500 a slow walk, plus tenths of a second
 """
 import concurrent.futures
 import os

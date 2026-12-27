@@ -29,9 +29,9 @@ SHADERS = {                                    # name in the app: file and switc
     'trace_zero': ('trace.comp', 'WAY=1'), 'trace_zero_ask': ('trace.comp', 'WAY=1', 'ASKS'), 'trace_zero_tell': ('trace.comp', 'WAY=1', 'TELL'),
     'trace_last': ('trace.comp', 'WAY=2'), 'trace_last_tell': ('trace.comp', 'WAY=2', 'TELL'),
     'ray': ('ray.comp', 'ASKS'), 'ray_tell': ('ray.comp', 'ASKS', 'TELL'), 'thick': ('thick.comp',), 'thick_tell': ('thick.comp', 'TELL'), 'sun': ('sun.comp', 'ASKS'), 'sun_tell': ('sun.comp', 'ASKS', 'TELL'), 'scout': ('scout.comp', 'ASKS'), 'scout_tell': ('scout.comp', 'ASKS', 'TELL'),
-    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'shade', 'compare', 'ground', 'peek')},
+    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'fill', 'shade', 'compare', 'ground', 'peek')},
     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
-    **{f'k_{n}': (f'{n}.comp', 'KOSMOS', *how) for n, how in (('move', ()), ('settle', ()), ('thick', ()), ('ray', ('ASKS',)), ('sun', ('ASKS',)), ('scout', ('ASKS',)), ('shade', ()), ('compare', ()))},
+    **{f'k_{n}': (f'{n}.comp', 'KOSMOS', *how) for n, how in (('move', ()), ('settle', ()), ('fill', ()), ('thick', ()), ('ray', ('ASKS',)), ('sun', ('ASKS',)), ('scout', ('ASKS',)), ('shade', ()), ('compare', ()))},
     **{f'k_{n}': (f'kosmos/{n}.comp', 'KOSMOS') for n in ('plan', 'make', 'sweep', 'drop', 'beyond', 'light', 'bounce', 'peek')}, 'k_redo': ('kosmos/make.comp', 'KOSMOS', 'REDO'),
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
 }

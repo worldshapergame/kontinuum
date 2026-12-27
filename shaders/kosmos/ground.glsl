@@ -1,0 +1,114 @@
+// Stage 1: from the front of a cell to the stone itself. As in ../relief.glsl since 0.1.8 (docs/11): a point at the wrong distance slides over the ground when the eye moves, and that tears
+// the grain of the stone into soft spots. Here the ground has waves without an end, and strokes of the brush in it.
+#define RAY_TRIES 4
+#define FILL_TRIES 2
+#define NEAR_MOST 6             // so many pieces of strokes may meet at one place. If there are more, the newest count
+
+// One wave at a place of frame f: how it leans, and how high it is there. more: the rest of the place below one unit.
+vec4 wave_at(uvec3 p, uvec3 p1, uvec3 p2, vec3 more, int k, int f) {
+    uvec3 c = corner_below(p, p1, p2, k);
+    vec3 q = inside_grid(p, p1, k) + more * exp2(-float(k)), u = soft(q), du = 6.0 * q * (1.0 - q);
+    int i = k + 16 * f;
+    vec4 v = four(c, i), w = four(c + uvec3(0, 0, 1), i);
+    vec2 a = mix(v.xz, v.yw, u.x), b = mix(w.xz, w.yw, u.x);
+    vec4 m = mix(v, w, u.z);
+    float one = mix(a.x, a.y, u.y), two = mix(b.x, b.y, u.y);
+    return vec4(du.x * mix(m.y - m.x, m.w - m.z, u.y), du.y * mix(a.y - a.x, b.y - b.x, u.z), du.z * (two - one), mix(one, two, u.z) * exp2(float(k))) * tall(i);
+}
+
+// From the place `t` along the ray d the way goes on to the stone, but at most to `from` or `to`. All in units of frame f. node: what the tree knows there. way: how far it may have to go: waves
+// that are four times as long are nearly straight on that way, and are asked only once. Gives back the look; t is made right; off: how far the stone still is, in sizes of two pixels, never below 0.
+uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, float two_pixels, int tries, out float off) {
+    int base = 16 * f, down = -EYE.low - base;
+    uvec3 eye = EYE.at[f].xyz, anchor = RULE.at[f].xyz;
+    vec3 rest = f > 0 ? vec3(ivec3(EYE.at[f - 1].xyz & 0xffffu) - ivec3(RULE.at[f - 1].xyz & 0xffffu)) * exp2(-16.0) : vec3(0.0);        // what is below one unit of this frame
+    vec3 eye_rest = f > 0 ? vec3(EYE.at[f - 1].xyz & 0xffffu) * exp2(-16.0) : vec3(0.0), x = vec3(ivec3(eye - anchor)) + rest + d * t;
+    Surface ball = RULE.bodies[0];
+    int longest = ball.powers.w >> 4, waves = RULE.waves + 1;
+    // Waves up to `direct` are worked out at the place itself, the longer ones are straight between the anchor and here.
+    int direct = clamp(int(ceil(log2(max(length(x), 1.0)))) + 12 + base, base + 2, max(waves, base + 2));
+    direct = min(direct, base + 46);
+    int least = clamp(int(ceil(log2(max(two_pixels * t, 1.0)))), 1, 24), some = clamp(int(ceil(log2(4.0 * way))), least + 1, max(least + 1, direct - base));
+    // The pieces of strokes near here, in the order in which they were made.
+    int near[NEAR_MOST], many = 0;
+    if (RULE.strokes > 0) {
+        int l = RULE.tops - 1, g = 0;
+        for (int guard = 0; guard < 2000; guard++) {
+            int covers = 8 << (3 * l);
+            if (g * covers >= RULE.strokes) break;
+            Group box = RULE.groups[RULE.level[l].x + g];
+            float unit = power(floatBitsToInt(box.middle.w) + down);
+            bool deeper = false;
+            if (length(max(abs(x - box.middle.xyz * unit) - box.half_size.xyz * unit, vec3(0.0))) < way) {
+                if (l > 0) { l--; g <<= 3; deeper = true; }
+                else for (int q = g * 8; q < min(g * 8 + 8, RULE.strokes); q++) {
+                    Surface s = RULE.strokes_at[q];
+                    if ((s.powers.w & 4) != 0) continue;
+                    float su = power(s.powers.y + down), r = 1.0 / max(scaled(s.ends.z, s.powers.z - down), 1e-30);
+                    if (r < two_pixels * t) continue;                            // smaller than a pixel
+                    float along = clamp(dot(x, s.axis.xyz) + s.axis.w * su, s.ends.x * su, s.ends.y * su);
+                    vec3 y = x - s.axis.xyz * along;
+                    float side = (s.powers.w & 1) != 0 ? 1.0 : -1.0;
+                    float about = scaled(s.normal.w, s.powers.x + down) + side * (dot(s.normal.xyz, y) + 0.5 * dot(y, y) / r) + scaled(RULE.wave[min((s.powers.w >> 4) + 1, waves)].w, min((s.powers.w >> 4) + 1, waves) - base);
+                    if (abs(about) > way + 0.2 * r) continue;
+                    if (many == NEAR_MOST) { for (int k = 1; k < NEAR_MOST; k++) near[k - 1] = near[k]; many--; }
+                    near[many] = q; many++;
+                }
+            }
+            if (!deeper) { g++; while ((g & 7) == 0 && l < RULE.tops - 1) { g >>= 3; l++; } }
+        }
+    }
+    int until[NEAR_MOST];                                                        // waves up to here are on this stroke
+    vec4 long_ones = vec4(0.0), long_part[NEAR_MOST], part[NEAR_MOST];
+    for (int k = 0; k < many; k++) { until[k] = min((RULE.strokes_at[near[k]].powers.w >> 4) + 1, direct); long_part[k] = vec4(0.0); }
+
+    vec3 at = d * t + eye_rest, whole = floor(at), first = x, slope = vec3(0.0);
+    uvec3 p = eye + uvec3(ivec3(whole)), p1 = up(p, f), p2 = up(p1, f + 1);
+    int end = min(longest + 1, direct);
+    for (int i = base + some; i < end; i++) {
+        for (int k = 0; k < many; k++) if (until[k] == i) long_part[k] = long_ones;
+        long_ones += wave_at(p, p1, p2, at - whole, i - base, f);
+    }
+    for (int k = 0; k < many; k++) if (until[k] >= end) long_part[k] = long_ones;
+    bool worked = false;
+    vec4 far_ones = RULE.wave[longest + 1], near_ones = RULE.wave[end];
+    float straight = scaled(ball.normal.w, ball.powers.x + down) + scaled(near_ones.w, end - base), turn = scaled(ball.ends.z, ball.powers.z - down);
+    // Where it was best. A ray that just misses a ridge goes on into the air behind it, and one can also jump into a hill: then the front of the cell is the better place.
+    float best = 1e30, best_t = t;
+    vec3 best_slope = vec3(0.0);
+    bool best_worked = false;
+    for (int go = 0; go < tries; go++) {
+        if (go > 0) {
+            at = d * t + eye_rest; whole = floor(at);
+            p = eye + uvec3(ivec3(whole)); p1 = up(p, f); p2 = up(p1, f + 1);
+            x = vec3(ivec3(eye - anchor)) + rest + d * t;
+            least = clamp(int(ceil(log2(max(two_pixels * t, 1.0)))), 1, 24);
+        }
+        vec4 sum = vec4(0.0);
+        for (int k = 0; k < many; k++) part[k] = vec4(0.0);
+        for (int i = base + least; i < min(base + some, end); i++) {
+            for (int k = 0; k < many; k++) if (until[k] == i) part[k] = sum;
+            sum += wave_at(p, p1, p2, at - whole, i - base, f);
+        }
+        for (int k = 0; k < many; k++) if (until[k] >= min(base + some, end)) { part[k] = sum + long_part[k]; part[k].w += dot(long_part[k].xyz, x - first); }
+        sum += long_ones; sum.w += dot(long_ones.xyz, x - first);
+        slope = ball.normal.xyz + x * turn;
+        float size = max(length(slope), 1.0);
+        off = (straight - sum.w - dot(far_ones.xyz - near_ones.xyz, x) + dot(ball.normal.xyz, x) + 0.5 * dot(x, x) * turn) / size;
+        slope = (slope - (far_ones.xyz - near_ones.xyz) - sum.xyz) / size;
+        worked = false;
+        for (int k = 0; k < many; k++) {
+            Surface s = RULE.strokes_at[near[k]];
+            float su = power(s.powers.y + down), side = (s.powers.w & 1) != 0 ? 1.0 : -1.0, bend = scaled(s.ends.z, s.powers.z - down);
+            vec3 y = x - s.axis.xyz * clamp(dot(x, s.axis.xyz) + s.axis.w * su, s.ends.x * su, s.ends.y * su);
+            vec4 all_ones = RULE.wave[(s.powers.w >> 4) + 1], some_ones = RULE.wave[until[k]];
+            float high = scaled(s.normal.w, s.powers.x + down) + scaled(some_ones.w, until[k] - base) - part[k].w - dot(all_ones.xyz - some_ones.xyz, x) + side * (dot(s.normal.xyz, y) + 0.5 * dot(y, y) * bend);
+            if (side > 0.0 ? high < off : high > off) { off = high; slope = side * (s.normal.xyz + y * bend) - (all_ones.xyz - some_ones.xyz) - part[k].xyz; worked = true; }
+        }
+        if (go == 0 || go == tries - 1 && abs(off) < max(best, 0.5 * two_pixels * t)) { best = abs(off); best_t = t; best_slope = slope; best_worked = worked; }
+        if (go < tries - 1) t = clamp(t + off / max(-dot(slope, d), 0.05), from, to);
+    }
+    t = best_t; slope = best_slope; worked = best_worked; off = best / (two_pixels * t);
+    uint shade = uint(chance(corner_below(p, p1, p1, least + 1), least + 1 + base) * 2.49 + 2.5);
+    return pack_look(normalize(slope), worked ? WORKED + (shade & 1u) : shade);
+}
