@@ -117,8 +117,8 @@ fn scene(kind: i32) -> const u8[:] {
     return names[kind];
 }
 // So many of 100 pictures may come late, and so much of a picture may be wrong for all to see. Both were about half of that when this was written.
-let LATE: f64[16] = [1, 3, 3, 14, 3, 3, 3, 4, 4, 4, 4, 2, 1, 2, 2, 8];
-let SEEN: f64[16] = [1.6, 6.5, 3, 14, 3.5, 7.5, 3.5, 4.5, 4.5, 1, 4, 2, 1.5, 3.5, 2, 6];
+let LATE: f64[16] = [1, 2, 2, 4, 3, 3, 3, 4, 4, 4, 4, 2, 1, 2, 2, 4];
+let SEEN: f64[16] = [1.6, 6, 3, 10, 3, 7.5, 3, 4.5, 4.5, 1, 4, 2, 1.5, 3.5, 2, 6];
 let REST = 1.5;                             // and so many seconds after a sprint the picture has to be nearly sharp again
 // What the hand does after t seconds.
 fn played(kind: i32, t: f64) -> kosmos::Hands {

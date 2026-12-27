@@ -8,7 +8,7 @@ import rays;
 namespace hold;
 
 var goal: f64 = 7.0;                        // ms for a picture. What is left of 8.33 is for surprises
-let LATE = 1.13;                            // times the goal, 7.9 ms: a picture that takes longer may miss its place on the screen
+var latest = 1.13;                          // times the goal, 7.9 ms: a picture that takes longer may miss its place on the screen. Stage 1 stops a little earlier (stone::tend)
 let WAKING = 1.12;                          // A chip with time to spare lowers its clock. In 0.1.2 the app then did less, and the two held each other down at half the speed. So
                                             // while the chip runs slower than it can, a picture may take this much longer: 94 % of the time, and the chip has a reason to hurry
 fn goal_now(h: Hold&) -> f64 {
@@ -35,7 +35,7 @@ var elsewhere: f64 = 0;
 var smallest: f64 = 0.75;                   // of the largest width: 384 of 512, however slow the chip is
 var needed: f64 = 0.6;                      // at least this share of the rays that a good picture needs, even if it comes late
 var aside: f64 = 0;                         // ms that this picture needs for something else: stone that the hand changes, windows that move
-fn as_before() { full = -1; places = 0; elsewhere = 0; aside = 0; smallest = 0.75; needed = 0.6; }       // for Stage 0
+fn as_before() { latest = 1.13; full = -1; places = 0; elsewhere = 0; aside = 0; smallest = 0.75; needed = 0.6; }       // for Stage 0
 
 struct Hold {
     known: bool = false,
@@ -160,7 +160,7 @@ fn choose(h: Hold&) -> rays::Share {
     let good = least_work(h) * n;
     var can = max((goal - others) / h.ray, good);                                 // work for rays
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
-    let late = LATE * hold::goal;
+    let late = latest * hold::goal;
     if others + can * h.ray > late { can = max((late - others) / h.ray, needed * good); }
     can = max(can - FILL * h.fills * n, 0.5 * can);                               // the cracks are filled whatever happens
     can *= 1 - elsewhere;

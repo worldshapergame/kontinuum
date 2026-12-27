@@ -236,7 +236,7 @@ fn tend(t: const Told&) {
     else if t.left == 0 { half = 1 - half; collecting = false; flips += 1; waits = 4; }
     hold::full = full; hold::places = rays::world.most;
     hold::elsewhere = FOR_BOUNCES + (if deep::prepared() != 0 { FOR_FINER } else { 0.0 });
-    hold::smallest = 0.5; hold::needed = 0.1;
+    hold::smallest = 0.5; hold::needed = 0.1; hold::latest = 1.07;             // everything may be new here, and then the work is harder to foresee
 }
 // How much the next picture may do.
 fn share(h: hold::Hold&, extra: Extra&) -> rays::Share {

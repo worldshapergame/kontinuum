@@ -42,15 +42,15 @@ The same picture with everything of Stage 1. **Nothing in this table was measure
 
 | Work on the graphics chip | Standing | Looking around | Carving |
 | --- | --- | --- | --- |
-| Carry the last picture along and check it | 2.55 ms | 1.46 ms | 1.82 ms |
-| Rays for what is new | 0.93 ms | 2.20 ms | 1.15 ms |
-| Sunlight | 0.24 ms | 1.03 ms | 0.34 ms |
-| Bounced light * | 0.52 ms | 0.56 ms | 0.50 ms |
-| Make new stone | 0.43 ms | 0.64 ms | 0.40 ms |
+| Carry the last picture along and check it | 2.60 ms | 1.38 ms | 1.82 ms |
+| Rays for what is new | 0.93 ms | 2.20 ms | 1.12 ms |
+| Sunlight | 0.24 ms | 1.04 ms | 0.33 ms |
+| Bounced light * | 0.52 ms | 0.55 ms | 0.49 ms |
+| Make new stone | 0.41 ms | 0.66 ms | 0.40 ms |
 | What the hand and the zoom change * | 0.01 ms | 0.01 ms | 0.28 ms |
-| Colour * | 0.86 ms | 0.49 ms | 0.62 ms |
+| Colour * | 0.88 ms | 0.47 ms | 0.62 ms |
 | Enlarge it to the screen | 0.69 ms | 0.69 ms | 0.69 ms |
-| **Together, of 8.33 ms** | **6.2 ms** | **7.1 ms** | **5.8 ms** |
+| **Together, of 8.33 ms** | **6.3 ms** | **7.0 ms** | **5.8 ms** |
 
 - **Forgetting stone** (*) costs up to 0.5 ms while it runs, 3,000 pieces of stone in each picture.
 - **The processor** needs 0.1 to 0.2 ms for a picture, for all the digits.
@@ -77,7 +77,7 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 - **It keeps the chip awake.** It tells Android after each picture how long it took. While the chip runs slower than it can, a picture may fill 94 % of its time instead of 84. If the chip is hot, that cannot help, and the app stops trying after half a second.
 - **Since 0.1.8 the ground's own rule fills the pixels that open while you walk.** That costs about a fifth of a ray, by my count. So rays are left for what is truly new.
 - If a picture would come too late for the screen, a few of the newest pixels at the edge wait for the next one.
-- **Since 0.2.0, only in a kosmos,** the picture may shrink to half its width, 256 of 512. That happens while everything on the screen is new: when you zoom, sprint or turn very fast. It grows back as soon as there is time: to 384 in about half a second, to 512 in @FULL@. Down to 384 it shrinks early, below that only when it cannot be done otherwise.
+- **Since 0.2.0, only in a kosmos,** the picture may shrink to half its width, 256 of 512. That happens while everything on the screen is new: when you zoom, sprint or turn very fast. It grows back as soon as there is time: to 384 in 0.7 seconds after a sprint, to 512 in two. Down to 384 it shrinks early, below that only when it cannot be done otherwise.
 - **One bad picture does not make it smaller.** A new size always means a moment of extra work. So it waits: only when there is too much to do three pictures in a row, the picture shrinks. If a larger one did not hold, it tries again later than before, up to half a second.
 - **It keeps time free for your hand.** When a finger comes down to carve, 1.8 ms are set aside before the first stone has changed. While you carve, it sets aside a quarter more than your hand needed lately.
 - **When a memory for the stone is more than 60 % full,** what matters moves to the other one. So new detail does not run out after ten minutes.
