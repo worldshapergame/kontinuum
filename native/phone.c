@@ -31,6 +31,7 @@ static int wanted;                                                 // which wish
 
 void step(const char *what, const char *name);
 bool walk_wanted(void);                                           // native/walk.c
+bool stone_wanted(void);                                          // native/hand.c
 bool k_stopped(void) { return atomic_load(&stop_now); }
 double k_float(uint32_t w) { float f; memcpy(&f, &w, 4); return f; }
 double k_ask(int32_t what) {
@@ -106,7 +107,7 @@ static void *work(void *nothing) {
     open_notes();
     if (notes) memset(notes, 0, NOTE);
     step("getting", "ready");
-    int how = walk_wanted() ? walk_about() : check();
+    int how = stone_wanted() ? stone_about() : walk_wanted() ? walk_about() : check();
     if (notes) memset(notes, 0, NOTE);
     gs_i64 n = 0;
     const uint8_t *text = check_report(&n);
@@ -140,38 +141,44 @@ static void *life(void *nothing) {
 
 #define JAVA(kind, name) JNIEXPORT kind JNICALL Java_com_brainiac_kontinuum_CheckActivity_##name
 
-JAVA(void, begin)(JNIEnv *env, jclass c, jobject surface, jstring programs, jstring files) {
+// Android makes the window of a new screen first and takes away that of the old one afterwards. So every run has a number: a new one ends the one before,
+// and stop() only ends its own.
+static void end_run(void) {                                        // the lock is held
+    atomic_store(&stop_now, true);
+    while (started && asked != done) pthread_cond_wait(&wake, &lock);
+}
+JAVA(jint, begin)(JNIEnv *env, jclass c, jobject surface, jstring programs, jstring files) {
     (void)c;
     const char *p = (*env)->GetStringUTFChars(env, programs, NULL), *f = (*env)->GetStringUTFChars(env, files, NULL);
     snprintf(make_programs, sizeof make_programs, "%s", p);
     snprintf(make_files, sizeof make_files, "%s", f);
+    snprintf(gpu_files, sizeof gpu_files, "%s", f);
     (*env)->ReleaseStringUTFChars(env, programs, p);
     (*env)->ReleaseStringUTFChars(env, files, f);
     pthread_mutex_lock(&lock);
-    if (asked == done) {
-        gpu_window = ANativeWindow_fromSurface(env, surface);
-        atomic_store(&stop_now, false);
-        state = 1;
-        wanted = 0;
-        title[0] = words[0] = 0;
-        asked++;
-        if (!started) {
-            pthread_attr_t how;
-            pthread_attr_init(&how);
-            pthread_attr_setstacksize(&how, (size_t)8 << 20);
-            started = pthread_create(&thread, &how, life, NULL) == 0;
-            pthread_attr_destroy(&how);
-        }
-        pthread_cond_broadcast(&wake);
+    end_run();
+    gpu_window = ANativeWindow_fromSurface(env, surface);
+    atomic_store(&stop_now, false);
+    state = 1;
+    wanted = 0;
+    title[0] = words[0] = 0;
+    const jint run = ++asked;
+    if (!started) {
+        pthread_attr_t how;
+        pthread_attr_init(&how);
+        pthread_attr_setstacksize(&how, (size_t)8 << 20);
+        started = pthread_create(&thread, &how, life, NULL) == 0;
+        pthread_attr_destroy(&how);
     }
+    pthread_cond_broadcast(&wake);
     pthread_mutex_unlock(&lock);
+    return run;
 }
 // The window goes away: Android waits until nobody draws into it any more.
-JAVA(void, stop)(JNIEnv *env, jclass c) {
+JAVA(void, stop)(JNIEnv *env, jclass c, jint run) {
     (void)env; (void)c;
-    atomic_store(&stop_now, true);
     pthread_mutex_lock(&lock);
-    while (started && asked != done) pthread_cond_wait(&wake, &lock);
+    if (run == asked) end_run();
     pthread_mutex_unlock(&lock);
 }
 JAVA(jint, state)(JNIEnv *env, jclass c) { (void)env; (void)c; pthread_mutex_lock(&lock); int s = state; pthread_mutex_unlock(&lock); return s; }
