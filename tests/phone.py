@@ -183,10 +183,18 @@ class Device:
     def log(self):
         return self.adb('logcat', '-d', '-v', 'tag', '-s', 'kontinuum:V', 'AndroidRuntime:E', 'libc:F', 'DEBUG:F', check=False)
 
+    def screen(self):
+        """What stands on the screen, as XML. The tool of Android sometimes ends with an error although it wrote everything, or finds nothing the first time."""
+        for go in range(4):
+            tree = self.shell('rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; cat /sdcard/ui.xml', check=False)
+            if '</hierarchy>' in tree:
+                return tree
+            time.sleep(1)
+        raise RuntimeError('Android could not say what stands on the screen')
+
     def tap(self, words):
         """Taps a button by its words."""
-        self.shell('uiautomator dump /sdcard/ui.xml')
-        tree = self.shell('cat /sdcard/ui.xml')
+        tree = self.screen()
         found = re.search(r'text="' + re.escape(words) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tree, re.I)
         if not found:
             raise RuntimeError(f'no button {words!r}: {re.findall(r"text=.([^" + chr(34) + "]+)", tree)[:20]}')
@@ -235,8 +243,7 @@ def check(folder):
     phone.shot(folder / 'copied.png')
     kept = phone.shell(f'run-as {APP} cat shared_prefs/CheckActivity.xml', check=False)
     if 'not debuggable' in kept or not kept.strip():                            # the app is not open for this: read it from the screen instead
-        phone.shell('uiautomator dump /sdcard/ui.xml')
-        kept = phone.shell('cat /sdcard/ui.xml')
+        kept = phone.screen()
     found = re.search(r'KONTINUUM CHECK.*?(?="|</string>)', kept, re.S)
     text = found.group(0).replace('&#10;', '\n').replace('&quot;', '"').replace('&amp;', '&') if found else phone.log()
     (folder / 'report.txt').write_text(text)
@@ -244,8 +251,11 @@ def check(folder):
 
 
 def words_on(phone):
-    phone.shell('uiautomator dump /sdcard/ui.xml')
-    return [w.replace('&#10;', ' / ') for w in re.findall(r'text="([^"]+)"', phone.shell('cat /sdcard/ui.xml'))]
+    return re.findall(r'text="([^"]+)"', phone.screen())
+
+
+def file_size(phone):
+    return next((int(m.group(1)) for w in words_on(phone) if (m := re.search(r'(\d+) bytes', w))), 0)
 
 
 def kosmos(folder):
@@ -260,7 +270,7 @@ def kosmos(folder):
         said = phone.log()
         if re.search(r'Fatal signal.*kontinuum\)|FATAL EXCEPTION[\s\S]{0,300}kontinuum', said):
             raise RuntimeError(said[-6000:])
-        print(f'{name}:', ' | '.join(words_on(phone)))
+        print(f'{name}:', ' | '.join(words_on(phone)).replace('&#10;', ' / '), flush=True)
 
     look('1-home')
     phone.tap('New kosmos')
@@ -270,6 +280,13 @@ def kosmos(folder):
     phone.shell('input swipe 200 900 520 980 2500')
     time.sleep(4)
     look('3-carved')
+    before = file_size(phone)
+    phone.shell('input tap 560 700')                                            # shorter than a picture. It makes a hole all the same
+    time.sleep(4)
+    after = file_size(phone)
+    print(f'a quick tap: {before} bytes before, {after} after', flush=True)
+    if after <= before:
+        raise RuntimeError('a quick tap was lost')
     phone.tap('Add')
     phone.shell('input swipe 200 1100 520 1180 2500')
     time.sleep(4)

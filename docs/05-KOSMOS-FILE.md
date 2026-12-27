@@ -21,14 +21,15 @@ A new kosmos is **under 1 KB**.
 
 ## Built in Stage 1
 
-A new kosmos is **79 bytes**. Three strokes make it about 200 to 600 bytes, depending on how long they are.
+A new kosmos is **79 bytes**. Three strokes make it about 140 to 260 bytes, depending on how long they are.
 
 | What | Size |
 | --- | --- |
 | A name, versions and a sum that finds broken files | 12 bytes |
 | Where your body and your eye are and where they look | about 65 bytes |
-| A stroke with 24 points on average, made here by a trembling hand | **20 bytes** |
-| 306 of them | 6.8 KB |
+| A stroke with 21 points on average, made here by a trembling hand | **21 bytes** |
+| A kosmos with 306 of them | 6.4 KB |
+| A stroke of 1 to 2 seconds in the game itself | 30 to 70 bytes |
 
 - **It is `kosmos/<name>.kosmos` in the app's own folder** (`native/keep.inc`, `native/files.c`). Each number is guessed from those before it, and only the surprise is written down. So calm strokes cost less than wild ones.
 - **When it is kept:** one second after a stroke ends, every 20 seconds for the place of your eye, and when you leave. It happens beside the game, so no picture waits for it.

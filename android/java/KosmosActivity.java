@@ -390,15 +390,24 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
                     }
                     break;
                 case MotionEvent.ACTION_POINTER_UP:
+                    tapped(fingers.get(id));
                     fingers.remove(id);
                     break;
                 case MotionEvent.ACTION_UP:
+                    tapped(fingers.get(id));
+                    // and as when Android takes the fingers away
                 case MotionEvent.ACTION_CANCEL:
                     fingers.clear();
                     break;
             }
             tell();
             return true;
+        }
+
+        // A finger leaves the world before it was clear that it works alone (tell): a quick tap. The game sees it for one picture (native/kosmos.c)
+        private void tapped(Controls.Finger f) {
+            if (f == null || f.owner != null || tool == LOOK || touching != -1 || free() != 1) return;
+            touch(tool, ++touches, f.x / Math.max(1, getWidth()), f.y / Math.max(1, getHeight()));
         }
 
         private View owner(float x, float y) {                   // what a finger took hold of. null: the world

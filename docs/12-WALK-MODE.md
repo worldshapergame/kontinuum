@@ -2,7 +2,9 @@
 
 New in version 0.1.3, steering repaired in 0.1.5, gentler speed since 0.1.6 and again since 0.1.7. You move through the stone, and no test runs. It is a small extra of Stage 0, not Stage 1.
 
-**Start it:** open the app and tap **Walk around**. The button is under "Copy report", and on the first page when there is no report yet. "Back" at the top left ends it.
+**Start it:** open the app and tap **Walk around**, at the bottom of the first page. "Back" at the top left ends it.
+
+Since 0.2.0 there is also [a kosmos to play in](13-KOSMOS-MODE.md), with zoom, carving and adding. Walk mode stays as it was.
 
 ## The controls
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds Stage 0 of Kontinuum, the check of the phone. Everything it needs is fetched in fixed versions (tools/pins.json).
+"""Builds Kontinuum: the endless stone (Stage 1), and the check of the phone (Stage 0). Everything it needs is fetched in fixed versions (tools/pins.json).
 
   build.py              the app for the phone: build/kontinuum-check.apk
   build.py emulator     the same app for the virtual phone of a PC (x86-64): build/kontinuum-check-emulator.apk
@@ -101,7 +101,7 @@ def pc():
     out = BUILD / 'pc'
     out.mkdir(parents=True, exist_ok=True)
     include = ['-I', BUILD / 'gen', '-I', part('vulkan-headers') / 'include', '-I', ROOT / 'native']
-    deep = compiled(out / 'deep.o', ['c++', *CPP, '-c', ROOT / 'native/deep.cpp'], [ROOT / 'native' / n for n in ('deep.cpp', 'keep.inc', 'deep.h', 'gpu.h')])
+    deep = compiled(out / 'deep.o', ['c++', *CPP, '-c', ROOT / 'native/deep.cpp'], [ROOT / 'native' / n for n in ('deep.cpp', 'windows.inc', 'keep.inc', 'deep.h', 'gpu.h')])
     run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', *(ROOT / 'native' / n for n in ('pc.c', 'gpu.c', 'kosmos.c', 'files.c')), code, deep, '-ldl', '-lm', '-lpthread'], 'the ray tests')
     return out / 'check'
 
@@ -143,7 +143,7 @@ def libraries(abi):
     aim = [f'--target={CPU[abi]}-linux-android{LEAST}', '-fPIC', '-O2']
     pages = ['-Wl,-z,max-page-size=16384', '-Wl,--no-undefined', '-Wl,--build-id=none', '-s']
     code = [native / f for f in ('phone.c', 'walk.c', 'kosmos.c', 'files.c', 'hurry.c', 'gpu.c', 'make.c')]
-    deep = compiled(out / 'deep.o', [tools / 'clang++', *aim, *CPP, '-fvisibility=hidden', '-c', native / 'deep.cpp'], [native / n for n in ('deep.cpp', 'keep.inc', 'deep.h', 'gpu.h')])
+    deep = compiled(out / 'deep.o', [tools / 'clang++', *aim, *CPP, '-fvisibility=hidden', '-c', native / 'deep.cpp'], [native / n for n in ('deep.cpp', 'windows.inc', 'keep.inc', 'deep.h', 'gpu.h')])
     of_goose = [f for f in files_in(source / 'src') if f.suffix in ('.h', '.c')]
     return dict(zip(('libkontinuum.so', 'libmaker.so', 'libgoosec.so'), many([
         (compiled, out / 'libkontinuum.so', [tools / 'clang', *aim, '-std=gnu11', '-ffp-contract=off', '-fvisibility=hidden', '-w', '-shared', '-Wl,-soname,libkontinuum.so', *pages,

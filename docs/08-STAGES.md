@@ -123,8 +123,8 @@ The smallest thing that proves the engine.
 | --- | --- |
 | 120 FPS after ten minutes | **Only your phone can say it.** Here I played ten minutes with the times that your phone reported: @TEN@ |
 | No end to the zoom | Down to 10^-1177 metres, up to 10^27. So there is an end, but it takes 22 minutes of holding + to reach it |
-| No loading | None. The only wait is about a second when a kosmos opens |
-| A file of a few KB | A new kosmos has 79 bytes, one with 306 strokes 6.4 KB |
+| No loading | None while you play. Opening a kosmos takes a moment, and only your phone can say how long |
+| A file of a few KB | A new kosmos has 79 bytes, one with three strokes 140 to 260 bytes, one with 306 strokes 6.4 KB |
 | Carved things are still there | Tested in the game itself: carved, closed, opened again, the same picture |
 
 ### Your part

@@ -44,8 +44,13 @@ python3 scripts/build.py          the app for the phone
 python3 tests/run.py              the ray tests, on a graphics chip made of software
 python3 tests/run.py swift        the same with another compiler (also: newer, checked, large)
 python3 tests/run.py replay       the moving parts, with the times that your phone reported
+python3 tests/run.py numbers      Stage 1: places with 4,000 digits, the kosmos file
+python3 tests/run.py stone        Stage 1: the stone from six heights, 0.1 mm to 3,000 km
+python3 tests/run.py play         Stage 1: a made-up hand plays. Is it in time, and clean?
+python3 tests/run.py game         Stage 1: the game itself: carve, close, open again
 python3 tests/phone.py on         a virtual phone with Android 16
 python3 tests/phone.py check      the whole check on it
+python3 tests/phone.py kosmos     carve, add, close, open and zoom on it
 ```
 
 - The scripts fetch every tool in one fixed version (`tools/pins.json`).
