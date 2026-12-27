@@ -70,7 +70,7 @@ The detail control of [Stage 0](04-KEEPING-120.md) stays, and five things are ne
 | **It feels the warmth.** When Android says the phone is close to slowing down, each picture gets less work, 5.5 ms instead of 7 | So the phone cools before it has to slow down |
 | **Ready programs for the chip are kept.** The first start prepares them, all later ones only read them | On the virtual phone the second start took 1.8 seconds |
 
-**Calculated for ten minutes of play:** 99.7 % of the pictures in time in the worst minute, 100 % in the last, and the memory never more than 51 % full. The real shaders did the work here, and the times come from what your phone needed for each piece of work in run 3. [Minute by minute](11-PHONE-MEASUREMENTS.md#ten-minutes-minute-by-minute).
+**Calculated for ten minutes of play:** 99.8 % of the pictures in time in the worst minute, 100 % in the last, and the memory never more than 51 % full. The real shaders did the work here, and the times come from what your phone needed for each piece of work in run 3. [Minute by minute](11-PHONE-MEASUREMENTS.md#ten-minutes-minute-by-minute).
 
 ## What is not perfect
 

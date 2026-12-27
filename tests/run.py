@@ -11,7 +11,7 @@ not how fast they are. The last moving picture of each view is saved as build/te
                       N: 100 looking around, 200 turning fast, 300 walking fast, plus tenths of a second: 210 is the fast turn after 1 second. clock: 1.0 is the best speed of
                       the chip, 0.45 as slow as in run 3. Without it: it starts at its best and slows down when it has time to spare. Saves the picture, and beside it the right one, as .png
   run.py journey [N] [seconds.]   Stage 1: a made-up hand plays with the endless stone, on a made-up phone. 0 zooms in, 1 zooms out, 2 carves, adds, zooms, saves and opens again, 3 only stands,
-                      4 looks at places far down, 5 at places far out, 6 opens a new kosmos as the app does (the seconds say which one), 7 plays for long: 600.0 is ten minutes, 71 to 79 play only one of them. Its pictures are half as wide as those of the phone; `large`: as wide, `tiny`: a quarter, and seconds with a point: 20.0. Saves pictures as j0_000.png and so on
+                      4 looks at places far down, 5 at places far out, 6 opens a new kosmos as the app does (the seconds say which one), 7 plays for long: 600.0 is ten minutes, 71 to 79 play only one of them, 8 races close over the ground on a warm phone, 9 goes out on one that is far too slow (16.0). Its pictures are half as wide as those of the phone; `large`: as wide, `tiny`: a quarter, and seconds with a point: 20.0. Saves pictures as j0_000.png and so on
   run.py swift        small, with SwiftShader, which has a compiler of its own. In 0.1.2 one loop was right here and wrong on lavapipe: so all three have to agree
 """
 import concurrent.futures

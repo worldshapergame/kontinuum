@@ -48,6 +48,8 @@ python3 tests/run.py replay       the moving parts, with the times that your pho
 python3 tests/run.py journey 1    the endless stone with a made-up hand: 0 zooms in, 1 out, 2 carves, saves and opens again
 python3 tests/run.py journey tiny 7 600.0      ten minutes of play, on a pretend phone that gets warm
 python3 tests/run.py journey tiny 71 72 73     only minutes 2, 3 and 4 of that, side by side
+python3 tests/run.py journey tiny 8 7.0        races close over the ground, on a phone that is warm and slowed down
+python3 tests/run.py journey tiny 9 16.0       goes out to the stars on a phone that is far too slow: does something stay behind in the sky?
 python3 tests/phone.py on         a virtual phone with Android 16
 python3 tests/phone.py play       the endless stone on it: zooms, carves, closes, opens again
 python3 tests/phone.py check      the whole check on it

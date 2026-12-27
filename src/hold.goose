@@ -10,6 +10,8 @@ namespace hold;
 var goal: f64 = 7.0;                        // ms for a picture. What is left of 8.33 is for surprises
 let LATE = 1.13;                            // times the goal, 7.9 ms: a picture that takes longer may miss its place on the screen
 let ALMOST = 1.0;                           // in the endless stone, where a ray costs now more and now less: exactly the goal, or some of the pictures would still be late
+let SURE = 7.5;                             // ms: work that takes longer than that is never given out in the endless stone. Before, a picture that raced over the ground in low sunlight, where
+let LEAST = 0.08;                           // each ray costs twice as much, got 30 % of the work for a good one, whatever that took, and came late. Now it may be as little as this
 let WAKING = 1.12;                          // A chip with time to spare lowers its clock. In 0.1.2 the app then did less, and the two held each other down at half the speed. So
                                             // while the chip runs slower than it can, a picture may take this much longer: 94 % of the time, and the chip has a reason to hurry
 fn goal_now(h: Hold&) -> f64 {
@@ -146,6 +148,8 @@ fn choose(h: Hold&) -> rays::Share {
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
     let late = (if rays::world.free { ALMOST } else { LATE }) * hold::goal;
     if others + can * h.ray > late { can = max((late - others) / h.ray, (if rays::world.free { 0.3 } else { 0.6 }) * good); }
+    let fits = (SURE - others) / h.ray;
+    if rays::world.free && fits > LEAST * good { can = min(can, fits); }          // if not even that fits, it comes late anyway, and doing less would only leave mistakes in the picture for longer
     can = max(can - FILL * h.fills * n, 0.5 * can);                               // the cracks are filled whatever happens
     if rays::world.free {                    // light from the stone around: a tile that gets a ray needs about two, one more for the sun
         let tiles = n / 64;
@@ -153,7 +157,7 @@ fn choose(h: Hold&) -> rays::Share {
         can -= 2 * max(tiles * rays::world.tiles, min(h.tiles * n, 0.2 * can / 2));      // tiles that know next to nothing ask, too
     }
     let short = rays::world.free && can < 2.4 * h.squares * n;                    // the endless stone does not wait for detail: there, what is on the screen comes first
-    let scouts = if short { 0 } else { clamp(FOR_SCOUTS * can / 100, 2, 64) as i64 };                     // looking ahead comes first. A group is 64 rays, and light rays from half of them
+    let scouts = if short || rays::world.free && can < 400 { 0 } else { clamp(FOR_SCOUTS * can / 100, 2, 64) as i64 };      // looking ahead comes first, unless it would take all there is. A group is 64 rays, and light rays from half of them
     var holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), 0.25, 1);   // then new places: they show nothing right yet
     var used = 2 * holes * h.holes * n;
     if rays::world.free {                    // first a ray and a light ray for each square of them, then one for each of its other pixels. They may take most of what is left: a pixel that has to wait costs as much later

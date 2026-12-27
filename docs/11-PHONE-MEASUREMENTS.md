@@ -11,11 +11,14 @@ Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). 
 | What the made-up hand does | In time | Time for a picture | Slowest of 100 |
 | --- | --- | --- | --- |
 | Zooms in for 8 seconds | 100 % | 5.3 to 6.6 ms | 6.7 to 7.4 ms |
-| Carves and adds | 100 % | 5.2 to 6.3 ms | 6.2 to 7.6 ms |
+| Carves and adds | 100 %, but in the second when it begins 99 % | 5.3 to 6.2 ms | 6.3 to 8.0 ms |
 | Runs at 14 m/s and more, and turns | 100 % | 6.7 ms | 7.5 ms |
-| **Plays for ten minutes** | 99.7 % in the worst minute, 100 % in the last | 5.1 to 6.6 ms | 6.2 to 7.9 ms |
+| Races close over the ground, 60 to 3,700 m/s, on a chip slowed to 80 % | 99.3 % | 5.5 to 7.0 ms | 6.6 to 8.6 ms |
+| **Plays for ten minutes** | 99.8 % in the worst minute, 100 % in the last | 5.2 to 6.6 ms | 6.2 to 7.9 ms |
 
 "In time" means: at most 8.33 ms.
+
+When one begins to carve, much changes in a single picture, and nobody can know that before. On pictures half as wide as those of your phone, 1 of 90 came late there, on the smallest ones up to 3. As wide as on your phone, it was none in the last run.
 
 ### Ten minutes, minute by minute
 
@@ -23,20 +26,30 @@ Every minute: down to the ground, half a minute running and looking around, up t
 
 | Minute | In time | Time for a picture | Slowest of 100 | Warmth | Strokes, file |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 99.94 % | 6.63 ms | 7.76 ms | 0.57 | 5, 512 bytes |
-| 2 | 99.82 % | 6.60 ms | 7.90 ms | 0.75 | 10, 924 bytes |
-| 3 | 99.97 % | 6.63 ms | 7.89 ms | 0.87 | 15, 1,334 bytes |
-| 4 | 99.96 % | 6.29 ms | 7.75 ms | 0.94 | 20, 1,739 bytes |
-| 5 | 99.99 % | 5.28 ms | 6.92 ms | 0.93 | 25, 2,144 bytes |
-| 6 | 100.00 % | 5.19 ms | 6.24 ms | 0.91 | 30, 2,552 bytes |
-| 7 | 100.00 % | 5.28 ms | 6.21 ms | 0.91 | 35, 2,931 bytes |
-| 8 | 99.99 % | 5.07 ms | 6.92 ms | 0.89 | 40, 3,343 bytes |
-| 9 | 99.74 % | 5.25 ms | 7.64 ms | 0.90 | 45, 3,716 bytes |
-| 10 | 100.00 % | 5.28 ms | 6.38 ms | 0.90 | 50, 4,106 bytes |
+| 1 | 99.83 % | 6.62 ms | 7.80 ms | 0.57 | 5, 508 bytes |
+| 2 | 99.88 % | 6.55 ms | 7.90 ms | 0.75 | 10, 917 bytes |
+| 3 | 99.90 % | 6.60 ms | 7.85 ms | 0.87 | 15, 1,322 bytes |
+| 4 | 99.94 % | 6.21 ms | 7.74 ms | 0.94 | 20, 1,736 bytes |
+| 5 | 100.00 % | 5.36 ms | 6.99 ms | 0.93 | 25, 2,149 bytes |
+| 6 | 100.00 % | 5.21 ms | 6.19 ms | 0.91 | 30, 2,543 bytes |
+| 7 | 100.00 % | 5.21 ms | 6.21 ms | 0.90 | 35, 2,941 bytes |
+| 8 | 100.00 % | 5.28 ms | 6.24 ms | 0.90 | 40, 3,336 bytes |
+| 9 | 99.94 % | 5.33 ms | 7.33 ms | 0.90 | 45, 3,733 bytes |
+| 10 | 100.00 % | 5.28 ms | 6.43 ms | 0.90 | 50, 4,134 bytes |
 
 - **From minute 4 on the made-up phone is warm.** Then the detail control aims at 5.5 ms instead of 7, and the picture gets smaller. So the later minutes are calmer, not harder.
-- **43 of 72,000 pictures were late.** They come in short groups while one runs close over the ground and much of the picture is new at once. The largest group was 16 in one second, in minute 9.
-- **Memory:** never more than 51 % full. **After closing**, the file with 50 strokes has 2,541 bytes: then all strokes are packed together as one, and that is smaller. Nothing is lost.
+- **36 of 72,000 pictures were late.** They come in small groups while one runs close over the ground and much of the picture is new at once. The largest group was 4 in one second.
+- **Memory:** never more than 51 % full. **After closing**, the file with 50 strokes has 2,583 bytes: then all strokes are packed together as one, and that is smaller. Nothing is lost.
+
+### One second with 56 late pictures, found and repaired
+
+The first ten minutes with the finished light had a bad second: in minute 9 the hand raced close over the ground at 76 to 163 m/s, and 56 of 120 pictures came late.
+
+- **Why:** almost every pixel was new in every picture, and the sun stood low, so each ray cost twice as much as elsewhere. The detail control always gave a picture at least 30 % of the work for a good one. Here that alone took 9 ms.
+- **Now** it gives out only what fits into 7.5 ms, even if that is as little as 8 %. If not even that fits, the picture is late anyway, and it gets its 30 % as before.
+- **A new test for it** races on a phone that is warm and slowed down to 80 %: 12.7 % of the pictures came late before, 0.7 % now.
+- **The price:** in that test at more than 900 m/s, 16.5 % of the pixels are visibly wrong for a moment. Before, it was 14 %. In normal play nothing changes.
+- **My first repair had a mistake of its own.** On the virtual phone, whose chip is about ten times too slow, bits of the moon stayed in the sky far out. A second new test looks for that: there, everything is clean about 12 pictures after the moon has become a point.
 
 ### How right the pictures are
 
@@ -47,6 +60,7 @@ Each picture is compared with one that starts from nothing and gets all the time
 | Standing still for half a second | 0.0 to 0.3 % |
 | Just after carving | 1.2 to 1.7 % |
 | Opened again | 0.0 %. With long shadows in view 2.0 %, only at their edges |
+| One second after the ten minutes of play, looking at the last carving | 1.9 %, only at the edges of its shadows |
 | In the middle of running and turning | 1.6 % |
 
 ### What the report of your phone will say

@@ -218,6 +218,16 @@ class Device:
         a, b = self.at(x, below)
         self.shell(f'input tap {a} {b}')
 
+    def stuck(self):
+        """Where the app stood when Android said "is not responding". On a busy computer it only waits for the drawing of the virtual phone."""
+        if f'ANR in {APP}' not in self.adb('logcat', '-d', '-v', 'tag', '-s', 'ActivityManager:E', check=False):
+            return ''
+        self.adb('root', check=False)                                               # only the virtual phone allows that
+        self.adb('wait-for-device')
+        told = self.shell(f'cat $(grep -l "Cmd line: {APP}" $(ls -t /data/anr/anr_*) | head -1)', check=False)
+        parts = [part[:1800] for part in told.split('\n\n') if part.startswith(('"main"', '"RenderThread"'))]
+        return 'NOT RESPONDING. It stood here:\n' + ('\n\n'.join(parts[:2]) or '(it could not even say that)')
+
     def words(self):
         self.shell('uiautomator dump /sdcard/ui.xml')
         return [w for w in re.findall(r'text="([^"]*)"', self.shell('cat /sdcard/ui.xml')) if w]
@@ -238,6 +248,8 @@ def wait(phone, words, seconds, times=1):
             return said
         if re.search(r'Fatal signal.*kontinuum\)|FATAL EXCEPTION[\s\S]{0,300}kontinuum', said):        # not when only the Bluetooth of the virtual phone crashes
             raise RuntimeError(said[-6000:])
+        if stuck := phone.stuck():
+            raise RuntimeError(stuck)
         time.sleep(1)
     raise RuntimeError(f'{words!r} did not come within {seconds} s\n{phone.log()[-3000:]}')
 
@@ -330,7 +342,7 @@ def play(folder):
     phone.shell('input keyevent BACK')
     wait(phone, 'finished with 2', 60)
     time.sleep(1)
-    print('\n'.join(re.findall(r'(?:FATAL|VUID|Fatal).*', phone.log())) or 'no crash')
+    print('\n'.join(re.findall(r'(?:FATAL|VUID|Fatal).*', phone.log())) or phone.stuck() or 'no crash, and it always answered')
     phone.shell(f'am force-stop {APP}')
 
 

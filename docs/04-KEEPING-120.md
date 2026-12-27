@@ -51,7 +51,7 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 
 - If your chip gets slower, it does less in the next pictures.
 - If there is time again, voxels go back to one pixel, and the picture back to full size.
-- Some work it never cuts: every picture gets enough rays for the new places. So on a chip that is far too slow, pictures come late, but they are not gray or empty.
+- Some work it never cuts: every picture gets enough rays for the new places. So on a chip that is far too slow, pictures come late, but they are not gray or empty. In the endless stone (0.2.0) this work shrinks, too, but only if the picture then comes in time ([why](11-PHONE-MEASUREMENTS.md#one-second-with-56-late-pictures-found-and-repaired)).
 - New detail may take 0.7 to 1.4 ms of a picture. So when much new land comes into view, it starts coarse and gets fine. In a fast turn that was too slow in 0.1.2.
 - **Since 0.1.4 it looks ahead:** up to 18 % of the work for rays goes past the edge of the screen, to the side where you turn. So the stone there is ready, or nearly, when you see it.
 - **It keeps the chip awake.** It tells Android after each picture how long it took. While the chip runs slower than it can, a picture may fill 94 % of its time instead of 84. If the chip is hot, that cannot help, and the app stops trying after half a second.

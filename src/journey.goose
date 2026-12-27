@@ -18,6 +18,7 @@ var h: hold::Hold = hold::Hold { .. };
 var cost: f64[>..]; var pixels: f64[>..]; var counts: rays::Count[>..]; var rooms: f64[>..]; var told: f64[>..];           // told: six numbers for each picture, what its rays had to do
 var sums: f64[>..];                         // ms of each picture on the made-up phone
 var wrong: i32 = 0;
+var pace: f64 = 120;                        // pictures in a second
 var clock: f64 = 1;                         // how fast the made-up chip is, 1: as the owner's phone at its best
 var cpu: f64 = 0; var cpu_most: f64 = 0;                // seconds of the processor here, for all pictures and for the slowest
 
@@ -33,7 +34,7 @@ fn step(fresh: bool) {
     let from = phone::now();
     let s = if fresh { rays::Share { .. } } else { hold::choose(h) };
     if fresh { rays::go_to(rays::world.pose); rays::world.sun = kosmos::vec(rays::world.here.sun); rays::picture(s, true, true); }
-    else { kosmos::next(s, 1.0 / 120, true); }
+    else { kosmos::next(s, 1.0 / pace, true); }
     let took = phone::now() - from;
     cpu += took; cpu_most = max(cpu_most, took);
     if !phone::end() { problem("the chip does not finish"); return; }
@@ -302,6 +303,44 @@ fn long_play(seconds: f64, part: i64) -> i32 {
     return wrong;
 }
 
+// Races close over the ground on a phone that is so warm that it has slowed down: almost every pixel is new in every picture. Nothing costs more. Does 120 hold there, too?
+fn race(seconds: f64) -> i32 {
+    hold::goal = kosmos::LEAST_GOAL; clock = 0.8;
+    set_pad(1, 1);
+    var late = 0.0; let first = sums.len; let every = max(ceil(seconds) as i64, 1);
+    for s in every {
+        for i in 120 { let at = s * 120 + i; set_pad(4, 0.006 * sin(at * 0.004)); set_pad(5, 0.002 * cos(at * 0.007)); step(false); }
+        about(str("second ", s + 1, ", ", kosmos::speed, " m/s, ", rays::world.here.clear * kosmos::step(), " m over the stone"), 120); save(str("j8_", if s < 9 { "00" } else { "0" }, s + 1));
+    }
+    for x in sums[first..sums.len] { if x > 8.333 { late += 100.0 / (sums.len - first); } }
+    right("j8_end", 100, 100);                                                    // only to look at it
+    print("late: ", late, " %");
+    if late > 1 { problem("120 does not hold"); }
+    phone::gpu_close();
+    return wrong;
+}
+
+// Goes in, carves, adds, and goes out until sun and moon are points, on a chip with a tenth of the speed that makes only 12 pictures a second. So everything jumps far from one
+// picture to the next, and there is next to no time to clean up. Does something stay behind in the sky?
+fn jumps(seconds: f64) -> i32 {
+    pace = 12; clock = 0.1;
+    hold_zoom(1.0); for i in 80 { step(false); }
+    hold_zoom(0); for i in 20 { step(false); }
+    drag(1, 0.09, 0.25, 0.45, 0.7, 0.55, 30); drag(2, 0.09, 0.3, 0.65, 0.6, 0.72, 30);
+    for i in 20 { step(false); }
+    hold_zoom(-1.0);
+    var gone = 0; var dirty = 0;             // pictures since the moon is smaller than a pixel, and how many of them still showed stone
+    for i in (seconds * 12) as i64 {
+        step(false);
+        if rays::world.here.pixels[0] < 1 { gone += 1; if kosmos::last_stone > 0 { dirty += 1; } }
+        if i % 24 == 23 { save(str("j9_", if i < 239 { "00" } else { "0" }, i / 24 + 1)); }
+    }
+    print("the moon is only a point since ", gone, " pictures, ", dirty, " of them still showed stone somewhere, the last one ", 100 * kosmos::last_stone, " %");
+    if gone < 24 || kosmos::last_stone > 0 { problem("something stays behind in the sky"); }
+    phone::gpu_close();
+    return wrong;
+}
+
 // size: 0 small, 1 the middle size, 2 as on the phone.
 export fn pc_journey(size: i32, kind: i32, seconds: f64) -> i32 {
     rays::middle_size = size == 1;
@@ -326,6 +365,8 @@ export fn pc_journey(size: i32, kind: i32, seconds: f64) -> i32 {
     if kind == 4 || kind == 5 { return stations(kind, seconds); }
     if kind == 2 { return carve(path); }
     if kind == 7 { return long_play(seconds, 0); }
+    if kind == 8 { return race(seconds); }
+    if kind == 9 { return jumps(seconds); }
     if kind > 70 { return long_play(60, kind - 70); }
     let every = 240;
     let many = (seconds * 120) as i64;
