@@ -39,18 +39,11 @@ One program plays without a stop, always the same minute: look around, walk, zoo
 
 These pictures were small, 96 x 210 points, or ten minutes would have taken two hours here. Your phone draws 16 times as many. Some work does not grow with the picture, for example what a new stroke changes, but my price list multiplies it as if it did. So the table is rather too bad. The same ten minutes with pictures twice as wide, but only a quarter of each movement:
 
-| Minute | Speed of the chip | Middle | 99 of 100 below | Slowest | Too late | Missed the screen | Width of the picture | Strokes, file |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 100 % | 6.78 ms | 7.95 ms | 8.63 ms | 0.2 % | 0 | 385 | 1, 250 bytes |
-| 2 | 100 % | 6.88 ms | 8.35 ms | 9.13 ms | 1.1 % | 0 | 384 | 2, 287 bytes |
-| 3 | 100 % | 6.77 ms | 8.08 ms | 8.98 ms | 0.3 % | 0 | 384 | 3, 321 bytes |
-| 4 | 100 % | 6.78 ms | 8.04 ms | 8.57 ms | 0.3 % | 0 | 384 | 4, 352 bytes |
-| 5 | 80 % | 6.54 ms | 8.26 ms | 8.90 ms | 0.7 % | 0 | 322 | 5, 388 bytes |
-| 6 | 80 % | 6.24 ms | 8.34 ms | 9.86 ms | 1.1 % | 0 | 320 | 6, 412 bytes |
-| 7 | 80 % | 6.14 ms | 8.16 ms | 8.58 ms | 0.4 % | 0 | 329 | 7, 446 bytes |
-| 8 | 65 % | 6.25 ms | 8.33 ms | 11.51 ms | 1.0 % | 0 | 303 | 8, 481 bytes |
-| 9 | 65 % | 6.04 ms | 8.06 ms | 9.75 ms | 0.6 % | 0 | 296 | 9, 531 bytes |
-| 10 | 65 % | 6.09 ms | 8.04 ms | 8.46 ms | 0.1 % | 0 | 298 | 10, 565 bytes |
+| Minutes | Speed of the chip | Middle | 99 of 100 below | Too late | Missed the screen | Width of the picture |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 to 4 | 100 % | 6.8 to 6.9 ms | 8.0 to 8.4 ms | 0.2 to 1.1 % | 0 | 384 |
+| 5 to 7 | 80 % | 6.1 to 6.5 ms | 8.2 to 8.3 ms | 0.4 to 1.1 % | 0 | 320 to 329 |
+| 8 to 10 | 65 % | 6.0 to 6.3 ms | 8.0 to 8.3 ms | 0.1 to 1.0 % | 0 | 296 to 303 |
 
 **All together:** 17,995 pictures, 99.4 of 100 in time, none missed the screen. Before the picture could shrink on a hot chip, it was 94.4 of 100, and 17 missed.
 
@@ -94,6 +87,7 @@ In time does not mean clean. So I also let the hand stop suddenly and looked how
 
 - **It never gets to 0:** two right pictures with other grain already differ by one to two per cent.
 - **"First"** was full of stripes: all the time went into work that every pixel needs, and no ray was left. Now the picture gets smaller at once, 288 pixels wide instead of 352, and grows back when the view is calm. At 80 % speed a fast turn went from 16.5 to 5.2.
+- **With the real, uneven times of this computer** in place of my price list, and far too little time, the rule still works: 0.25 s after a fast turn 2.3 % were wrong, without it 4.4 %. Only the end of a zoom out was worse, 17 % instead of 11. One try each.
 - **The price:** on a slow or hot chip a moving picture is softer than it could be. If you prefer sharp with stripes, it is one number.
 
 ### The app itself, on the virtual phone
@@ -102,26 +96,28 @@ A program plays the real app on an Android 16 in this computer, with real touche
 
 | | |
 | --- | --- |
-| Two fingers apart, three times, then nine times more | 7.5 m wide, 16 cm, 118 nm |
+| Two fingers apart, three times, then nine times more | 7.5 m wide, 14 cm, 179 nm |
 | Home | back to the same 7.5 m |
-| Carved once, added once | 2 strokes, 184 bytes |
-| Killed the app at once after a third stroke, opened it again | 3 strokes are there. The picture is the same: 2.9 of 100 points differ, that is grain |
-| Two fingers together, nine times, then eight times more | 1,243 km, 101 million km. The ball is a point of light there |
-| Five minutes of play, 68 movements | No stop, no crash. 27 MB of memory for the app, without the graphics chip |
-| Closed and opened again | 84 strokes, 889 bytes |
+| Carved once, added once | 2 strokes, 187 bytes |
+| Killed the app at once after a third stroke, opened it again | 3 strokes are there. The picture is the same: 1.1 of 100 points differ, that is grain |
+| Two fingers together, nine times, then eight times more, and Home | 1,537 km, 245 million km, and exactly back. The ball is a point of light out there |
+| Five minutes of play, and two more with the last version | No stop, no crash. 28 MB of memory for the app |
+| Closed and opened again | 84 strokes in 889 bytes, 29 strokes in 487 bytes |
 | Walk mode and the check of Stage 0 | Still work |
+
+Right after a fast move its picture is rough for some seconds: that is only about 20 pictures there, and a fraction of a second on your phone.
 
 ### What went wrong on the way
 
 - **The ground jumped below 10^-10 m.** One height was kept with only 16 digits. So whenever the eye moved, the ground moved, by up to 3.3 times the distance. My first test said "exact down to 10^-27 m", because its yardstick had the same fault. Now that height is exact to the last of the 256 bits, and a new test moves the eye and looks whether the ground stays.
-- **Slots in quick strokes.** When the finger moved fast, narrow upright slots stayed in the new stone, and sunlight came through. I saw it as a notch in a shadow on the virtual phone. Each cell asked only for its middle whether the brush had changed it. Now its whole width counts.
+- **Slots in quick strokes.** When the finger moved fast, narrow upright slots stayed in the new stone, and sunlight came through. Each cell asked only for its middle whether the brush had changed it. Now its whole width counts.
 - **Sun in fresh shadows.** For a moment a new wall let the old light through. Now a pixel asks the newest strokes directly.
-- **"Home" went to the wrong place.** After a small zoom, up to three times, the app took the new height for your standing place. So the body crept up a few metres, and "Home" ended there. The play-through on the virtual phone found it: 25 m wide instead of 7.5. Now zooming never moves the body, only walking does.
-- **Squares on the ball from space.** The shade of the stone was one number for each small cube. From 600 km up, where the ground looks nearly flat, one saw 8-pixel squares. No test had seen it, only my eyes: the tests compare places, not shades. Now it is a soft grain that fades from size to size while you zoom.
+- **"Home" went to the wrong place.** After a small zoom the app took the new height for your standing place, so "Home" ended a few metres too high. The play-through found it. Now zooming never moves the body, only walking does.
+- **Squares on the ball from space.** The shade of the stone was one number for each small cube. From 600 km up one saw squares of 8 pixels. No test saw it, for they compare places, not shades. Now it is a soft grain that fades from size to size while you zoom.
 - **One dab too many.** Each stroke of the finger left a second small one where the finger went up. So the file grew twice as fast as it had to.
-- **My price list was wrong.** Moving old stone to the other half of the memory was counted for all pieces that asked, not for those that moved. That showed pictures of 45 ms that would never have been there.
+- **My price list was wrong.** It counted old stone that only asked to be moved to the other half of the memory. That showed pictures of 45 ms that would never have been there.
 - **A hot chip missed pictures.** With the chip at 65 % of its speed, 14 to 19 of 100 pictures were late and up to 7 in 15 seconds of play missed the screen: the work that every pixel needs left no time for rays. My first repair made the picture smaller only after pictures had come late. Then they were in time, but full of stripes. Now it also gets smaller when rays are missing. Your phone ran at 51 to 69 % in run 3, so this counts.
-- **Less work alone was not the answer.** When I let the app send as few rays as it liked, no picture was late, but 15 of 100 pixels were visibly wrong in a fast turn. Now it has a least amount of work and a latest time, and both hold.
+- **Less work alone was not the answer.** With as few rays as it liked, no picture was late, but 15 of 100 pixels were visibly wrong in a fast turn. Now there is a least amount of work and a latest time, and both hold.
 
 ### What your phone has to tell
 
