@@ -35,7 +35,7 @@ void k_trouble(Out out) { out_text(out, trouble_text); trouble_text[0] = 0; }
     F(CreateFramebuffer) F(DestroyFramebuffer) F(CreateCommandPool) F(DestroyCommandPool) F(AllocateCommandBuffers) F(BeginCommandBuffer) F(EndCommandBuffer) F(ResetCommandBuffer) \
     F(CmdBindPipeline) F(CmdBindDescriptorSets) F(CmdPushConstants) F(CmdDispatch) F(CmdDispatchIndirect) F(CmdPipelineBarrier) F(CmdFillBuffer) F(CmdBeginRenderPass) F(CmdEndRenderPass) \
     F(CmdDraw) F(CmdSetViewport) F(CmdSetScissor) F(CmdResetQueryPool) F(CmdWriteTimestamp) F(CmdCopyImageToBuffer) F(CreateQueryPool) F(DestroyQueryPool) \
-    F(GetQueryPoolResults) F(CreateFence) F(DestroyFence) F(WaitForFences) F(ResetFences) F(CreateSemaphore) F(DestroySemaphore) F(QueueSubmit)
+    F(GetQueryPoolResults) F(CreatePipelineCache) F(DestroyPipelineCache) F(GetPipelineCacheData) F(CreateFence) F(DestroyFence) F(WaitForFences) F(ResetFences) F(CreateSemaphore) F(DestroySemaphore) F(QueueSubmit)
 #define OF_SCREEN(F) F(CreateSwapchainKHR) F(DestroySwapchainKHR) F(GetSwapchainImagesKHR) F(AcquireNextImageKHR) F(QueuePresentKHR)
 #define DECLARE(name) static PFN_vk##name vk##name;
 OF_INSTANCE(DECLARE) OF_DEVICE(DECLARE) OF_SCREEN(DECLARE)
@@ -57,6 +57,7 @@ static struct {
     VkPhysicalDeviceProperties about;
     VkPhysicalDeviceMemoryProperties memory;
     char driver[600];
+    size_t kept;                                                   // so many bytes of `cache` are in the file
     bool has_timing;
     VkDescriptorSetLayout set_layout;
     VkPipelineLayout layout;
@@ -64,6 +65,7 @@ static struct {
     VkDescriptorSet set;
     VkSampler smooth;
     VkCommandPool commands;
+    VkPipelineCache cache;                                         // shaders that the driver has translated already
     VkQueryPool stamps;
     struct { VkCommandBuffer cmd; VkFence done; VkSemaphore ready; uint32_t stamps; bool busy, timed, shown; double start, cpu; } slot[SLOTS];
     int now;                                                       // the slot that is being filled
@@ -215,7 +217,31 @@ bool k_gpu_open(void) {
         if (!ok(vkAllocateCommandBuffers(g.device, &cmd, &g.slot[i].cmd), "commands") || !ok(vkCreateFence(g.device, &fence, NULL, &g.slot[i].done), "fence") ||
             !ok(vkCreateSemaphore(g.device, &semaphore, NULL, &g.slot[i].ready), "semaphore")) return false;
     }
+
+    // Translating the shaders takes the driver a moment. What it made the last time is in a file, and the driver itself looks if that still fits.
+    void *old = NULL;
+    size_t many = 0;
+    FILE *file = gpu_kept[0] ? fopen(gpu_kept, "rb") : NULL;
+    if (file) {
+        fseek(file, 0, SEEK_END);
+        long n = ftell(file);
+        rewind(file);
+        if (n > 32 && n < 64 << 20 && (old = malloc((size_t)n)) && fread(old, 1, (size_t)n, file) == (size_t)n) many = (size_t)n;
+        fclose(file);
+    }
+    VkPipelineCacheCreateInfo cache = { VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, .initialDataSize = many, .pInitialData = many ? old : NULL };
+    if (vkCreatePipelineCache(g.device, &cache, NULL, &g.cache) != VK_SUCCESS) g.cache = VK_NULL_HANDLE;           // it goes without, too
+    free(old);
+    g.kept = many;
     return true;
+}
+void k_gpu_remember(void) {                                        // after the shaders are ready: for the next start
+    size_t n = 0;
+    if (!gpu_kept[0] || !g.cache || vkGetPipelineCacheData(g.device, g.cache, &n, NULL) != VK_SUCCESS || n <= g.kept) return;
+    uint8_t *data = malloc(n);
+    if (data && vkGetPipelineCacheData(g.device, g.cache, &n, data) == VK_SUCCESS) k_file_write((Bytes){ (uint8_t *)gpu_kept, (int64_t)strlen(gpu_kept) }, (Bytes){ data, (int64_t)n });
+    free(data);
+    g.kept = n;
 }
 
 void k_gpu_about(Out out) {
@@ -327,7 +353,7 @@ static VkPipeline make_drawing(const char *vert, const char *frag, VkRenderPass 
         .pViewportState = &viewport, .pRasterizationState = &raster, .pMultisampleState = &samples, .pColorBlendState = &colour, .pDynamicState = &dynamic,
         .layout = g.layout, .renderPass = pass };
     VkPipeline pipe = VK_NULL_HANDLE;
-    ok(vkCreateGraphicsPipelines(g.device, VK_NULL_HANDLE, 1, &info, NULL, &pipe), frag);
+    ok(vkCreateGraphicsPipelines(g.device, g.cache, 1, &info, NULL, &pipe), frag);
     vkDestroyShaderModule(g.device, v, NULL);
     vkDestroyShaderModule(g.device, f, NULL);
     return pipe;
@@ -377,7 +403,7 @@ int32_t k_pipe(Bytes name) {
     if (!code) return -1;
     VkComputePipelineCreateInfo info = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, .layout = g.layout,
         .stage = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = code, .pName = "main" } };
-    bool fine = ok(vkCreateComputePipelines(g.device, VK_NULL_HANDLE, 1, &info, NULL, &g.pipes[i].pipe), text);
+    bool fine = ok(vkCreateComputePipelines(g.device, g.cache, 1, &info, NULL, &g.pipes[i].pipe), text);
     vkDestroyShaderModule(g.device, code, NULL);
     if (!fine) return -1;
     strcpy(g.pipes[i].name, text);
@@ -611,6 +637,7 @@ void k_gpu_close(void) {
         for (int i = 0; i < SLOTS; i++) { vkDestroyFence(g.device, g.slot[i].done, NULL); vkDestroySemaphore(g.device, g.slot[i].ready, NULL); }
         vkDestroyQueryPool(g.device, g.stamps, NULL); vkDestroyCommandPool(g.device, g.commands, NULL);
         vkDestroySampler(g.device, g.smooth, NULL);
+        vkDestroyPipelineCache(g.device, g.cache, NULL);
         vkDestroyDescriptorPool(g.device, g.pool, NULL); vkDestroyPipelineLayout(g.device, g.layout, NULL); vkDestroyDescriptorSetLayout(g.device, g.set_layout, NULL);
         vkDestroyDevice(g.device, NULL);
     }

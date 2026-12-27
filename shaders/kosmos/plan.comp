@@ -98,7 +98,7 @@ void main() {
         control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = 0u;
         control.nodes_full = 0u;
         // The eye opens in the dark, slowly.
-        float light = state.dark > 0u ? float(state.bright) / 64.0 / float(state.dark) : 1.0, wide = uintBitsToFloat(state.light.w), wish_wide = clamp(pow(0.8 / max(light, 0.001), 0.8), 1.0, 9.0);
+        float light = state.dark > 0u ? float(state.bright) / 64.0 / float(state.dark) : 1.0, wide = uintBitsToFloat(state.light.w), wish_wide = clamp(pow(0.7 / max(light, 0.0005), 0.9), 1.0, 60.0);
         wide = (pc.flags & 16) != 0 || !(wide >= 1.0) ? wish_wide : wide + (wish_wide - wide) * 0.03;
         state.light = uvec4(0u, 1u, 1u, floatBitsToUint(wide));
         state.light_jobs = state.bright = state.dark = state.redone = 0u;

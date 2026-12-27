@@ -262,6 +262,18 @@ fn open(software: bool) -> bool {
     return phone::end();
 }
 
+// What the last pictures cost, for hold.goose. A ray for bounced light is two rays: one to somewhere, one from there to the sun.
+let FOR_LIGHT = 0.08;                       // so much of the time may bounced light take
+fn light_jobs(turn: i32) -> f64 { return phone::word(phone::TOLD, 512 + (turn & 7) as i64 * 16 + 14); }
+fn learned(h: hold::Hold&, ms: const f64[:], turn: i32, pixels: f64, room: f64) {
+    let jobs = light_jobs(turn);
+    var c = rays::count_of(turn);
+    c.load += (2 * jobs) as i64;
+    hold::learned(h, ms, c, pixels, room);
+    let wished = jobs / max(light_share, 0.01);
+    light_share = clamp(FOR_LIGHT * hold::goal / max(2 * wished * h.ray, 0.000001), 0.1, 1);
+}
+
 // Puts the eye above the ground of a new kosmos.
 fn stand(at: rays::Vec, metres: f64) {
     let up = rays::unit(at);

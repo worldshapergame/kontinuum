@@ -29,6 +29,8 @@ extern void *gpu_window;
 bool k_stopped(void);
 void hurry_told(double start, double cpu, double gpu);              // native/hurry.c: after each picture that was shown, seconds
 void hurry_end(void);
+extern char gpu_kept[600];                                          // a file for translated shaders. Empty: none
+void k_file_write(Bytes path, Bytes data);                         // native/keep.c
 void step(const char *what, const char *name);                      // written down, so that a crash can say where it was
 void k_write(int32_t at, int64_t offset, Bytes from);               // into a shared memory of the graphics chip
 #ifdef __cplusplus

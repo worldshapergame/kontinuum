@@ -82,28 +82,41 @@ fn go_on(x: f64, y: f64) -> bool {
 }
 fn finish() { busy = false; }
 
-// What the finger does in this picture. down: it is on the stone. Between kosmos::aim and kosmos::picture. Gives back whether a stroke is finished now.
-fn step(down: bool, x: f64, y: f64) -> bool {
+// What the finger did since the last picture. A picture has room for four changes: what is left waits for the next one.
+struct Event { what: i32, x: f64, y: f64 }
+let DOWN: i32 = 1; let MOVED: i32 = 2; let UP: i32 = 3; let NOT_MEANT: i32 = 4;  // the last: a second finger came, it is a pinch
+var events: Event[>..];
+var next: i64 = 0;
+fn did(what: i32, x: f64, y: f64) { events.push(Event { what, x, y }); }
+
+// Between kosmos::aim and kosmos::picture. Gives back whether a stroke is finished now, or taken away.
+fn step() -> bool {
     let before = kosmos::changes;
     var done = false;
-    if taking > 0 { if busy { finish(); } done = take_away(); }
-    else if down && !busy {
-        if begin(x, y) { at_x = x; at_y = y; }
-    } else if busy && !down { finish(); done = true; }
-    else if busy {
-        let dx = x - at_x; let dy = y - at_y;
-        let far_off = sqrt(dx * dx * 0.2 + dy * dy) / WIDE;                      // brushes on the screen
-        let parts = clamp(ceil(far_off / 0.6) as i64, 1, 3);
-        for k in 1..parts + 1 {
-            if kosmos::changes > 2 { break; }
-            let part = k as f64 / parts;
-            if !go_on(at_x + dx * part, at_y + dy * part) { finish(); done = true; break; }
+    if taking > 0 && !busy { done = take_away(); }
+    else {
+        while next < events.len && kosmos::changes <= 2 {
+            let e = events[next];
+            if e.what == DOWN { if !busy && begin(e.x, e.y) { at_x = e.x; at_y = e.y; } }
+            else if e.what == MOVED && busy {
+                let dx = e.x - at_x; let dy = e.y - at_y;
+                let far_off = sqrt(dx * dx * 0.2 + dy * dy) / WIDE;              // brushes on the screen
+                let part = min(0.6 / max(far_off, 0.001), 1);                    // the way of a fast finger is cut into pieces
+                at_x += dx * part; at_y += dy * part;
+                if !go_on(at_x, at_y) { finish(); done = true; begin(at_x, at_y); continue; }        // it jumped to other stone: a new stroke
+                if part < 1 { continue; }
+            } else if (e.what == UP || e.what == NOT_MEANT) && busy {
+                finish(); done = true;
+                if e.what == NOT_MEANT { taking += 1; }
+            }
+            next += 1;
         }
-        at_x = x; at_y = y;
+        if next >= events.len { events.clear(); next = 0; }
     }
     if kosmos::changes != before || done { far::anchor_strokes(); kosmos::sent = false; }
     return done;
 }
+fn whole() -> i32 { return far::strokes() - (if busy { 1 } else { 0 }); }       // strokes that are finished
 // Undo: the newest stroke goes back the way it came, point by point.
 fn take_away() -> bool {
     if far::strokes() == 0 { taking = 0; return false; }

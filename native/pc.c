@@ -5,6 +5,7 @@
 #include "check_pc.h"
 
 void *gpu_window;
+char gpu_kept[600];
 bool k_stopped(void) { return false; }
 void step(const char *what, const char *name) { (void)what; (void)name; }
 void hurry_told(double start, double cpu, double gpu) { (void)start; (void)cpu; (void)gpu; }

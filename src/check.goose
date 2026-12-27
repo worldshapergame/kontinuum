@@ -9,8 +9,9 @@ import rays;
 import hold;
 import trial;
 import walk;
+import play;
 
-let VERSION = "0.1.7";
+let VERSION = "0.2.0";
 let IN_TIME = 0.0125;                       // seconds: later than this after the one before, a picture missed its 120th of a second
 let BUDGET = 8.333;
 let CLEAN = 10.0;                           // per cent of the picture in blotches (rays::Match): so few are hard to see while it moves
@@ -477,6 +478,13 @@ fn warmth(v: f64) -> u8[>..] { if v < 0 { return str("unknown"); } return num(v,
 export fn walk_about() -> i32 {
     let how = walk::run();
     if how == 1 { var why: u8[>..] = []; phone::trouble(why); phone::say("Walk", why); }
+    phone::gpu_close();
+    return how;
+}
+// Stage 1 (src/play.goose).
+export fn be_in_kosmos() -> i32 {
+    let how = play::run(VERSION);
+    if how == 1 { var why: u8[>..] = []; phone::trouble(why); phone::say("Kosmos", why); }
     phone::gpu_close();
     return how;
 }

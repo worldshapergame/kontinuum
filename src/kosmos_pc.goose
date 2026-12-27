@@ -147,7 +147,7 @@ fn replay(kind: i64, seconds: f64, clock: f64, software: bool) -> i32 {
     var late = 0.0; var width = 0.0; var fine = 0.0; var asked = 0.0; var light = 0.0; var redone = 0.0; var least = 1.0;
     let many = (seconds * 120) as i64;
     for i in many {
-        if counts.len >= 4 { let n = counts.len - 3; hold::learned(h, cost[n * 7..n * 7 + 7], counts[n], pixels[n], rooms[n]); }
+        if counts.len >= 4 { let n = counts.len - 3; kosmos::learned(h, cost[n * 7..n * 7 + 7], rays::world.turn - 3, pixels[n], rooms[n]); }
         let s = hold::choose(h);
         move_on(kind, i / 120.0);
         let c = one(s, i == 0);
@@ -180,7 +180,8 @@ fn replay(kind: i64, seconds: f64, clock: f64, software: bool) -> i32 {
 // One picture in which the finger may be on the stone.
 fn one_with(down: bool, x: f64, y: f64, fresh: bool) -> rays::Count {
     kosmos::aim();
-    hand::step(down, x, y);
+    if down { hand::did(if hand::busy { hand::MOVED } else { hand::DOWN }, x, y); } else if hand::busy { hand::did(hand::UP, x, y); }
+    hand::step();
     if !phone::begin() { return rays::Count { .. }; }
     kosmos::picture(rays::Share { .. }, fresh);
     phone::end();

@@ -37,6 +37,7 @@ extern fn hurried(out: u8[>..]&) = "k_hurried";                 // what came of 
 // the graphics chip
 extern fn gpu_open() -> bool = "k_gpu_open";
 extern fn gpu_close() = "k_gpu_close";
+extern fn gpu_remember() = "k_gpu_remember";                    // keeps the translated shaders for the next start
 extern fn gpu_about(out: u8[>..]&) = "k_gpu_about";
 extern fn gpu_software() -> bool = "k_gpu_software";
 extern fn gpu_clock() -> bool = "k_gpu_clock";

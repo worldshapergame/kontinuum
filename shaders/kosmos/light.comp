@@ -29,16 +29,23 @@ void main() {
             float far_off = length(at);
             int level = patch_level(far_off);
             vec4 l = light_at(at, level, many);
-            if (l.x < 0.0 || many < 4.0) {
+            {                                                                    // what larger patches know counts as much as five rays
                 float other;
                 vec4 wide = light_at(at, level + 2, other);
-                if (wide.x < 0.0) wide = vec4(4.0 * 3.1416 * STARS, vec3(0.0)) + vec4(1.0, 0.0, 0.0, 0.0) * 0.5 * max(dot(n, vec3(pc.a, pc.b, pc.c)), 0.0);
-                l = l.x < 0.0 ? wide : mix(wide, l, many * 0.25);
+                if (wide.x < 0.0) wide = vec4(2.0 * pow(uintBitsToFloat(state.light.w), -1.1), vec3(0.0));      // nobody knows: about as bright as all the rest
+                l = l.x < 0.0 ? wide : mix(wide, l, many / (many + 5.0));
             }
             out_tile = uvec4(floatBitsToUint(l.x), pack_side(l), s.x, 1u);
             float lit = (s.y & LIT) != 0u ? 2.2 * max(dot(n, vec3(pc.a, pc.b, pc.c)), 0.0) : 0.0;
             atomicAdd(bright, uint(min(lit + reaches(l, n), 4.0) * 1024.0));
             atomicAdd(places, 1u);
+            for (int k = 0; k < EYE.edits; k++) if (to_change(at, k) < 3.0 * EYE.edit[k][0].w && many > 6.0) {     // the brush was near: what is known may be wrong now
+                vec3 q;
+                uvec3 corner = patch_corner(at, level, q) + uvec3(greaterThan(q, vec3(0.5)));
+                uvec2 key = patch_key(corner, level);
+                for (uint i = 0u; i < 4u; i++) if (patches[key.x + i].x == key.y) patches[key.x + i].y = patches[key.x + i].y & ~(63u << 17) | 4u << 17;
+                many = 4.0;
+            }
             // A new ray for a pixel of this tile: always while its patch knows little, later now and then.
             pixel = tile * 8 + ivec2(h & 7u, h >> 3 & 7u);
             float need = many < 6.0 ? 0.5 : many < 24.0 ? 0.2 : 0.05;
