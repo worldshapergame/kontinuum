@@ -13,7 +13,7 @@ Stage 1, version 0.2.0, branch `stage1/w6`. One bare planet with a sun. Open the
 5. **Close the game, open it again.** You are where you were, and so is what you made. The line at the top shows the size of the file.
 6. **Play for ten minutes.** Then Menu, **Copy report**, and paste it here.
 
-The report says, for each minute, how many pictures the screen truly showed, how many came in time, how sharp they were and how warm the phone was.
+The report says, for each minute, how many pictures the screen truly showed, how many came in time, how sharp they were and how warm the phone was. If you leave the app before you copied it, it stays: the next report has it at its end.
 
 **Good when:** 120 holds in minute ten as in minute one, you find no end, nothing ever loads, and the file has a few KB.
 
@@ -68,7 +68,7 @@ It keeps what your hands did, never the stone.
 | All 108 strokes | 4,581 |
 | Four short strokes, as in the test | 212 |
 
-- That is **more than the 19 bytes for a stroke** that the first plan calculated. Those artificial strokes had fewer points and no size of their own. 1,500 strokes would be about 60 KB.
+- That is **more than the 19 bytes for a stroke** that the first plan calculated. Those artificial strokes had fewer points and no size of their own. 1,500 such strokes would be about 60 KB, and that is more than a kosmos can hold now (see the end of this page).
 - **After each stroke the file is written anew,** completely, beside the old one, and then takes its place. A crash can never leave half a file, and at most the stroke that you are drawing is lost. Because the file is so small, no separate journal is needed yet.
 - If a file is damaged, the app says so, does not touch it and begins a new one beside it.
 
@@ -78,13 +78,13 @@ It keeps what your hands did, never the stone.
 
 | What the fingers do | In time | Middle | Slowest of 100 |
 | --- | --- | --- | --- |
-| Zoom in from your own size to 2^-60 m, at 35 times a second | 99.9 % | 7.5 ms | 7.9 ms |
+| Zoom in from your own size to 2^-60 m, at 35 times a second | 100 % | 7.5 ms | 7.9 ms |
 | Zoom out to 2^60 m, a planet like a dot | 100 % | 4.0 ms | 7.7 ms |
-| First stroke in a new kosmos | 98.9 % | 6.2 ms | 8.3 ms |
+| First stroke in a new kosmos: 1 picture of 90 was late, by 0.2 ms | 98.9 % | 6.2 ms | 8.3 ms |
 | Three more strokes | 100 % | 5.8 to 6.0 ms | 7.2 to 7.4 ms |
-| **Ten minutes of play, each minute by itself** | **99.7 to 99.9 %** | 7.0 to 7.3 ms | 7.8 to 7.9 ms |
+| **Ten minutes of play, each minute by itself** | **99.7 to 99.9 %** | 6.9 to 7.3 ms | 7.8 to 7.9 ms |
 
-The ten minutes are mixed: looking, walking, zooming in, carving and adding, zooming out, 1:1, again each minute. The tenth minute had 99.5 % at first. After the last improvement (far strokes cost nothing) I measured that minute again, with the same strokes: 99.8 %.
+The ten minutes are mixed: looking, walking, zooming in, carving and adding, zooming out, 1:1, again each minute. Each minute had between 99.69 and 99.90 %, the tenth 99.82 %. Afterwards the kosmos had 1,683 pieces of strokes, and its file 3,850 bytes.
 
 **Is the picture right?** I compare it with one where every pixel gets its own ray from the beginning. Share of the pixels where a person would see a difference:
 
@@ -97,11 +97,18 @@ The ten minutes are mixed: looking, walking, zooming in, carving and adding, zoo
 | Far below any atom, 2^-60 to 2^-900 m, after 3 s | 0.1 to 1.6 % |
 | Opening a kosmos at 2^-470 m, 3.5 s after it opened | 1.2 % |
 
-**As large as on your phone, 384 x 840:** one zoom in, 16,000 times nearer. 100 % in time, middle 6.4 ms, slowest of 100 7.4 ms. Half a second after it 0.63 % would look wrong, after 1.5 s 0.03 %, after 3 s 0.01 %. The ten minutes I could only do with the small pictures: with large ones, this computer needs about half an hour for each minute.
+**As large as on your phone, 384 x 840:** one zoom in, 16,000 times nearer. 100 % in time, middle 6.4 ms, slowest of 100 7.4 ms. Half a second after it 0.63 % would look wrong, after 1.5 s 0.03 %, after 3 s 0.01 %. 
 
-**Memory:** 8 to 9 MB in the small pictures, in the tenth minute as in the first. After the ten minutes the kosmos had 1,692 pieces of strokes, and the file 3,894 bytes. In pictures as large as on your phone, the three moving parts of the old check end at 103 to 107 MB.
+**One minute of play as large as on your phone:** 99.9 % in time, middle 6.4 ms, slowest of 100 7.7 ms. Two seconds after it the picture was exactly right, 0.00 % wrong. The ten minutes I did with the small pictures: with large ones, this computer needs about 13 minutes for each minute.
 
-**The processor** has little to do: at most 0.3 ms for each picture, in 99 of 100 pictures, with 1,700 pieces of strokes in the kosmos. Strokes that are far away cost it nothing. A picture is counted as late, too, when it takes more than 3 ms.
+**Memory:** what nobody sees any more is forgotten, so it does not grow.
+
+| | Most at any time | At the end | Room |
+| --- | --- | --- | --- |
+| One minute, as large as on your phone | 101 MB | 72 MB | 128 MB |
+| Ten minutes, small pictures | 11 MB | 8 MB | 16 MB |
+
+**The processor** has little to do: at most 0.5 ms for each picture, in 99 of 100 pictures, with up to 1,700 pieces of strokes in the kosmos. Strokes that are far away cost it nothing. A picture is counted as late, too, when it takes more than 3 ms.
 
 **Stage 0 is still right:** 8 of 8 tests, on three different graphics chips made of software. Walking and turning have as few blotches as in 0.1.8, or fewer: 2.0 % small blotches in the sprint (2.8 % before), 3.3 % in the fast turn (5.6 %), 2.7 % looking around (4.9 %).
 
