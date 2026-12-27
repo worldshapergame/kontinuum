@@ -152,7 +152,7 @@ var ray_more: f64 = 1.15; var node_more: f64 = 1.3;
 let GROUND = 30.0;                          // to ask the rule for the ground itself: for a ray, and for a pixel that is filled. Not measured but counted, as in src/hold.goose: 16 to 28 ns, and some more to be careful
 fn doing(way: i64, t: f64, dt: f64) -> stone::Input {
     var i = stone::Input { .. };
-    if way == 0 { i.turn = 20 * PI / 180 * 0.5 * cos(t * 0.5) * dt; i.tilt = 0.03 * cos(t * 0.37) * dt; }                          // looks around
+    if way == 0 || way == 15 { i.turn = 20 * PI / 180 * 0.5 * cos(t * 0.5) * dt; i.tilt = 0.03 * cos(t * 0.37) * dt; }                          // looks around
     if way == 1 { i.turn = PI / 2 * dt * (if t % 2.6 < 1.3 { 1.0 } else { -1.0 }); }                                         // turns fast: 90 degrees a second
     if way == 2 { i.ahead = 0.7; }                                                                                          // walks, 5 m/s
     if way == 3 { i.zoom = 2.3 * dt; i.x = 0.5; i.y = 0.62; }                                                                 // zooms in: ten times nearer each second
@@ -160,7 +160,7 @@ fn doing(way: i64, t: f64, dt: f64) -> stone::Input {
     if way == 5 { let a = t * 2; i.hand = if t % 2 < 1.6 { if t % 4 < 2 { 1 } else { 2 } } else { 0 }; i.x = 0.5 + 0.25 * cos(a); i.y = 0.6 + 0.12 * sin(a * 1.3); }      // carves and adds
     if way == 6 { i.ahead = 0.98; }                                                                                         // flies: twice as fast each second
     if way == 7 { i.zoom = if t < 0.28 { -144 * dt } else { 0.0 }; i.home = t >= 0.3 && t < 0.3 + dt; }                           // far out into space, and back to the body
-    if way >= 10 { let sticks: f64[3] = [0.2616, 0.5045, 0.7745]; i.ahead = sticks[way - 10]; }                               // straight ahead at 0.9, 2.5 and 8 m/s, as in the check of Stage 0
+    if way >= 10 && way < 13 { let sticks: f64[3] = [0.2616, 0.5045, 0.7745]; i.ahead = sticks[way - 10]; }                               // straight ahead at 0.9, 2.5 and 8 m/s, as in the check of Stage 0
     return i;
 }
 // Far out in space for so long that all stone is forgotten, and then home. Up to 27 December 2026 the planet did not come back.
@@ -182,14 +182,30 @@ fn playing(t: f64, dt: f64) -> stone::Input {
     if s < 35 { return if t % 80 < 40 { doing(7, floor((s - 33) * rate + 0.5) / rate, dt) } else { stone::Input { home: s < 33 + dt, .. } }; }      // each second time first out into space. Then home, to the body
     return doing(12, s, dt);                                                    // sprints
 }
+// Many strokes in one place: 62 with 1,900 points, some carved and some added, all before the eye.
+fn many_strokes() {
+    let flat = rays::unit(stone::ahead - stone::up * rays::dot(stone::ahead, stone::up));
+    for i in 62 {
+        deep::copy(deep::HAND, deep::EYE);
+        let by = flat * (2.0 + 0.1 * i) + stone::right * (((i * 7) % 13 - 6) * 0.25) - stone::up * 1.7;
+        deep::go(deep::HAND, by);
+        deep::stroke_begin(i % 2 == 0, deep::HAND, 0.05 + 0.01 * (i % 7));
+        for j in 30 { let step = stone::right * 0.06 + flat * (0.04 * sin(j * 0.5)); deep::go(deep::HAND, step); deep::stroke_go(deep::HAND); }
+    }
+    var n = rays::Vec { 0, 0, 0 };
+    let start = phone::now();
+    for i in 50 { stone::ground = deep::field(deep::EYE, n); }
+    print("the processor needs ", floor((phone::now() - start) * 20000) / 1000, " ms to say how far the stone is, with ", deep::about(deep::POINTS), " points of strokes");
+}
 fn journey(way: i64, seconds: f64, clock: f64) -> i32 {
-    let names: const u8[:][15] = ["look around", "turn fast", "walk", "zoom in", "zoom out", "carve", "fly", "out and home", "just opened", "stand", "slow, 0.9 m/s", "jog, 2.5 m/s", "sprint, 8 m/s", "ten minutes of play", "away for long"];
+    let names: const u8[:][16] = ["look around", "turn fast", "walk", "zoom in", "zoom out", "carve", "fly", "out and home", "just opened", "stand", "slow, 0.9 m/s", "jog, 2.5 m/s", "sprint, 8 m/s", "ten minutes of play", "away for long", "62 strokes in view"];
     let w = &rays::world;
     let speed = if clock > 0 && clock <= 1 { clock } else { 1.0 };
     let rate = 120.0 / max(clock, 1);
     if way == 2 || way == 6 || way == 13 { stone::quick = log(5.0); }
     if way >= 10 && way < 13 { let speeds: f64[3] = [0.9, 2.5, 8]; stone::quick = log(speeds[way - 10]); }
     stone::place_new(1);
+    if way == 15 { many_strokes(); }
     endless::go_to(stone::right, stone::up_of_view(), stone::ahead);
     if way == 8 { endless::most_rounds = endless::LEAST_ROUNDS; }     // what every phone gets done before its first picture
     let made = endless::build(stone::right, stone::up_of_view(), stone::ahead, 10000, if way == 8 { 2.0 } else { 1.0 }, true);

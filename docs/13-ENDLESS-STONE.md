@@ -139,6 +139,17 @@ The same journeys in a small picture, 3 seconds each. Here you see how much stay
 
 So nothing gets slower or fuller in this time. I wanted ten minutes, but one minute of play takes about seven minutes here, so I stopped after six. And this says nothing about heat: only your phone can show that.
 
+**What if you carve a lot in one place?** That was slow until 27 December, and my table above did not show it, because it does not count the strokes. Here is what the computer really needed, with 62 strokes and 1,922 points close before the eye:
+
+| | Before | Now | With one stroke |
+| --- | --- | --- | --- |
+| How far is the stone? The main program asks that several times for each picture | 1.07 ms | 0.12 ms | 0.02 ms |
+| Making new stone, for each picture | 28 to 36 ms | 5 ms | 4 ms |
+| The whole picture | 130 ms | 56 ms | 39 ms |
+
+- These times are from a computer without a graphics chip, so only compare them with each other. The picture is the same as before, pixel by pixel.
+- A view full of strokes still costs about half as much again. On your phone the detail control sees that, because it measures the true time, and makes the picture a little softer.
+
 **Can you get lost far out in space?** Yes, you could, until 27 December. I found three mistakes and repaired them. Each now has its own test:
 
 | What went wrong | Why | Now |
@@ -167,7 +178,7 @@ You saw blotches while walking in version 0.1.6, and 0.1.8 repaired them in Stag
 ### Is it right? (counted)
 
 - **Nine still views**, from 10^-30 metres above the stone to 500,000 km away. The picture is compared with one where every ray starts from zero: at most 0.003 % of the pixels differ visibly.
-- **The rule itself** was asked for up to 1,500 points of each view, with all 1,024 bits. No point was wrong, also in the last picture of each of the thirteen journeys. Only in the first moment after opening the app, 14 of 1,500 points were up to 9 pixels off. After half a second there was none. Typically a point is 0.02 to 0.3 pixels beside the true stone. That was 0.5 to 1 before the rays went on to the ground itself.
+- **The rule itself** was asked for up to 1,500 points of each view, with all 1,024 bits. No point was wrong, also in the last picture of each of the fourteen journeys. Only in the first moment after opening the app, 14 of 1,500 points were up to 9 pixels off. After half a second there was none. Typically a point is 0.02 to 0.3 pixels beside the true stone. That was 0.5 to 1 before the rays went on to the ground itself.
 - **Three translators for shaders** give the same picture: two versions of lavapipe, and SwiftShader. In 0.1.2 one of them had shown a mistake that the others hid.
 - **Vulkan's own checker** finds no mistake.
 - **Coming home** was tried from 30 places, each with small and with large steps and with a tiny added stroke: from 10^-200 metres above the ground, from 10^30 metres away, and from behind the planet. It takes 1 to 2 seconds. You always arrive, and look to where you looked before.
