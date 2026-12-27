@@ -15,7 +15,7 @@ enum {
     WINDOWS = HOME / 16 + 1,
     LONGEST = 19,                                                  // the widest craters lie in cells of 2^19 m
     WAVES = 928,                                                   // wave j is 2^(LONGEST - j) m long
-    PRIMS = 8192, IN_CLUSTER = 16, CLUSTERS = PRIMS / IN_CLUSTER, RING = 4,
+    PRIMS = 32768, IN_CLUSTER = 16, CLUSTERS = PRIMS / IN_CLUSTER, RING = 4,
     AT_WORLD = 8, EYES = 64
 };
 static const i64 RADIUS = 950000, SUN_RADIUS = 651000000;
@@ -399,6 +399,7 @@ extern "C" double k_deep_look(int32_t index, int32_t slot, const Vec *right, con
     for (int s = 0; s < seen_strokes.len; s++) {
         const Seen &e = seen_strokes[s];
         const double rough = 0.15 * e.radius;
+        if (e.radius < e.off * 0x1p-15) continue;                  // less than a 50th of a pixel: no cell is that small there, and from nearer the stone gets new cells
         for (int i = 0; i < windows; i++) {
             const double unit = ldexp(1, fine + 16 * i - METRE);
             if (e.radius < 4 * unit) break;                        // too small to be seen in this window, and in all larger ones
@@ -408,13 +409,15 @@ extern "C" double k_deep_look(int32_t index, int32_t slot, const Vec *right, con
             in[i].push(s);
         }
     }
-    int cluster = 0;
+    const auto sun_in = [&](int i) { return sun_far - (double)SUN_RADIUS < ldexp(1, 33 - (METRE - fine - 16 * i)) || i == windows - 1; };
+    int cluster = 0, over = -CLUSTERS;                             // more than 32,000 parts of strokes in view: the oldest ones are left out, but never the sun, which comes last
+    for (int i = 0; i < windows; i++) over += (in[i].len + sun_in(i) + IN_CLUSTER - 1) / IN_CLUSTER;
     for (int i = 0; i < windows; i++) {
         WindowG &w = g->windows[i];
         const double metre = ldexp(1, METRE - fine - 16 * i);
-        const int sun = sun_far - (double)SUN_RADIUS < 0x1p33 / metre || i == windows - 1, all = in[i].len + sun;
+        const int all = in[i].len + sun_in(i);
         int need = (all + IN_CLUSTER - 1) / IN_CLUSTER;
-        if (cluster + need > CLUSTERS) need = CLUSTERS - cluster;  // more than 8,000 parts of strokes in view: the oldest ones are left out
+        if (over > 0 && need > 1) { const int less = over < need - 1 ? over : need - 1; need -= less; over -= less; }
         const int skip = all > need * IN_CLUSTER ? all - need * IN_CLUSTER : 0;
         w.first = (u32)cluster;
         w.count = (u32)need;
