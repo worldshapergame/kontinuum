@@ -148,8 +148,8 @@ fn choose(h: Hold&) -> rays::Share {
     let late = LATE * hold::goal;
     if others + can * h.ray > late {
         // In a kosmos 120 pictures a second come first. Zooming out at full speed, 7 of 100 pixels are new in each picture. And one that has just got larger is torn everywhere, but what
-        // belongs there stands right beside it: it can wait. When you come out of a small groove, everything is new for a moment: then never more than 0.08 for each pixel.
-        can = max((late - others) / h.ray, if smallest == 12 { 0.6 * good } else { min((if h.changed == 0 { 0.1 } else { 0.3 }) * good, 0.08 * n) });
+        // belongs there stands right beside it: it can wait. When you come out of a small groove, everything is new for a moment: then never more than 0.07 for each pixel.
+        can = max((late - others) / h.ray, if smallest == 12 { 0.6 * good } else { min((if h.changed == 0 { 0.1 } else { 0.3 }) * good, 0.07 * n) });
     }
     can = max(can - FILL * h.fills * n, 0.5 * can);                               // the cracks are filled whatever happens
     let scouts = clamp(FOR_SCOUTS * can / 100, 2, 64) as i64;                     // looking ahead comes first. A group is 64 rays, and light rays from half of them
