@@ -298,7 +298,7 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
     var wrong: i32 = 0;
     print("a new kosmos: ", kosmos::open("test.kosmos"));
     rays::set_size(rays::world.most_width);
-    if phone::begin() { rays::start_tree(); phone::end(); }
+    kosmos::plant();
     var p = Played { [], [], hold::Hold { .. }, [], [], [], [], 0, 0 };
     let still = kosmos::Hands { .. };
     p.play(still, 120);
@@ -328,16 +328,56 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
         in_time(p);
     }
     if what == 6 {                          // pictures on the way, at rest: one for each four doublings. much: from here on, in doublings of a metre, below 0: smaller
-        kosmos::fly_to(much);
+        kosmos::fly_to(much); kosmos::plant();
         p.play(still, 300);
         for i in 6 {
             tell_kosmos(p, i); wrong += how_right("   ", false); save_picture(str("way_", i, ".rgba"));
             let hands = kosmos::Hands { pinch: true, x: 0.5, y: 0.65, grow: if much > 0 { 1 / 1.03 } else { 1.03 }, .. };
-            p.play(hands, 94); p.play(still, 150);
+            for z in 94 {
+                let was = places::unit(kosmos::EYE); p.play(hands, 1);
+                if abs(places::unit(kosmos::EYE) - was) > 4 { print("  LEAPS in picture ", z, " from ", was, " to ", places::unit(kosmos::EYE)); wrong += 1; }
+            }
+            p.play(still, 150);
         }
     }
-    if what == 5 {                          // how fast does it become sharp from nothing?
+    if what == 5 {                          // how fast does it become sharp from nothing? much: at this size, in doublings of a metre
+        if much != 0 { kosmos::fly_to(much); }
+        kosmos::plant();
         for i in 7 { tell_kosmos(p, p.ms.len); let c = p.counts[p.counts.len - 1]; print("     suns ", c.suns, " load ", c.load, " bounces ", c.bounces, " fills ", c.fills, " room ", p.rooms[p.rooms.len - 1]); save_picture(str("begin_", i, ".rgba")); p.play(still, 60); }
+    }
+    if what == 7 {                          // `much` minutes of play: looking, walking, zooming in and out, carving and adding, again and again. Does it hold, and does the memory stay small?
+        let all: i64 = floor(much) as i64;
+        var best = 100.0;
+        for minute in all {
+            p.ms.clear(); p.moves.clear();
+            let grow = 1.008 + 0.003 * (minute % 8);
+            for i: i64 in 0..7200 {
+                let t = i / 120.0;
+                var h = kosmos::Hands { .. };
+                if t < 8 || (t > 52 && t < 57) { h.turn_x = 0.012 * sin(t * 1.3); h.turn_y = 0.002 * cos(t * 0.9); }
+                else if t < 20 || (t > 35 && t < 43) { h.ahead = if t < 14 { 0.5 } else { 1.0 }; h.right = 0.3 * sin(t); h.turn_x = 0.004 * sin(t * 0.7); }
+                else if t < 28 { h.pinch = true; h.x = 0.5; h.y = 0.7; h.grow = grow; }
+                else if t > 29 && t < 34.5 && t - floor(t) < 0.9 { h.tool = if t < 32 { 1 } else { 2 }; h.down = true; h.brush = 0.05; h.touch = (minute * 100 + floor(t) as i64) as! i32; h.at_x = 0.2 + 0.6 * (t - floor(t)); h.at_y = 0.55 + 0.05 * (floor(t) - 28) + 0.03 * sin(t * 9); }
+                else if t > 43 && t < 51 { h.pinch = true; h.x = 0.5; h.y = 0.7; h.grow = 1 / grow; }
+                p.play(h, 1);
+                // the lists would grow for ever
+                if p.counts.len > 20000 { let n = p.ms.len; let from = p.counts.len - n;
+                    for j in n { p.counts[j] = p.counts[from + j]; p.pixels[j] = p.pixels[from + j]; p.rooms[j] = p.rooms[from + j]; for l in 7 { p.cost[j * 7 + l] = p.cost[(from + j) * 7 + l]; } }
+                    p.counts.resize(n); p.pixels.resize(n); p.rooms.resize(n); p.cost.resize(n * 7); }
+            }
+            var good = 0.0; for x in p.ms { if x < 8.333 { good += 1; } }
+            let share = 100 * good / p.ms.len; best = min(best, share);
+            var text: u8[>..] = "minute "; text.append(str(minute + 1));
+            let v = [share, numbers::middle(p.ms), numbers::at_share(p.ms, 0.99), numbers::at_share(p.moves, 0.99), rays::in_use() * 16.0 / 1048576, places::pieces(), places::size(), kosmos::view(), p.h.fine];
+            let u: const u8[:][9] = [": in time % ", ", ms ", ", slowest of 100: ", ", the hands: ", "; memory MB ", "; pieces ", ", file bytes ", "; view 2^", " m, voxel "];
+            for x, j in v { text.append(u[j]); numbers::put(text, x, if j == 5 || j == 6 { 0 } else { 2 }); }
+            print(text);
+            how_right("     ", false);
+        }
+        p.play(still, 240); wrong += how_right("2 s later", false); save_picture("minutes.rgba");
+        if best < 95 { print("TOO SLOW"); wrong += 1; }
+        places::saved();
+        print("the file has ", places::size(), " bytes");
     }
     if what == 4 {                          // carves and adds with a finger that draws, then looks if the picture is right
         p.play(still, 180);

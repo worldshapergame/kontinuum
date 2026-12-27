@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// What the fingers touch: how far away the stone is at two places of the picture, for src/kosmos.goose. The logarithm times 256, and 1; or 0, 0 for sky.
+// What the fingers touch: how far away the stone is at two places of the picture, for src/kosmos.goose. The logarithm times 256, and 1; or 0, 0 for sky, and for stone that nobody
+// has looked at yet. What two fingers hold (k = 0) has to be exact: unfinished stone may seem to be endlessly far away.
 #define TOLD_W
 #include "common.glsl"
 layout(local_size_x = 1) in;
@@ -8,7 +9,7 @@ void main() {
     for (int k = 0; k < 2; k++) {
         ivec2 p = clamp(k == 0 ? ivec2(pc.a, pc.b) : ivec2(pc.c, pc.reach), ivec2(0), ivec2(pc.width, pc.height) - 1);
         uvec2 s = seen[pc.at_now + place(p)];
-        bool stone = (s.y & EMPTY) == 0u;
+        bool stone = (s.y & (EMPTY | GUESS | (k == 0 ? POOR : 0u))) == 0u;
         uint at = 640u + uint(pc.turn & 7) * 8u + uint(k) * 2u;
         told[at] = stone ? uint(deep_of(s.x) * 256.0) : 0u;
         told[at + 1u] = stone ? 1u : 0u;

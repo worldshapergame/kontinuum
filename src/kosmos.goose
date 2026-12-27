@@ -10,7 +10,7 @@ import places;
 import walk;
 namespace kosmos;
 
-let EYE: i32 = 66; let UNDER: i32 = 67; let BRUSH: i32 = 68; let BEFORE: i32 = 69; let TRY: i32 = 70;     // places: the eye, what the two fingers hold, the brush, where it was
+let EYE: i32 = 66; let UNDER: i32 = 67; let BRUSH: i32 = 68; let BEFORE: i32 = 69; let TRY: i32 = 70; let PULL: i32 = 71;     // places: the eye, what the two fingers hold, the brush, where it was
 let YOU = 1.7;                              // metres: how high your eyes are above the ground when you have your own size
 let METRE = 11.0;                           // logarithm of the units in a metre
 let SUN = rays::Vec { 0.99623, 0.07812, 0.03800 };                                  // from the planet. The same numbers as in native/world.cpp
@@ -75,10 +75,15 @@ fn keep_off(least: f64) {
     }
 }
 fn fly_to(view: f64) {                       // for tests: near or far over this place at once. view: about how wide the picture is, logarithm of metres
-    places::copy(UNDER, EYE);
-    let down = list(vec(away) * -near);
-    places::move(UNDER, down);
-    for i in 40 { let more = view + METRE + 1.5 - log2(max(near, 1.0)) - unit_now(); if abs(more) < 0.5 { break; } places::scale(EYE, UNDER, exp2(clamp(more, -12, 12))); fit(); }
+    for i in 4000 {
+        let more = view + METRE + 1.5 - log2(max(near, 1.0)) - unit_now();
+        if abs(more) < 0.5 { break; }
+        places::copy(UNDER, EYE);
+        let down = list(vec(away) * -near);
+        places::move(UNDER, down);
+        places::scale(EYE, UNDER, exp2(clamp(more, -0.7, 12)));                      // the finer the stone, the better one knows where it is: so down in small steps
+        fit(); keep_off(300); fit();
+    }
     resize();
 }
 fn resize() { size = log2(max(near, 1.0)) + unit_now(); }
@@ -208,7 +213,7 @@ fn pinch(h: const Hands&, dt: f64) {
         if off > 1e-6 { turn_all(axis / off, atan2(off, rays::dot(ahead, to)) * much); }
         else if rays::dot(ahead, to) < 0 { turn_all(up, 0.1 * much); }
     }
-    if grow != 0 && !(grow < 0 && log2(max(planet()[3], 1.0)) + unit_now() > FARTHEST) && !(grow > 0 && unit_now() <= FINEST && near < 2000) { places::scale(EYE, UNDER, exp2(-grow)); }
+    if grow != 0 && !(grow < 0 && log2(max(planet()[3], 1.0)) + unit_now() > FARTHEST) && !(grow > 0 && unit_now() <= FINEST && near < 2000) { zoom(exp2(-grow)); }
     if (h.round_x != 0 || h.round_y != 0) && holds {
         let p = planet();
         let above = rays::Vec { p[0], p[1], p[2] };
@@ -219,7 +224,7 @@ fn pinch(h: const Hands&, dt: f64) {
     }
     fit();
     let far = length(from_eye(UNDER));
-    keep_off(max(far * 0.07, 300.0));
+    keep_off(max(min(far * 0.07, near * 1.05), 300.0));                             // over the hills on the way there, but it rises gently
     if holds {                               // the finer the stone gets, the better one sees where it is: what the fingers hold stays on it
         let d = list(rays::unit(from_eye(UNDER)));
         let coarser = max(floor((log2(max(far, 1.0)) - 12) / 2) as i64 * 2, 0);
@@ -229,9 +234,22 @@ fn pinch(h: const Hands&, dt: f64) {
     }
     resize();
 }
+// Nearer to what the fingers hold, or away from it. When that is a mountain at the horizon, or the far wall of a valley that seems endless to an ant, the eye goes towards it as
+// if it were at most FAR_PULL times as far as the ground: so it stays under the fingers, and still nobody leaps from the size of an ant to that of a mountain in one picture.
+let FAR_PULL = 256.0;
+fn pull() -> rays::Vec {
+    let v = from_eye(UNDER); let far = length(v); let most = FAR_PULL * max(near, 300.0);
+    return if holds && far > most { v * (most / far) } else { v };
+}
+fn zoom(part: f64) {
+    places::copy(PULL, EYE);
+    let there = list(pull());
+    places::move(PULL, there);
+    places::scale(EYE, PULL, part);
+}
 fn round(axis: rays::Vec, angle: f64) {      // the eye goes around what the fingers hold, and goes on looking at it
     if angle == 0 { return; }
-    let v = from_eye(UNDER);
+    let v = pull();
     go(v - turned(v, axis, angle));
     turn_all(axis, angle);
 }
@@ -350,6 +368,16 @@ fn end_stroke() {
 
 // ── A picture ───────────────────────────────────────────────────────────────────────────
 
+// A new tree, with the way down to the eye, however small it is.
+fn plant() {
+    places::copy(rays::world.eye as! i32, EYE);
+    rays::see(rays::world.eye, right, up, ahead);
+    if !phone::begin() { return; }
+    rays::start_tree();
+    rays::dig(max(22 - places::unit(EYE) / 2, 1), 24);
+    phone::end();
+}
+
 // The eye of the next picture is where all this led. Then rays.goose makes it.
 fn next_picture(h: const Hands&, s: rays::Share, fresh: bool, tell: bool) {
     let before = rays::world.eye;
@@ -412,7 +440,7 @@ fn run(version: const u8[:]) -> i32 {
     was_down = false; pending = 0;
     var h = hold::Hold { .. };
     rays::set_size(hold::least_size());             // it grows by itself where the chip is fast enough
-    if phone::begin() { rays::start_tree(); phone::end(); }
+    plant();
     let start = phone::now();
     var t = 0.0; var k = 0;
     var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];

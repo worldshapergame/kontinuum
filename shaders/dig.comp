@@ -1,0 +1,29 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Before the first picture: the eye may be as small as an atom, and a ray to the sky passes through all the cubes around it, up to 64. One after the other it would ask for the stone
+// that is missing in each. So here rays begin in all cubes at once, each where the cube before ends. They change no pixel, they only ask. pc.step: which round this is.
+// Groups: x the cubes, y so many times 64 rays: over the picture, and in the first of them towards the sun, for the light. What one sees lies in the two smallest cubes. In all others
+// a ray only has to get past the stone: there a few rays are enough, always the same ones, only those that do not go into the ground, and coarser stone.
+#define ASKS
+#define NODES_W
+#define CONTROL_W
+#define WISH_W
+#define GOES_ON
+#include "walk.glsl"
+layout(local_size_x = 64) in;
+void main() {
+    int f = int(gl_WorkGroupID.x);
+    if (f >= CUBE(0).more.z) return;
+    if (f > 1 && gl_WorkGroupID.y > 1u) return;
+    Camera c = cameras[pc.now];
+    uint ray = gl_WorkGroupID.y * 64u + gl_LocalInvocationIndex, all = gl_NumWorkGroups.y * 64u;
+    vec2 at = fract((float(ray) + 0.5 + (f > 1 ? 0.0 : float(all) * 0.618034 * float(pc.step))) * vec2(0.7548777, 0.5698403));      // evenly spread, near the eye in every round other places
+    vec3 d = gl_WorkGroupID.y == 0u ? normalize(vec3(pc.a, pc.b, pc.c) + (vec3(at, fract(at.x * 7.0)) - 0.5) * 0.02) : normalize(along(c, at * vec2(pc.width, pc.height)));
+    float t = f == 0 ? 0.0 : 8192.0, coarse = f > 1 ? 8.0 : 1.0;
+    if (f > 1) {
+        vec3 up = CUBE(f).up.xyz;                                               // the ground there, without its small waves
+        if (dot(d, up - CUBE(f).rows[13].xyz) < 0.0 && dot(d, up - CUBE(f).rows[20].xyz) < 0.0) return;
+    }
+    uvec3 eye = CUBE(f).eye.xyz;
+    walk(eye, f, d, t, 0.0, c.ahead.w * pc.fine * coarse, common_with(f, eye + uvec3(ivec3(floor(d * t)))));
+}

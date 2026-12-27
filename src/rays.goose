@@ -26,7 +26,7 @@ fn unit(a: Vec) -> Vec { a / sqrt(dot(a, a)) }
 
 struct Pipes {
     zero: i32, zero_ask: i32, zero_tell: i32, last: i32, last_tell: i32, carry: i32,
-    move: i32, settle: i32, fill: i32, ray: i32, ray_tell: i32, sun: i32, sun_tell: i32, scout: i32, scout_tell: i32, thick: i32, thick_tell: i32, make: i32, plan: i32, shade: i32, compare: i32, peek: i32, begin: i32, sweep: i32, trash: i32, cut: i32, cut_step: i32, make_strokes: i32, touch: i32, gather: i32, bounce: i32
+    move: i32, settle: i32, fill: i32, ray: i32, ray_tell: i32, sun: i32, sun_tell: i32, scout: i32, scout_tell: i32, thick: i32, thick_tell: i32, make: i32, plan: i32, shade: i32, compare: i32, peek: i32, begin: i32, sweep: i32, trash: i32, cut: i32, cut_step: i32, make_strokes: i32, touch: i32, gather: i32, bounce: i32, dig: i32
 }
 struct Pose { height: f64, ahead: f64, pitch: f64, yaw: f64 }                       // metres above the ground here, metres ahead, degrees
 struct Eye { right: Vec, up: Vec, ahead: Vec, size: f64, width: i32, height: i32 }
@@ -92,9 +92,9 @@ fn open(software: bool) -> bool {
         last: phone::pipe("trace_last"), last_tell: phone::pipe("trace_last_tell"), carry: phone::pipe("carry"),
         move: phone::pipe("move"), settle: phone::pipe("settle"), fill: phone::pipe("fill"), ray: phone::pipe("ray"), ray_tell: phone::pipe("ray_tell"), sun: phone::pipe("sun"), sun_tell: phone::pipe("sun_tell"), scout: phone::pipe("scout"), scout_tell: phone::pipe("scout_tell"), thick: phone::pipe("thick"), thick_tell: phone::pipe("thick_tell"),
         make: phone::pipe("make"), plan: phone::pipe("plan"), shade: phone::pipe("shade"), compare: phone::pipe("compare"), peek: phone::pipe("peek"),
-        begin: phone::pipe("begin"), sweep: phone::pipe("sweep"), trash: phone::pipe("trash"), cut: phone::pipe("cut"), cut_step: phone::pipe("cut_step"), make_strokes: phone::pipe("make_strokes"), touch: phone::pipe("touch"), gather: phone::pipe("gather"), bounce: phone::pipe("bounce") };
+        begin: phone::pipe("begin"), sweep: phone::pipe("sweep"), trash: phone::pipe("trash"), cut: phone::pipe("cut"), cut_step: phone::pipe("cut_step"), make_strokes: phone::pipe("make_strokes"), touch: phone::pipe("touch"), gather: phone::pipe("gather"), bounce: phone::pipe("bounce"), dig: phone::pipe("dig") };
     let p = world.pipes;
-    guard min(min(min(p.begin, min(p.cut_step, p.bounce)), p.compare), min(min(p.ray_tell, p.sun_tell), min(min(p.settle, p.fill), min(p.shade, p.scout_tell)))) >= 0 else { return false; }
+    guard min(min(min(p.begin, min(p.cut_step, min(p.bounce, p.dig))), p.compare), min(min(p.ray_tell, p.sun_tell), min(min(p.settle, p.fill), min(p.shade, p.scout_tell)))) >= 0 else { return false; }
     guard phone::begin() else { return false; }
     phone::open_picture();
     phone::fill(phone::LARGE, 0, 0); phone::fill(phone::NODES, 0, 0);
@@ -348,9 +348,20 @@ fn start_tree() {
     phone::run(world.pipes.plan, p, 1, 1); phone::then();                        // the first picture asks for the first node
     world.trash = 0;
 }
-
-// Looks along the way of a view until next to no detail is missing. Each round sends rays only where the last one found something missing.
-// `most`: seconds after which it stops, even if something is missing.
+// The stone is one tree, and each picture makes it one level deeper. For an eye that begins as small as an atom that would take seconds. So before the first picture the whole way
+// down to it is made at once: one round for each two doublings, 512 at the very bottom. Then a few rounds for what the picture sees, in all cubes at the same time (dig.comp).
+fn dig(levels: i32, rounds: i32) {
+    var p = sunlight(push(world.eye, world.eye));
+    p.fine = 1; p.reach = 1; p.wishes = 16384;
+    var m = p; m.flags = 4;
+    let cubes = levels / 8 + 1;
+    for i in levels + rounds {
+        phone::run(world.pipes.begin, p, 1, 1); phone::then();
+        if i >= levels { p.step = i; phone::run(world.pipes.dig, p, cubes, max(180 / cubes, 12)); phone::then(); }
+        phone::run(world.pipes.plan, m, 1, 1); phone::then();
+        phone::run_counted(if places::pieces() > 0 { world.pipes.make_strokes } else { world.pipes.make }, m, phone::CONTROL, 16); phone::then();
+    }
+}
 fn build(v: const View&, stops: i64, most: f64) -> Made {
     var places: Pose[>..] = [];
     for e in stops { places.push(pose_of(v, if stops > 1 { e * POSES / (stops - 1) } else { 0 })); }

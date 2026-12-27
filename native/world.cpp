@@ -341,7 +341,7 @@ static void table(int eye) {
     int count = std::min(CUBES, std::max(1, (WHOLE - 30 - s.U + STEP - 1) / STEP + 1));   // in the last one the whole tree lies in one cell
     double H = std::ldexp(left_below(LONGEST + 1), LONGEST + 1) * 1.02, R = RADIUS;      // nothing is higher than this, but strokes may be
     H = std::max(H, highest);
-    double far = std::ldexp(h.planet.far, s.U), shell = h.planet.far > 1e200 ? 1.0 : (std::ldexp(h.planet.above, s.U) - H) * (far + R + H) / (far * far);
+    double far = std::ldexp(h.planet.far, s.U), shell = (std::ldexp(h.planet.above, s.U) - H) * (far + R + H) / (far * far);
     static std::vector<Cube> made;                                  // written in one go: memory of the chip is slow to write here and there
     made.resize((size_t)count);
     for (int f = 0; f < count; f++) {
