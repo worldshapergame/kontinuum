@@ -44,6 +44,7 @@ struct Hold {
     since: i64 = 0, wait: i64 = 240,        // pictures since the last attempt with a larger picture, and how long to wait for the next one
     trial: i64 = 0,                         // pictures left of such an attempt
     slow: i64 = 0, slow_at: f64 = 0,        // for how many pictures the chip has been slower than it can be, and what a colour took at the start of that
+    always: f64 = 0,                        // ms that each pixel costs whatever happens
     tardy: f64 = 0,                         // so large a share of the last hundred pictures came too late
     starved: f64 = 0                        // and in so large a share of the last ten there was less time for rays than a good picture needs
 }
@@ -55,7 +56,7 @@ fn least_size() -> i32 { rays::world.most_width / 4 * 3 }               // 384 o
 // for two seconds and a larger one fits, one step at a time, for each one tears the old picture a little.
 let TARDY = 0.04; let STARVED = 0.5;
 fn smallest_size() -> i32 { rays::world.most_width / 16 * 9 }
-fn steady_ms(h: const Hold&, width: i32) -> f64 { return h.last + pixels_of(width) * h.pixel; }
+fn steady_ms(h: const Hold&, width: i32) -> f64 { return h.last + pixels_of(width) * h.always; }
 fn size_when_hot(h: Hold&, width: i32) -> i32 {
     let step = step_size();
     h.since += 1;
@@ -83,8 +84,10 @@ fn learned(h: Hold&, ms: const f64[:], c: rays::Count, pixels: f64, room: f64) {
     for x in ms { sum += x; }
     h.tardy += ((if sum > 1.17 * goal { 1.0 } else { 0.0 }) - h.tardy) * 0.01;
     let up = if sum > goal * 1.1 { 0.7 } else { 0.3 };                           // too late already: believe it at once
-    if !h.known { h.pixel = pixel; h.ray = ray; h.last = ms[6]; h.colour = colour; h.best = colour; h.known = true; }
-    learn(h.pixel, pixel, up); learn(h.ray, ray, up); learn(h.last, ms[6], up); learn(h.colour, colour, up);
+    // The first part also has what the brush changed, which has nothing to do with the size of the picture. To move the old pixels takes a little more than half of settling them (docs/11, run 3).
+    let always = (min(ms[0], 0.65 * ms[1]) + ms[1] + ms[5]) / pixels;
+    if !h.known { h.always = always; h.pixel = pixel; h.ray = ray; h.last = ms[6]; h.colour = colour; h.best = colour; h.known = true; }
+    learn(h.pixel, pixel, up); learn(h.always, always, up); learn(h.ray, ray, up); learn(h.last, ms[6], up); learn(h.colour, colour, up);
     if made * 5600 > rays::world.room { if h.node == 0 { h.node = ms[4] / made; } learn(h.node, ms[4] / made, up); }
     h.best = min(h.best * 1.0002, h.colour);
     h.holes = max(c.holes / pixels, h.holes * 0.7); h.poor = max(c.poor / pixels, h.poor * 0.7); h.lent = max(c.lent / pixels, h.lent * 0.7); h.fills = max(c.fills / pixels, h.fills * 0.7);

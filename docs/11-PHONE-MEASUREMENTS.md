@@ -24,26 +24,35 @@ One program plays without a stop, always the same minute: look around, walk, zoo
 
 | Minute | Speed of the chip | Middle | 99 of 100 below | Slowest | Too late | Missed the screen | Width of the picture | Strokes, file |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 100 % | 6.87 ms | 8.37 ms | 9.37 ms | 1.2 % | 0 | 384 | 1, 257 bytes |
-| 2 | 100 % | 6.83 ms | 8.60 ms | 10.76 ms | 2.4 % | 0 | 384 | 2, 323 bytes |
-| 3 | 100 % | 6.74 ms | 8.45 ms | 11.15 ms | 1.5 % | 0 | 378 | 3, 381 bytes |
-| 4 | 100 % | 6.72 ms | 8.35 ms | 9.81 ms | 1.2 % | 0 | 379 | 4, 463 bytes |
-| 5 | 80 % | 6.78 ms | 8.38 ms | 11.69 ms | 1.2 % | 0 | 345 | 5, 533 bytes |
-| 6 | 80 % | 6.27 ms | 8.26 ms | 13.21 ms | 0.8 % | 1 | 320 | 6, 588 bytes |
-| 7 | 80 % | 6.40 ms | 8.16 ms | 11.30 ms | 0.6 % | 0 | 320 | 7, 647 bytes |
-| 8 | 65 % | 6.29 ms | 8.36 ms | 9.45 ms | 1.1 % | 0 | 296 | 8, 694 bytes |
-| 9 | 65 % | 6.26 ms | 8.60 ms | 11.40 ms | 1.8 % | 0 | 288 | 9, 776 bytes |
-| 10 | 65 % | 6.12 ms | 8.57 ms | 17.70 ms | 1.9 % | 1 | 288 | 10, 839 bytes |
+| 1 | 100 % | 6.87 ms | 8.37 ms | 9.45 ms | 1.1 % | 0 | 384 | 1, 257 bytes |
+| 2 | 100 % | 6.82 ms | 8.62 ms | 9.32 ms | 2.7 % | 0 | 384 | 2, 323 bytes |
+| 3 | 100 % | 6.77 ms | 8.57 ms | 11.46 ms | 2.1 % | 0 | 384 | 3, 371 bytes |
+| 4 | 100 % | 6.66 ms | 8.48 ms | 10.48 ms | 1.5 % | 0 | 384 | 4, 429 bytes |
+| 5 | 80 % | 6.42 ms | 8.22 ms | 16.02 ms | 0.8 % | 1 | 323 | 5, 475 bytes |
+| 6 | 80 % | 6.38 ms | 8.13 ms | 9.32 ms | 0.6 % | 0 | 323 | 6, 531 bytes |
+| 7 | 80 % | 6.29 ms | 8.64 ms | 13.25 ms | 1.7 % | 2 | 324 | 7, 604 bytes |
+| 8 | 65 % | 6.36 ms | 8.06 ms | 10.48 ms | 0.5 % | 0 | 292 | 8, 648 bytes |
+| 9 | 65 % | 6.21 ms | 8.56 ms | 11.40 ms | 1.6 % | 0 | 290 | 9, 709 bytes |
+| 10 | 65 % | 6.17 ms | 8.81 ms | 11.93 ms | 2.9 % | 0 | 294 | 10, 754 bytes |
 
-**All together:** 71,995 pictures. 98.6 of 100 were ready in time, and 2 of all of them missed the screen: a late picture can still be shown in time when those before it were early. The memory changed its half 52 times without a stop. Every minute went from less than a millionth of a metre up to at least 3 km.
+**All together:** 71,995 pictures. 98.4 of 100 were ready in time, and 3 of all of them missed the screen: a late picture can still be shown in time when those before it were early. The memory changed its half 53 times without a stop. Every minute went from three millionths of a metre or less up to several kilometres.
 
-These pictures were small, 96 x 210 points, or ten minutes would have taken two hours here. Your phone draws 16 times as many. Some work does not grow with the picture, but my price list multiplies it as if it did. So the table is rather too bad:
+These pictures were small, 96 x 210 points, or ten minutes would have taken two hours here. Your phone draws 16 times as many. Some work does not grow with the picture, for example what a new stroke changes, but my price list multiplies it as if it did. So the table is rather too bad. The same ten minutes with pictures twice as wide, but only a quarter of each movement:
 
-| One minute with pictures twice as wide | 99 of 100 below | Too late | Missed the screen |
-| --- | --- | --- | --- |
-| Full speed, all of it | 8.04 ms | 0.06 % | 0 |
-| 80 % speed, a quarter of each movement | 8.30 ms | 0.7 % | 0 |
-| 65 % speed, a quarter of each movement | 8.24 ms | 0.5 % | 0 |
+| Minute | Speed of the chip | Middle | 99 of 100 below | Slowest | Too late | Missed the screen | Width of the picture | Strokes, file |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 100 % | 6.78 ms | 7.95 ms | 8.63 ms | 0.2 % | 0 | 385 | 1, 250 bytes |
+| 2 | 100 % | 6.88 ms | 8.35 ms | 9.13 ms | 1.1 % | 0 | 384 | 2, 287 bytes |
+| 3 | 100 % | 6.77 ms | 8.08 ms | 8.98 ms | 0.3 % | 0 | 384 | 3, 321 bytes |
+| 4 | 100 % | 6.78 ms | 8.04 ms | 8.57 ms | 0.3 % | 0 | 384 | 4, 352 bytes |
+| 5 | 80 % | 6.54 ms | 8.26 ms | 8.90 ms | 0.7 % | 0 | 322 | 5, 388 bytes |
+| 6 | 80 % | 6.24 ms | 8.34 ms | 9.86 ms | 1.1 % | 0 | 320 | 6, 412 bytes |
+| 7 | 80 % | 6.14 ms | 8.16 ms | 8.58 ms | 0.4 % | 0 | 329 | 7, 446 bytes |
+| 8 | 65 % | 6.25 ms | 8.33 ms | 11.51 ms | 1.0 % | 0 | 303 | 8, 481 bytes |
+| 9 | 65 % | 6.04 ms | 8.06 ms | 9.75 ms | 0.6 % | 0 | 296 | 9, 531 bytes |
+| 10 | 65 % | 6.09 ms | 8.04 ms | 8.46 ms | 0.1 % | 0 | 298 | 10, 565 bytes |
+
+**All together:** 17,995 pictures, 99.4 of 100 in time, none missed the screen. Before the picture could shrink on a hot chip, it was 94.4 of 100, and 17 missed.
 
 The goal in [04](04-KEEPING-120.md#when-is-it-120) is 99 of 100 in time after ten minutes. With the larger pictures it is reached, with the small ones it is missed by a little. **Only your phone can decide it.**
 
