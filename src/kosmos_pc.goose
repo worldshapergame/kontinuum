@@ -265,7 +265,7 @@ fn replay(kind: i64, seconds: f64, clock: f64, software: bool) -> i32 {
     return if m.guess > 5 || m.far_shape > 6 { 1 } else { 0 };
 }
 
-// ── Sky and stone ───────────────────────────────────────────────────────────────────────
+// ── Sky and stone ──
 
 // Ways to swipe and to run, for `skyline`. A finger that goes over the whole screen turns the head by 190 degrees, so a quick swipe is 300 to 600 degrees a second: up to a fifth of the
 // picture is new each time. Until 0.2.0 the fastest turn in the tests was 90, and what a phone showed was not seen here.
@@ -380,7 +380,7 @@ fn skyline(kind: i64, clock: f64) -> i32 {
     return if (all.stone + all.sky) / n > 0.4 || worst > 2 { 1 } else { 0 };
 }
 
-// ── The hand and the file ───────────────────────────────────────────────────────────────
+// ── The hand and the file ──
 
 // One picture in which the finger may be on the stone.
 fn one_with(down: bool, x: f64, y: f64, fresh: bool) -> rays::Count {
@@ -393,7 +393,7 @@ fn one_with(down: bool, x: f64, y: f64, fresh: bool) -> rays::Count {
     return rays::count_of(rays::world.turn - 1);
 }
 fn rest(many: i64) { for i in many { one(rays::Share { .. }, false); } }
-fn look_again(many: i64) { for i in many { one(rays::Share { check: 1310, .. }, false); } }      // 2 of 100 old pixels in each picture, as the app does. So what was made coarse on a slow chip gets fine
+fn look_again(many: i64) { for i in many { one(rays::Share { check: 1310, .. }, false); } }      // 2 of 100 old pixels in each picture, as the app does
 
 // Carves, adds, saves, loads and takes back, at one size.
 fn works(size: f64, name: i64) -> i32 {
@@ -624,7 +624,7 @@ fn light_in_grooves() -> i32 {
             kosmos::anchored = false; kosmos::forget_all = true;
             kosmos::keep_out();
             rays::set_size(hold::usual_size());
-            kosmos::first_view(-1);             // the worst case: no time for more than the very first pictures. With a time here, the result would depend on how busy this computer is
+            kosmos::first_view(-1);             // no time for more than the very first pictures: the worst case, and the same on each computer
             for i in 4 {
                 slowly(if i == 0 { 6 } else { 30 }, "");
                 let bad, sky = against_rule(2);
@@ -647,9 +647,9 @@ fn light_in_grooves() -> i32 {
     }
     // Closer, with the fingers on a groove: the same questions, right after the zoom and a little later.
     for s in 4 {
-        for i in 60 { kosmos::zoom(0.5, 0.62, -2.3 / 60); one(rays::Share { .. }, false); }
+        for i in 60 { kosmos::zoom(0.5, 0.62, -2.3 / 60); one(rays::Share { check: 1310, .. }, false); }       // the app always looks at old pixels again, too
         for later in 2 {
-            if later > 0 { rest(60); }
+            if later > 0 { look_again(60); }
             save(str("closer", s, "_", later));
             let bad, sky = against_rule(3);
             let leans = lean_against_rule(3);
@@ -688,7 +688,7 @@ export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
         }
         let ready = phone::now();
         kosmos::forget_all = true;
-        let rounds = settle_down(100);
+        let rounds = settle_down(200);
         save(str("size", i));
         let step: i32 = if software { 5 } else { 16 };
         let bad, sky = against_rule(step);

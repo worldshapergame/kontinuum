@@ -54,6 +54,7 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
     // are flat. A stroke whose own surface is far away can still count: in the middle of a wide groove there is air, whatever was there before, and inside of a thick ridge there is stone. So such
     // a stroke makes all earlier ones and the ground itself forgotten here. Before a test asked which way the stone leans, it was left out, and the ground stood in the groove as if nobody had carved.
     int near[NEAR_MOST], many = 0;
+    float left_out = 1e30;                                                      // so far away is the nearest piece that found no room in `near`
     float near_by[NEAR_MOST], held = 0.0;                                        // held: 1 a stroke made air of all this, -1 it made stone of it
     if (RULE.strokes > 0) {
         int l = RULE.tops - 1, g = 0;
@@ -83,6 +84,7 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
                     if (many == NEAR_MOST) {                                     // too many: the farthest one goes
                         int worst = 0;
                         for (int k = 1; k < NEAR_MOST; k++) if (near_by[k] > near_by[worst]) worst = k;
+                        left_out = min(left_out, max(near_by[worst], high));
                         if (near_by[worst] <= high) continue;
                         for (int k = worst + 1; k < NEAR_MOST; k++) { near[k - 1] = near[k]; near_by[k - 1] = near_by[k]; }
                         many--;
@@ -109,7 +111,8 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
     vec4 far_ones = RULE.wave[longest + 1], near_ones = RULE.wave[end];
     float straight = scaled(ball.normal.w, ball.powers.x + down) + scaled(near_ones.w, end - base), turn = scaled(ball.ends.z, ball.powers.z - down);
     // Where it was best. A ray that just misses a ridge goes on into the air behind it, and one can also jump into a hill: then the front of the cell is the better place.
-    float best = 1e30, best_t = t;
+    float best = 1e30, best_t = t, room = 1e30, t_out = t, off_out = -1.0;
+    if (careful) to = min(to, t + left_out);
     vec3 best_slope = vec3(0.0);
     bool best_worked = false;
     for (int go = 0; go < tries; go++) {
@@ -132,6 +135,7 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
         off = (straight - sum.w - dot(far_ones.xyz - near_ones.xyz, x) + dot(ball.normal.xyz, x) + 0.5 * dot(x, x) * turn) / size;
         slope = (slope - (far_ones.xyz - near_ones.xyz) - sum.xyz) / size;
         worked = held != 0.0;
+        room = 1e30;
         if (worked) off = 4.0 * way * held;
         for (int k = 0; k < many; k++) {
             Surface s = RULE.strokes_at[near[k]];
@@ -139,12 +143,19 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
             vec3 y = x - s.axis.xyz * clamp(dot(x, s.axis.xyz) + s.axis.w * su, s.ends.x * su, s.ends.y * su);
             vec4 all_ones = RULE.wave[(s.powers.w >> 4) + 1], some_ones = RULE.wave[until[k]];
             float high = scaled(s.normal.w, s.powers.x + down) + scaled(some_ones.w, until[k] - base) - part[k].w - dot(all_ones.xyz - some_ones.xyz, x) + side * (dot(s.normal.xyz, y) + 0.5 * dot(y, y) * bend);
+            if (side > 0.0) room = min(room, (sqrt(1.0 + 2.0 * max(high, 0.0) * bend) - 1.0) / max(bend, 1e-30));        // a ridge is steep: never farther than up to it
             if (side > 0.0 ? high < off : high > off) { off = high; slope = side * (s.normal.xyz + y * bend) - (all_ones.xyz - some_ones.xyz) - part[k].xyz; worked = true; }
         }
         if (careful) {
-            best = max(off, 0.0); best_t = t; best_slope = slope; best_worked = worked; careful_steps++;
+            careful_steps++;
+            if (off < -ON_IT * two_pixels * t && off_out > 0.0) {               // it jumped into the stone: back, to where the line between the two places meets the ground
+                t = t_out + (t - t_out) * clamp(off_out / (off_out - off), 0.05, 0.95);
+                continue;
+            }
+            best = max(off, 0.0); best_t = t; best_slope = slope; best_worked = worked;
             if (off <= ON_IT * two_pixels * t || t >= to || off > leave || (careful_steps & 3) == 0 && ENOUGH) break;
-            t = min(t + max(off / max(0.10 - dot(slope, d), 0.10), 0.25 * two_pixels * t), to);        // a wave is a tenth as high as it is long: so the ground ahead may rise by 0.10 more than it does here
+            t_out = t; off_out = off;
+            t = min(t + max(min(off / max(0.10 - dot(slope, d), 0.10), room), 0.25 * two_pixels * t), to);        // a wave is a tenth as high as it is long: so the ground ahead may rise by 0.10 more than it does here
             continue;
         }
         if (go == 0 || go == tries - 1 && abs(off) < max(best, 0.5 * two_pixels * t)) { best = abs(off); best_t = t; best_slope = slope; best_worked = worked; }

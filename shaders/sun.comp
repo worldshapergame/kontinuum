@@ -38,8 +38,13 @@ void main() {
     float wide = max(4.0 * c.ahead.w, 0.0093);                                   // the sun is a disc half a degree wide: far away, larger cells are fine enough
 #endif
 #ifdef KOSMOS
-    bool grid = (e >> 25 & 1u) != 0u;                                            // one ray for 4 x 4 new pixels. Its stone is still coarse, and the boxes of coarse stone are a false shadow: so it begins higher
-    Found f = walk_to_sun(at, n, sun, size, wide, grid ? 30.0 : 11.0);
+    Found f = walk_to_sun(at, n, sun, size, wide, 11.0);
+    bool grid = (e >> 25 & 1u) != 0u, doubt = false;                             // one ray for 4 x 4 new pixels
+    if (grid && !f.missing && whole_way(f) < 48.0 * size) {                     // Its stone is still coarse, and the box of coarse stone right beside it is a false shadow: a dark spot of 4 x 4 pixels. So it
+        Found g = walk_to_sun(at, n, sun, size, wide, 30.0);                    // asks once more from higher up. If the sun shines there, all of them have light for now and ask again themselves
+        atomicAdd(control.again, 47u);
+        if (!g.missing && g.t > 1e29) { f = g; doubt = true; }
+    }
 #else
     Found f = walk(from, sun, 0.0, 4.0 * size, wide, common_with(eye, from));
 #endif
@@ -47,13 +52,14 @@ void main() {
     if (f.missing) atomicAdd(control.missing, 1u);
     seen[i].y = s.y & ~(LIT | UNLIT | LENT) | lit | (f.missing ? UNLIT : 0u);
 #ifdef KOSMOS
+    if (doubt) seen[i].y |= UNLIT;
     if (grid) {                                                 // a new place: the pixels between the rays of the grid have the light of the nearest one
         for (int k = 0; k < 16; k++) {
             ivec2 p = pixel + ivec2(k & 3, k >> 2) - 2;
             if (p == pixel || any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height) continue;
             int j = pc.at_now + place(p);
             uint w = seen[j].y;
-            if ((w & (UNLIT | GUESS | EMPTY)) == UNLIT) seen[j].y = w & ~(LIT | UNLIT) | lit | LENT | (f.missing ? UNLIT : 0u);
+            if ((w & (UNLIT | GUESS | EMPTY)) == UNLIT) seen[j].y = w & ~(LIT | UNLIT) | lit | LENT | (f.missing || doubt ? UNLIT : 0u);
         }
         return;
     }

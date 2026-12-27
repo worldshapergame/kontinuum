@@ -75,7 +75,7 @@ void main() {
         // The tree says where stone may be, the rule says if it is there. A cell is a box around its stone, and while things are new it is many pixels wide: up to 0.2.0 a ray that only touched
         // the box saw stone, and so stone stood in the sky above every hill, as thick as a cell. Now such a ray goes along inside the box with care, and when there is nothing, on behind it.
         Found f = Found(SKY, 0u, false, 0, 0, 0, 0);
-        bool careful = false, unsure = false;
+        bool careful = false, unsure = false, rough = false;
         if (second) purse = uint(max(pc.lead_x - int(min(control.lates, uint(pc.lead_y))) * 84, 0));      // one ray each is certain, and four steps before it pays for the first time
         float off = 0.0;
         for (int go = 0; go < ROUNDS_MOST && start < 1e29; go++) {
@@ -88,7 +88,6 @@ void main() {
             if (f.t > 1e29 || (f.look >> 22 & 7u) == SUN) break;
             float cell = f.shift > 30 ? 2147483648.0 : float(1u << f.shift), at = f.t;
             bool small = cell < 8.0 * size * f.t, slow = careful || !small;
-            if (!small && (pc.flags & 16) != 0) { f.look = fine_look(EYE.at[f.f].xyz + uvec3(ivec3(floor(d * at))), f.f, f.look, f.shift, 2.0 * size * at); break; }       // the very first picture has other worries
             uint look;
             for (int part = 0; part < PARTS_MOST; part++) {
                 // With care it follows the ground: near the horizon it takes long to see if a ray goes over a hill. But only a part of the way at once. on_ground takes long waves for straight
@@ -97,11 +96,11 @@ void main() {
                 look = on_ground(f.f, d, at, slow ? at : max(at - 2.0 * cell, 1.0), to, way, 2.0 * size, slow ? PASS_TRIES : RAY_TRIES, slow, 16.0 * cell, off);
                 if (!slow || (off <= ON_IT ? at < AGREES * from : at < to || off * 2.0 * size * at > 16.0 * cell)) break;
             }
-            if (off <= ON_IT) { f.t = at; f.look = look; break; }
+            if (off <= ON_IT) { f.t = at; f.look = look; rough = false; break; }
             if (slow) { f.t = at; f.look = look; }
             careful = true;
             start = whole_way(f);                                               // the first time this cell once more, but with care. Then on behind it
-            f.missing = true;                                                   // if this was the last round, it is not sure
+            rough = true;                                                       // if this was the last round, it is not sure
             if (go == ROUNDS_MOST - 1 && off > 4.0) f.t = SKY;
         }
         if (ways * 27u + uint(careful_steps) * STEP_COSTS > paid) pay();
@@ -125,6 +124,9 @@ void main() {
             bool same = !hole && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - z) < 0.02 * z;
             s = uvec2(pack_where(z, vec2(0.5)), f.look | was.y & (LIT | LENT));
             if (f.missing) { s.y |= POOR; atomicAdd(missing, 1u); }
+#ifdef KOSMOS
+            if (rough) s.y |= POOR;                                             // nothing is missing in the tree, but nobody is sure: a ray looks again
+#endif
             // Light is never copied along from old pixels: in 0.1.2 a new pixel took it from the one beside it, and shadows were pulled over the screen. Now each group of
             // 2 x 2 new pixels asks the sun, and so does every pixel whose stone has just become fine: what it knew was the light on the coarse stone.
             bool fine_now = !hole && (was.y & POOR) != 0u && !f.missing && (e >> 24 & 1u) == 0u;

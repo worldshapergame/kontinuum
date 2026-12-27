@@ -106,7 +106,7 @@ def main():
                 both = b''.join(part[y * 2048:y * 2048 + width * 4] for y in range(height) for part in (data, right))
                 png(raw.with_name(raw.stem.split('_')[0] + '.png'), 2 * width, height, both)
             continue
-        width = {128 * 280 * 4: 128, 512 * 1112 * 4: 512}[len(data)]
+        width = {128 * 280 * 4: 128, 256 * 560 * 4: 256, 512 * 1112 * 4: 512}[len(data)]
         png(raw.with_suffix('.png'), width, len(data) // 4 // width, data)
     print(f'{len(jobs) - bad} of {len(jobs)} right')
     sys.exit(bad != 0)
