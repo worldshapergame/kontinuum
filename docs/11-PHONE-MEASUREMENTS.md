@@ -2,6 +2,55 @@
 
 Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). Newest first. Each run says what counts and what does not.
 
+## Version 0.2.0, the endless stone
+
+Stage 1. **No number in this part is from your phone.** All of them come from this computer, which has no graphics chip. Milliseconds are calculated: the work that was really done, times the prices that your phone reported in run 3. The new parts (light from stone to stone, the search by the rule, the changes of the brush) never ran on your phone. Their prices are what they cost here, times how much faster your phone was in Stage 0. One of them could be wrong by a factor of two.
+
+### In short
+
+| What Stage 1 has to do | Result |
+| --- | --- |
+| No end to the zoom | From 10^-38 m to 5 x 10^27 m without a stop: 65 steps of ten. There the numbers of 256 bits end |
+| Is the place of the ground right? | Compared with exact rays of the processor at every stop. By far off, more than 3 %: at most @FAR@ of 100 points while zooming, in very flat views. After a rest 0 to 3 |
+| Carve and add | One stroke and the next picture shows it. After a stroke at most 0.4 of 100 points are by far off |
+| The file | New: 125 bytes. 40 long strokes: 1,156 bytes. 3,192 of 3,192 files that I damaged on purpose were noticed |
+| No loading | The first picture is a whole one. On the virtual phone there is no loading screen either |
+| 120 pictures a second | Calculated: yes. [Ten minutes of play](#ten-minutes-of-play) |
+| Processor | 0.36 ms for a picture while walking, 1.9 ms while zooming with 356 lines of strokes. On this computer |
+
+### Ten minutes of play
+
+One program plays without a stop, always the same minute: look around, walk, zoom in, look, carve, zoom out to space, turn fast, Home, walk slowly. The stone, its memory and all strokes stay from minute to minute. The pretend chip runs at full speed for 4 minutes, at 80 % for 3 and at 65 % for 3, as a phone that gets hot. In time means less than 8.33 ms.
+
+@TEN@
+
+@TENWORDS@
+
+### Each movement alone
+
+Half a second each, @REPSIZE@. "Visibly wrong" compares it with a picture where every pixel had its own rays from zero.
+
+@REP@
+
+- **Standing still from nothing** counts from the very first picture.
+- **Turning fast and zooming out** are the hard ones. New places come in as stripes at the edge or as large grains, and get sharp in a moment. I chose that over late pictures.
+
+### What went wrong on the way
+
+- **The ground jumped below 10^-10 m.** One height was kept with only 16 digits. So whenever the eye moved, the ground moved, by up to 3.3 times the distance. My first test said "exact down to 10^-27 m", because its yardstick had the same fault. Now that height is exact to the last of the 256 bits, and a new test moves the eye and looks whether the ground stays.
+- **Slots in quick strokes.** When the finger moved fast, narrow upright slots stayed in the new stone, and sunlight came through. I saw it as a notch in a shadow on the virtual phone. Each cell asked only for its middle whether the brush had changed it. Now its whole width counts.
+- **Sun in fresh shadows.** For a moment a new wall let the old light through. Now a pixel asks the newest strokes directly.
+- **Squares on the ball from space.** The shade of the stone was one number for each small cube. From 600 km up, where the ground looks nearly flat, one saw 8-pixel squares. No test had seen it, only my eyes: the tests compare places, not shades. Now it is a soft grain that fades from size to size while you zoom.
+- **One dab too many.** Each stroke of the finger left a second small one where the finger went up. So the file grew twice as fast as it had to.
+- **My price list was wrong.** Moving old stone to the other half of the memory was counted for all pieces that asked, not for those that moved. That showed pictures of 45 ms that would never have been there.
+- **Less work alone was not the answer.** When I let the app send as few rays as it liked, no picture was late, but 15 of 100 pixels were visibly wrong in a fast turn. Now it has a least amount of work and a latest time, and both hold.
+
+### What your phone has to tell
+
+- Do the prices hold? If the light is dearer than I counted, the picture gets coarser by itself, and you see more grain.
+- Does it get so warm in ten minutes that Android slows the chip?
+- Are the stripes in a fast turn all right for you, or shall the picture be smaller instead?
+
 ## Version 0.1.8, blotches while walking
 
 You wrote about 0.1.6: *"there still are blotchy artifacts but more related to movement than camera rotation."* You were right, and my check had not seen it.

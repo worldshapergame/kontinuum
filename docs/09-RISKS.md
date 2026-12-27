@@ -37,7 +37,7 @@ The first tests are small programs on a PC processor, with one artificial planet
 | Orbit | 30 | 7.5 |
 | Whole planet in view | 19 | 4.4 |
 
-Rays that met only sky in the last picture are counted as free here. The test goes out to 20,000 km. Galaxy distances were not measured there. Stage 1 did it: from space a ray needs fewer steps, not more ([numbers](11-PHONE-MEASUREMENTS.md#version-020-the-endless-stone)).
+Rays that met only sky in the last picture are counted as free here. The test goes out to 20,000 km. Galaxy distances were not measured there. Stage 1 goes there: the picture is right and in time all the way out ([numbers](11-PHONE-MEASUREMENTS.md#version-020-the-endless-stone)).
 
 - **The real code of Stage 0** (`tests/run.py`) needs more steps than that small test. Pictures of 128 x 280 pixels, planet of 950 km radius, sky counted, average steps for each ray:
 

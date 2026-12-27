@@ -47,9 +47,10 @@ python3 tests/run.py swift        the same with another compiler (also: newer, c
 python3 tests/run.py replay       the moving parts, with the times that your phone reported
 python3 tests/run.py kosmos       the endless stone: exact places, the file, pictures from 10^-38 m to space
 python3 tests/run.py kosmos replay  its moving parts, with the prices of your phone
-python3 tests/run.py kosmos 1060 ten minutes of play
+python3 tests/run.py kosmos 1060  ten minutes of play (a quarter of an hour here)
 python3 tests/phone.py on         a virtual phone with Android 16
 python3 tests/phone.py check      the whole check on it
+python3 tests/phone.py kosmos 5   plays the endless stone on it, then five minutes more
 ```
 
 - The scripts fetch every tool in one fixed version (`tools/pins.json`).

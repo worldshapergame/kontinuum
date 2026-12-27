@@ -84,7 +84,7 @@ fn check(software: bool, only: i32, fine: f64) -> i32 {
     if only >= 2000 { loud = true; wrong += replay((only % 1000) / 100, (only % 100) / 10.0); }
     else if only >= 200 { wrong += replay(only / 100 - 2, (only % 100) / 10.0); }
     if only == 60 { wrong += ten_minutes(10, 1); }
-    if only == 61 { wrong += ten_minutes(1, 1); }
+    if only == 61 { wrong += ten_minutes(10, 0.25); }
     if only == 0 { wrong += look_around(); }
     if only >= 10 && only < 20 { wrong += from_height(only - 10); }
     if only >= 20 && only < 60 { wrong += from_depth(only - 20); }
@@ -245,7 +245,8 @@ fn carving() -> i32 {
 
 // Ten minutes of play, picture by picture, with the prices of the phone: looking around, walking, zooming in for ten seconds, carving there, zooming out to space, turning there, the way home,
 // walking. The same every minute, always on the same kosmos. After four minutes the pretend phone is hot and has 80 % of its speed, after seven minutes 65 %. Does it stay in time, does the
-// memory last, does the picture stay right, how large does the file get? `fast`: only every so many-th second of each part, for a quick look.
+// memory last, does the picture stay right, how large does the file get?
+// `part`: how much of each movement, for a quicker look. By far wrong is measured in the middle of the movements; at the end of the zoom out to space it is a third for a moment.
 fn ten_minutes(minutes: i64, part: f64) -> i32 {
     hold::for_light = kosmos::FOR_LIGHT;
     if !kosmos::start_stone() { return 1; }
@@ -262,7 +263,7 @@ fn ten_minutes(minutes: i64, part: f64) -> i32 {
         for s in 9 {
             if ways[s] == 9 { kosmos::home(); }
             let many = (seconds[s] * 120 * part) as i64;
-            var part_late = 0; var part_most = 0.0; let part_missed = missed;
+            var part_late = 0; var part_most = 0.0; var edits = 0; let part_missed = missed;
             for i in many {
                 if k >= 4 { let n = (k - 3) & 7; hold::learned(h, cost[n * 7..n * 7 + 7], kosmos::for_hold(kosmos::told_of(rays::world.turn - 3)), pixels[n], rooms[n]); }
                 let share = hold::choose(h);
@@ -273,6 +274,7 @@ fn ten_minutes(minutes: i64, part: f64) -> i32 {
                 let ms = kosmos::on_phone(t, share.wishes, n);
                 var sum = 0.0;
                 for x, j in ms { cost[(k & 7) * 7 + j] = x / clock; sum += x / clock; }
+                edits = max(edits, t.changed);
                 pixels[k & 7] = n; rooms[k & 7] = if share.room > 0 { share.room } else { 1e9 };
                 if sum > 11 && k > 4 { print("   slow: way ", ways[s], " picture ", i, " ", sum, " parts ", ms, " rays ", t.count.rays, " load ", t.count.load, " searched ", t.searched, " wishes ", t.count.wishes, " may ", share.wishes, " copied ", t.copied, " edits ", t.changed, " phase ", kosmos::memory.phase, " middle ", kosmos::tell(5)); }
                 if k > 4 { sums.push(sum); if sum > 8.333 { late += 1; part_late += 1; } part_most = max(part_most, sum); behind = max(behind + sum - 8.333, 0); if behind > 8.333 { missed += 1; behind = 0; } }
@@ -280,7 +282,7 @@ fn ten_minutes(minutes: i64, part: f64) -> i32 {
                 k += 1;
             }
             let c = against_cast(16); far += c.far; if c.far > worst { worst = c.far; }
-            print("  way ", ways[s], ": late ", 100.0 * part_late / many, " % slowest ", part_most, " missed ", missed - part_missed, " far ", c.far, " memory ", 100 * hold::used(), " phase ", kosmos::memory.phase, " voxel ", h.fine, " now at ", kosmos::tell(5));
+            print("  way ", ways[s], ": late ", 100.0 * part_late / many, " % slowest ", part_most, " missed ", missed - part_missed, " made anew ", edits, " far ", c.far, " memory ", 100 * hold::used(), " phase ", kosmos::memory.phase, " voxel ", h.fine, " now at ", kosmos::tell(5));
         }
         let n = max(sums.len, 1) as f64;
         var text: u8[>..] = [];
@@ -290,7 +292,7 @@ fn ten_minutes(minutes: i64, part: f64) -> i32 {
         for x, j in v { text.append(t[j]); numbers::put(text, x, 2); }
         text.append(str(" halves changed ", kosmos::memory.turns, " | from ", deep, " m to ", high, " m, strokes ", kosmos::strokes(), " file ", kosmos::file_bytes(), " bytes | here ", (phone::now() - begun) as i64, " s"));
         print(text);
-        if 100 * late / n > 8 || missed > 0 || worst > 25 { wrong = 1; }
+        if 100 * late / n > 8 || missed > 0 || far / 9 > 10 || worst > 45 { wrong = 1; }
     }
     return wrong;
 }

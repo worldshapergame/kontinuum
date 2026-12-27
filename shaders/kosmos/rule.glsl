@@ -79,12 +79,20 @@ bool near_line(Line l, vec3 r, float more) { vec3 way; return beyond(l, r, way) 
 // How the ground leans at a place, down to waves that are `wide` steps long, and its shade. `node`: what the node there knows, whose cells are 2^shift steps large.
 #define RAY_TRIES 4
 #define FILL_TRIES 2
-uint shade_of(int g, uvec3 p, int least) { uvec3 c; vec3 f; lattice(g, p, vec3(0.0), least + 1, c, f); return uint(chance(c, 77u) * 3.75 + 4.0); }
+// The shade is a soft grain, about 4 to 8 pixels wide: a little of the two shortest waves that can be seen there. While you zoom, one fades in as the other fades out. (First it was a number for
+// each cell: from space, where the ground is nearly flat, one saw squares, and they jumped each time the zoom had doubled.)
+float grain_of(int g, int k, float height, float pixels) { return max(1.0 - abs(float(k) - pixels - 1.0), 0.0) * height / height_of(g, k); }        // pixels: log2 of the size of two pixels
+uint shade_of(float grain) { return uint(clamp(grain * 7.0 + 4.0, 0.0, 7.0)); }
 uint fine_look(int g, uvec3 p, uint node, int shift, float wide) {
     int least = clamp(int(ceil(log2(max(wide, 1.0)))), 1, 24), most = min(shift + 3, LONGEST - 16 * g);
     vec3 lean = vec3(0.0), long_ones = direction(node);
-    for (int k = most; k >= least; k--) lean += wave(g, p, vec3(0.0), k).xyz;
-    return pack_look(normalize(long_ones - lean), shade_of(g, p, least));
+    float grain = 0.0, pixels = log2(max(wide, 1.0));
+    for (int k = most; k >= least; k--) {
+        vec4 v = wave(g, p, vec3(0.0), k);
+        lean += v.xyz;
+        grain += grain_of(g, k, v.w, pixels);
+    }
+    return pack_look(normalize(long_ones - lean), shade_of(grain));
 }
 
 // The strokes near a place: the last eight that matter. One that holds everything around it makes all before it forgotten.
@@ -112,7 +120,7 @@ int strokes_near(vec3 r, float around, out uint which[MOST_NEAR]) {
 // above the ground still, in sizes of two pixels. way: how far it may have to go.
 uint on_ground(int g, vec3 d, inout float t, float from, float to, float way, float two_pixels, int tries, out float off) {
     Window w = world.windows[g];
-    float unit = far_unit(g), begin = t;
+    float unit = far_unit(g), grain = 0.0;
     int longest = LONGEST - 16 * g, cut = straight_from(g, t), whole_cut = cut + 16 * g;
     int least = clamp(int(ceil(log2(max(two_pixels * t, 1.0)))), 1, 24), some = clamp(int(ceil(log2(4.0 * way))), least + 1, max(cut, least) + 1);
     vec3 first = d * t, at = w.part.xyz + first, whole = floor(at), n = -d;
@@ -130,7 +138,13 @@ uint on_ground(int g, vec3 d, inout float t, float from, float to, float way, fl
             least = clamp(int(ceil(log2(max(two_pixels * t, 1.0)))), 1, 24);
             vec4 sum = long_ones;
             sum.w += dot(long_ones.xyz, r - first);
-            for (int k = min(some - 1, cut); k >= least; k--) sum += wave(g, p, at - whole, k);
+            float pixels = log2(max(two_pixels * t, 1.0));
+            grain = 0.0;
+            for (int k = min(some - 1, cut); k >= least; k--) {
+                vec4 v = wave(g, p, at - whole, k);
+                sum += v;
+                grain += grain_of(g, k, v.w, pixels);
+            }
             off = over_line(stone, true, r * unit, LONGEST, whole_cut, vec4(sum.xyz, sum.w * unit), n) / unit;
             if (i < tries - 1) t = clamp(t + off / max(-dot(n, d), 0.05), from, to);
         }
@@ -146,10 +160,13 @@ uint on_ground(int g, vec3 d, inout float t, float from, float to, float way, fl
             at = w.part.xyz + r; whole = floor(at);
             p = w.eye.xyz + uvec3(ivec3(whole));
             vec4 sum = vec4(0.0);
+            float pixels = log2(max(two_pixels * t, 1.0));
+            grain = 0.0;
             for (int k = low; k <= cut; k++) {
                 vec4 v = k >= some ? upto[k - low] : wave(g, p, at - whole, k);
                 if (k >= some) v.w += dot(v.xyz, r - first);
                 sum += v;
+                grain += grain_of(g, k, v.w, pixels);
                 bends[k - low] = sum;
             }
             vec3 m;
@@ -166,5 +183,5 @@ uint on_ground(int g, vec3 d, inout float t, float from, float to, float way, fl
         }
     }
     off /= two_pixels * t;
-    return pack_look(normalize(n), shade_of(g, p, least));
+    return pack_look(normalize(n), shade_of(grain));
 }

@@ -43,11 +43,26 @@ struct Hold {
     calm: i64 = 0,                          // pictures in a row for which a larger one would have fitted
     since: i64 = 0, wait: i64 = 240,        // pictures since the last attempt with a larger picture, and how long to wait for the next one
     trial: i64 = 0,                         // pictures left of such an attempt
-    slow: i64 = 0, slow_at: f64 = 0         // for how many pictures the chip has been slower than it can be, and what a colour took at the start of that
+    slow: i64 = 0, slow_at: f64 = 0,        // for how many pictures the chip has been slower than it can be, and what a colour took at the start of that
+    tardy: f64 = 0                          // so large a share of the last hundred pictures came too late
 }
 
 fn step_size() -> i32 { rays::world.most_width / 16 }
 fn least_size() -> i32 { rays::world.most_width / 4 * 3 }               // 384 of 512: never smaller, however slow the chip is
+// The kosmos may go below that, to 288 of 512, on a chip that got hot: what each pixel costs whatever happens then takes so long that no time for rays is left. But only when pictures really come
+// late, for half a second and more: a chip that only sleeps wakes up by then. And one step at a time, for each one tears the old picture a little.
+let TARDY = 0.04;
+fn smallest_size() -> i32 { rays::world.most_width / 16 * 9 }
+fn steady_ms(h: const Hold&, width: i32) -> f64 { return h.last + pixels_of(width) * h.pixel; }
+fn size_when_hot(h: Hold&, width: i32) -> i32 {
+    let step = step_size();
+    h.since += 1;
+    if h.tardy > TARDY && h.since > 60 && width > smallest_size() && steady_ms(h, width) > 0.58 * goal { h.since = 0; h.calm = 0; h.tardy = 0.5 * TARDY; return width - step; }
+    if width >= least_size() { return width; }
+    h.calm = if steady_ms(h, width + step) < 0.54 * goal { h.calm + 1 } else { 0 };
+    if h.calm > 240 { h.since = 0; h.calm = 0; return width + step; }
+    return width;
+}
 fn pixels_of(width: i32) -> f64 { let exact = width as f64 * rays::world.most_height / rays::world.most_width; return width * ceil(exact / 8) * 8; }
 
 fn learn(old: f64&, new: f64, up: f64) { old += (new - old) * (if new > old { up } else { 0.06 }); }       // quick when it gets worse, slow when it gets better
@@ -60,6 +75,7 @@ fn learned(h: Hold&, ms: const f64[:], c: rays::Count, pixels: f64, room: f64) {
     let colour = ms[5] / pixels;
     var sum = 0.0;
     for x in ms { sum += x; }
+    h.tardy += ((if sum > 1.17 * goal { 1.0 } else { 0.0 }) - h.tardy) * 0.01;
     let up = if sum > goal * 1.1 { 0.7 } else { 0.3 };                           // too late already: believe it at once
     if !h.known { h.pixel = pixel; h.ray = ray; h.last = ms[6]; h.colour = colour; h.best = colour; h.known = true; }
     learn(h.pixel, pixel, up); learn(h.ray, ray, up); learn(h.last, ms[6], up); learn(h.colour, colour, up);
@@ -106,7 +122,9 @@ fn choose(h: Hold&) -> rays::Share {
     let step = step_size();
     let goal = goal_now(h);
     let most = rays::world.most_width;
-    h.since += 1;
+    if for_light > 0 && h.trial == 0 && width <= least_size() { width = size_when_hot(h, width); }
+    else { h.since += 1; }
+    let small = width < least_size();
     if h.trial > 0 {
         h.trial -= 1;
         if h.trial == 0 && least_ms(h, width) <= goal { h.wait = 240; h.since = h.wait - 60; }      // it fits: try the next one soon
@@ -115,7 +133,7 @@ fn choose(h: Hold&) -> rays::Share {
         while least_ms(h, width) > goal && width > least_size() { width -= step; }
         h.calm = 0;
         if h.since < 120 { h.wait = min(h.wait * 2, 7680); }                   // the last attempt was one too many: wait longer next time
-    } else if h.trial == 0 && width < most {
+    } else if h.trial == 0 && width < most && !small {
         h.calm = if least_ms(h, width + step) < 0.95 * goal { h.calm + 1 } else { 0 };
         if h.calm > 60 { width += step; h.calm = 0; }
         else if h.colour > 1.12 * h.best && h.since > h.wait && least_ms(h, width + step) < 1.2 * goal {
