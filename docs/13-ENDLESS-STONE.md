@@ -128,6 +128,8 @@ The same journeys in a small picture, 3 seconds each. Here you see how much stay
 | Turning fast | 40 s | 60 % |
 | Zooming in, ten times nearer each second | 30 s | 60 % |
 
+**Can the planet get lost?** Yes, it could, until 27 December. If you stayed far out in space for some seconds, the app forgot all stone, as it should. But then it made the largest cells anew from out there, with numbers too large to be exact. They came out empty, and at home there was only black. Now they are counted from the middle of the planet, and nothing is made while the planet is too small to be seen. The test now goes out for 8 seconds, until all is forgotten, and comes home, and the planet is there again.
+
 ### Is it clean while you walk? (counted)
 
 You saw blotches while walking in version 0.1.6, and 0.1.8 repaired them in Stage 0. The endless stone had both causes, too, and now has both repairs. Small blotches are patches of 4 x 4 pixels that are too bright or too dark, per cent of the picture, in the size of your phone:
@@ -148,7 +150,7 @@ You saw blotches while walking in version 0.1.6, and 0.1.8 repaired them in Stag
 ### Is it right? (counted)
 
 - **Nine still views**, from 10^-30 metres above the stone to 500,000 km away. The picture is compared with one where every ray starts from zero: at most 0.003 % of the pixels differ visibly.
-- **The rule itself** was asked for up to 1,500 points of each view, with all 1,024 bits. No point was wrong, also in the last picture of each of the twelve journeys. Only in the first moment after opening the app, 14 of 1,500 points were up to 9 pixels off. After half a second there was none. Typically a point is 0.02 to 0.3 pixels beside the true stone. That was 0.5 to 1 before the rays went on to the ground itself.
+- **The rule itself** was asked for up to 1,500 points of each view, with all 1,024 bits. No point was wrong, also in the last picture of each of the thirteen journeys. Only in the first moment after opening the app, 14 of 1,500 points were up to 9 pixels off. After half a second there was none. Typically a point is 0.02 to 0.3 pixels beside the true stone. That was 0.5 to 1 before the rays went on to the ground itself.
 - **Three translators for shaders** give the same picture: two versions of lavapipe, and SwiftShader. In 0.1.2 one of them had shown a mistake that the others hid.
 - **Vulkan's own checker** finds no mistake.
 - **Coming home** was tried from 27 places: from 10^-200 metres above the ground, from 10^30 metres away, and from behind the planet. It takes 1 to 1.8 seconds, and you always arrive.
