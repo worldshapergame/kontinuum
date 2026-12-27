@@ -290,6 +290,12 @@ def kosmos(folder):
     shot('6-farther', 8)
     phone.tap('1:1')
     shot('7-home', 10)
+    phone.tap('Menu')                                                           # from one screen of the app to another and back: neither may stop the other
+    time.sleep(1)
+    phone.tap('Walk mode of Stage 0')
+    shot('8-walk-mode', 9)
+    phone.shell('input keyevent BACK')
+    shot('9-back', 8)
     phone.shell(f'am force-stop {APP}')
 
 
