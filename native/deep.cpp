@@ -125,7 +125,7 @@ static void work_out(Waves &w, const Place &at, int finest, int exact) {
                     const int flat = flat_crater(k);
                     double by, steep;
                     if (crater) { value = shifted(times(square * (times(s, 4) - num(1, n)), m), -6 - flat); by = ldexp((double)m, -6 - flat); steep = (1 - t) * (6 - 12 * t); }
-                    else { value = shifted(times(square, 3 * m), -8 - gentle(k)); by = ldexp((double)(3 * m), -8 - gentle(k)); steep = -2 * (1 - t); }
+                    else { value = shifted(times(square, 9 * m), -10 - gentle(k)); by = ldexp((double)(9 * m), -10 - gentle(k)); steep = -2 * (1 - t); }     // 0.56 of its radius high. From 0.65 on some would float in the air
                     lean = q * (steep * by * 2 * 4096 / (double)(m * m));
                 }
             }

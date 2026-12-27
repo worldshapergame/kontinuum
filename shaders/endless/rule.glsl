@@ -31,6 +31,7 @@ void in_grid(int j, int i, uvec3 e, uvec3 p, vec3 rel, out uvec3 cell, out vec3 
 vec3 soft(vec3 f) { return f * f * (3.0 - 2.0 * f); }
 
 // The crater or boulder of one cell. xyz: its middle, w: its radius, both in lengths of the cell. high: above 0 a crater so deep, below 0 a boulder so high, 0: nothing here.
+// A boulder is 0.56 of its radius high. From 0.65 on some would float in the air.
 vec4 ball_of(uvec3 c, int j, out float high) {
     int k = LONGEST - j;
     uint h = rule_hash(c, uint(j)), kind = h & 255u;
@@ -40,7 +41,7 @@ vec4 ball_of(uvec3 c, int j, out float high) {
     uint g = h * 0x297a2d39u;
     g ^= g >> 15;
     float m = crater ? float(16u + ((h >> 8 & 15u) * 12u >> 4)) : float(6u + ((h >> 8 & 15u) * 9u >> 4));
-    high = crater ? m * exp2(float(-6 - flat_crater(k))) : -3.0 * m * exp2(float(-8 - gentle(k)));
+    high = crater ? m * exp2(float(-6 - flat_crater(k))) : -9.0 * m * exp2(float(-10 - gentle(k)));
     return vec4((m * 256.0 + (64.0 - 2.0 * m) * vec3(g & 255u, g >> 8 & 255u, g >> 16 & 255u)) / 16384.0, m / 64.0);
 }
 // Its height at q (from its middle, in radii). way: its slope is q * way.
