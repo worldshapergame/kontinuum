@@ -32,7 +32,7 @@ SHADERS = {                                    # name in the app: file and switc
     **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'fill', 'shade', 'compare', 'ground', 'peek')},
     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
-    **{f'stone_{n}': (f'stone/{n}.comp',) for n in ('plan', 'make', 'move', 'settle', 'fill', 'far', 'thick', 'renew', 'bounce', 'shade', 'zero', 'compare')},
+    **{f'stone_{n}': (f'stone/{n}.comp',) for n in ('plan', 'make', 'move', 'settle', 'fill', 'far', 'thick', 'renew', 'bounce', 'smooth', 'shade', 'zero', 'compare')},
     **{f'stone_{n}': (f'stone/{n}.comp', 'ASKS') for n in ('ray', 'sun', 'scout')},
     'stone_ray_tell': ('stone/ray.comp', 'ASKS', 'TELL'), 'stone_sun_tell': ('stone/sun.comp', 'ASKS', 'TELL'), 'stone_thick_tell': ('stone/thick.comp', 'TELL'),
 }

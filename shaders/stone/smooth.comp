@@ -1,0 +1,43 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1, after 5 of 5: one ray for each tile is little, so the tiles around it help, as far as they lie as deep and are turned the same way. The fewer rays a tile had, the more they
+// count. It also measures how bright the picture is: the eye gets used to it, as in a dark cave or on the night side (plan.comp).
+#define PROBES_W
+#define CONTROL_W
+#include "bands.glsl"
+#include "light.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+shared uint sum_all, count_all;
+void main() {
+    ivec2 tile = ivec2(gl_GlobalInvocationID.xy), tiles = ivec2(pc.width, pc.height) >> 3;
+    if (gl_LocalInvocationIndex == 0u) sum_all = count_all = 0u;
+    barrier();
+    if (all(lessThan(tile, tiles))) {
+        uint first = probes_at(pc.at_now);
+        uvec4 me = probes[first + uint(tile.y * tiles.x + tile.x)], to = me;
+        if (me.z != 0u) {
+            vec3 n = direction(me.w), from = vec3(0.0);
+            float deep = doublings_of((me.z & 0x7ffffu) << 12), sum = 0.0;
+            vec2 light = vec2(0.0);
+            int wide = (me.z >> 19) < 12u ? 3 : 2;
+            for (int y = -wide; y <= wide; y++) for (int x = -wide; x <= wide; x++) {
+                ivec2 t = tile + ivec2(x, y);
+                if (any(lessThan(t, ivec2(0))) || any(greaterThanEqual(t, tiles))) continue;
+                uvec4 o = probes[first + uint(t.y * tiles.x + t.x)];
+                if (o.z == 0u) continue;
+                float w = likeness(deep, n, doublings_of((o.z & 0x7ffffu) << 12), direction(o.w)) * float(o.z >> 19) * exp(-0.35 * float(x * x + y * y));
+                light += unpackHalf2x16(o.x) * w; from += unpack_from(o.y) * w; sum += w;
+            }
+            light /= sum; from /= sum;
+            to = uvec4(packHalf2x16(light) & 0x7fffffffu, pack_from(from), me.z, me.w);
+            uint l = seen[pc.at_now + place(tile * 8 + ivec2(pc.turn & 7, pc.turn >> 3 & 7))].y;
+            if (!is_sky(l)) {
+                float bright = stone_of(l).g * (((l & LIT) != 0u ? max(dot(direction(l), SUN), 0.0) : 0.0) + light.x + light.y * STARLIGHT.g);
+                atomicAdd(sum_all, uint(min(bright, 1.0) * 1048575.0)); atomicAdd(count_all, 1u);
+            }
+        }
+        probes[PROBES_SMOOTH + uint(tile.y * tiles.x + tile.x)] = to;
+    }
+    barrier();
+    if (gl_LocalInvocationIndex == 0u && count_all > 0u) { atomicAdd(control.bright_sum, sum_all / count_all); atomicAdd(control.bright_count, 1u); }
+}

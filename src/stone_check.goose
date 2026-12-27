@@ -70,6 +70,7 @@ fn run(software: bool, only: i32, fine: f64) -> i32 {
         let w = way_here();
         let start = phone::now();
         let rounds = build(w, pitches[i], 0);
+        for more in 80 { if aim(w, pitches[i], 0) && phone::begin() { stone::picture(rays::Share { check: 1000, .. }, stone::Extra { bounces: 65536, .. }, false, false); phone::end(); } }
         let t = stone::told(rays::world.turn - 1);
         save(str("stone", i));
         let m = compared();

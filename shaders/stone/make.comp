@@ -7,6 +7,7 @@
 #define NODES_W
 #define CONTROL_W
 #define WISH_W
+#define GLOW_W
 #include "bands.glsl"
 #include "field.glsl"
 layout(local_size_x = 64) in;
@@ -179,4 +180,5 @@ void main() {
         } else to_be = uvec4(0u, 0u, NEW, 0u);                                   // too much for one picture: rays will ask for it
     }
     nodes[mine] = to_be;
+    glow[mine] = 0u;                                                             // nobody knows yet how bright it is (bounce.comp)
 }

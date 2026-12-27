@@ -1,6 +1,90 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 1, 5 of 5
-#include "bands.glsl"
+// Stage 1, 5 of 5: bounced light. The sun shines on stone, and that stone shines on other stone. So a shadow is not black, and a hole that you carve is lit by its own walls.
+// One place in each tile of 8 x 8 pixels sends one ray into a random direction. Where it lands, the world remembers how bright it is: `glow`, one word for each node of the tree. Only
+// if nobody knows yet, and now and then again, a light ray goes from there to the sun. What a place got before counts, too, so light goes on and on over several pictures.
+// What the tile knew is carried along from the last picture, wherever that place was then, so after half a second about 60 rays speak for each tile.
+// probes: x: light of the sun that comes in by way of other stones (as bright as a white stone in full sun: 1), and how much of the sky is free. y: from where most of it comes.
+// z: how deep (19 bits), how many rays (<< 19). w: the way out of the stone there.
+#define NODES_W
+#define WISH_W
+#define CONTROL_W
+#define PROBES_W
+#define GLOW_W
+#define ASKS
+#include "walk.glsl"
+#include "field.glsl"
+#include "sun.glsl"
+#include "light.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
-void main() {}
+shared uint asked_all, asked_missing;
+
+void main() {
+    ivec2 tile = ivec2(gl_GlobalInvocationID.xy), tiles = ivec2(pc.width, pc.height) >> 3;
+    if (gl_LocalInvocationIndex == 0u) asked_all = asked_missing = 0u;
+    barrier();
+    if (all(lessThan(tile, tiles))) {
+        uint h = mixed(uvec3(tile, pc.turn)), h2 = mixed(uvec3(h, tile.y, 9)), now_at = probes_at(pc.at_now) + uint(tile.y * tiles.x + tile.x);
+        // The place: another pixel of the tile each time, and not the sky
+        ivec2 pixel = tile * 8 + ivec2(h & 7u, h >> 3 & 7u);
+        uvec2 s = seen[pc.at_now + place(pixel)];
+        for (uint k = 0u; k < 6u && (s.y & (EMPTY | GUESS)) != 0u; k++) { pixel = tile * 8 + ivec2(h >> (6u + 3u * k) & 7u, h >> (8u + 3u * k) & 7u); s = seen[pc.at_now + place(pixel)]; }
+        uvec4 mine = uvec4(0u);
+        if (!is_sky(s.y)) {
+            Camera c = cameras[pc.now];
+            vec3 d = along(c, vec2(pixel) + inside_of(s.x)), n = direction(s.y);
+            float deep = doublings_of(s.x), many = 0.0, sum = 0.0;
+            // What was known here in the last picture
+            vec3 light = vec3(0.0), from = vec3(0.0);                           // light: of the sun, of the sky
+            if ((pc.flags & 16) == 0) {
+                vec2 at = old_place(c, d, deep) / 8.0 - 0.5, part = fract(at);
+                ivec2 corner = ivec2(floor(at)), old_tiles = ivec2(pc.was_width, pc.was_height) >> 3;
+                for (int k = 0; k < 4; k++) {
+                    ivec2 t = corner + ivec2(k & 1, k >> 1);
+                    if (any(lessThan(t, ivec2(0))) || any(greaterThanEqual(t, old_tiles))) continue;
+                    uvec4 o = probes[probes_at(pc.at_before) + uint(t.y * old_tiles.x + t.x)];
+                    if (o.z == 0u) continue;
+                    float w = ((k & 1) == 0 ? 1.0 - part.x : part.x) * ((k & 2) == 0 ? 1.0 - part.y : part.y) + 0.02;
+                    w *= likeness(deep, n, doublings_of((o.z & 0x7ffffu) << 12) + float(pc.drift), direction(o.w));
+                    light.xy += unpackHalf2x16(o.x) * w; from += unpack_from(o.y) * w; many += float(o.z >> 19) * w; sum += w;
+                }
+                if (sum > 0.01) { light /= sum; from /= sum; many /= sum; } else { light = from = vec3(0.0); many = 0.0; }
+            }
+            if ((h2 & 0xffffu) < uint(pc.bounces) || many < 1.0) {
+                int i = band_of(deep + 0.5);
+                float z = in_band(deep, i), size = c.ahead.w * z * length(d);
+                // Most rays go where their light counts most: straight out of the stone.
+                float a = 6.2831853 * some(h2 >> 8), r = some(mixed(uvec3(h2, h, 3))), out_ = sqrt(1.0 - r);
+                vec3 side = normalize(abs(n.x) < 0.7 ? cross(n, vec3(1, 0, 0)) : cross(n, vec3(0, 1, 0)));
+                vec3 way = normalize((side * cos(a) + cross(n, side) * sin(a)) * sqrt(r) + n * out_), start = d * z + n * (11.0 * size + 3.0);
+                Found f = walk(i, start, way, 0.0, 4.0 * size, 0.05, 3, false);
+                float got = 0.0, sky = 0.0;
+                atomicAdd(asked_all, 1u); if (f.missing) atomicAdd(asked_missing, 1u);
+                if (!found(f)) sky = 1.0;
+                else if ((nodes[f.node].w & HOT_NODE) == 0u) {
+                    uint g = glow[f.node], times = g >> 16 & 63u;
+                    got = unpackHalf2x16(g & 0x7fffu).x;
+                    if (times < 4u || (h >> 24 & 7u) == 0u) {
+                        vec3 at = start * exp2(-8.0 * float(f.band - i)) + way * f.t;
+                        float cell = float(1u << f.cell);
+                        uint op;
+                        uint look = look_at(band_at(f.band), at, max(cell, 2.0), (nodes[f.node].w & BY_HAND) != 0u, 4.0 * cell, op);
+                        vec3 m = direction(look);
+                        Found u;
+                        float direct = dot(m, SUN) > 0.0 && sun_reaches(f.band, at, m, 0.25 * cell, false, u) ? dot(m, SUN) : 0.0;
+                        float shines = stone_of(look).g * (direct + light.x);
+                        got = times == 0u ? shines : mix(got, shines, 1.0 / float(times + 1u));
+                        glow[f.node] = packHalf2x16(vec2(got, 0.0)) & 0x7fffu | min(times + 1u, 24u) << 16;
+                    }
+                }
+                many = min(many + 1.0, 60.0);
+                light.xy = mix(light.xy, vec2(got, sky), 1.0 / many);
+                from = mix(from, way * got, 1.0 / many);
+            }
+            mine = uvec4(packHalf2x16(light.xy) & 0x7fffffffu, pack_from(from), uint(clamp(deep * 2048.0, 0.0, 524287.0)) | uint(max(many, 1.0) + 0.5) << 19, pack_look(n, 0u));
+        }
+        probes[now_at] = mine;
+    }
+    barrier();
+    if (gl_LocalInvocationIndex == 0u) { atomicAdd(control.bounced, asked_all); atomicAdd(control.bounced_missing, asked_missing); }
+}

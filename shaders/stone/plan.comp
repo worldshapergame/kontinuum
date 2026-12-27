@@ -14,6 +14,14 @@ void begin_half(bool other) {
     control.nodes_used[h] = from + ROOTS;
     control.nodes_full &= ~(1u << h);
 }
+// The eye gets used to the light: it opens as far as a night under stars needs, and closes quicker than it opens.
+void get_used() {
+    if (control.bright_count > 0u) {
+        float mean = float(control.bright_sum) / float(control.bright_count) / 1048575.0, want = clamp(0.5 / max(mean, 1e-6), 2.2, 160.0);
+        control.bright = (pc.flags & 16) != 0 || !(control.bright > 0.0) ? want : control.bright * pow(want / control.bright, want < control.bright ? 0.05 : 0.015);
+    } else if (!(control.bright > 0.0)) control.bright = 4.0;
+    control.bright_sum = control.bright_count = 0u;
+}
 void put(int i, bool other) {
     int b = band_at(i), work = bands[b].work.w;
     uint r = root_of(i, other), how = 0u;
@@ -28,6 +36,7 @@ void main() {
     if ((pc.flags & 1) != 0) { begin_half(false); control.asked_lost = 0u; control.made = 0u; control.asked = control.late = 0u; }
     if ((pc.flags & 2) != 0) begin_half(true);
     if ((pc.flags & 8) != 0) {
+        get_used();
         control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = 0u;
         control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = 1u;
         control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = 0u;

@@ -22,8 +22,8 @@ extern fn run_counted(pipe: i32, push: const Push&, buffer: i32, offset: i64) = 
 extern fn camera(index: i32, c: const Camera&) = "k_camera_stone";
 extern fn float_of(w: u32) -> f64 = "k_float";
 
-struct Pipes { plan: i32, make: i32, move: i32, settle: i32, scout: i32, renew: i32, thick: i32, ray: i32, ray_tell: i32, thick_tell: i32, sun_tell: i32, fill: i32, far: i32, sun: i32, bounce: i32, shade: i32, zero: i32, compare: i32 }
-var pipes: Pipes = Pipes { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
+struct Pipes { plan: i32, make: i32, move: i32, settle: i32, scout: i32, renew: i32, thick: i32, ray: i32, ray_tell: i32, thick_tell: i32, sun_tell: i32, fill: i32, far: i32, sun: i32, bounce: i32, smooth: i32, shade: i32, zero: i32, compare: i32 }
+var pipes: Pipes = Pipes { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
 
 struct View { right: rays::Vec, up: rays::Vec, ahead: rays::Vec, size: f64, width: i32, height: i32, first: i32 }
 var view: View = View { rays::Vec { 1, 0, 0 }, rays::Vec { 0, 1, 0 }, rays::Vec { 0, 0, 1 }, 1, 8, 8, 0 };       // of the newest picture. first: its first band
@@ -55,9 +55,9 @@ fn open(software: bool) -> bool {
     guard fine else { return false; }
     pipes = Pipes { phone::pipe("stone_plan"), phone::pipe("stone_make"), phone::pipe("stone_move"), phone::pipe("stone_settle"), phone::pipe("stone_scout"), phone::pipe("stone_renew"), phone::pipe("stone_thick"),
         phone::pipe("stone_ray"), phone::pipe("stone_ray_tell"), phone::pipe("stone_thick_tell"), phone::pipe("stone_sun_tell"), phone::pipe("stone_fill"), phone::pipe("stone_far"), phone::pipe("stone_sun"),
-        phone::pipe("stone_bounce"), phone::pipe("stone_shade"), phone::pipe("stone_zero"), phone::pipe("stone_compare") };
+        phone::pipe("stone_bounce"), phone::pipe("stone_smooth"), phone::pipe("stone_shade"), phone::pipe("stone_zero"), phone::pipe("stone_compare") };
     let p = pipes;
-    guard min(min(min(p.plan, p.make), min(p.move, p.settle)), min(min(min(p.scout, p.renew), min(p.thick, p.ray)), min(min(p.fill, p.far), min(min(p.sun, p.bounce), min(p.shade, min(p.zero, p.compare)))))) >= 0 else { return false; }
+    guard min(min(min(p.plan, p.make), min(p.move, p.settle)), min(min(min(p.scout, p.renew), min(p.thick, p.ray)), min(min(p.fill, p.far), min(min(p.sun, min(p.bounce, p.smooth)), min(p.shade, min(p.zero, p.compare)))))) >= 0 else { return false; }
     half = 0; renewing = false; fresh_halves = 3; tree = 0;
     guard phone::begin() else { return false; }
     phone::open_picture();
@@ -124,7 +124,7 @@ fn picture(share: rays::Share, extra: Extra, fresh: bool, tell: bool) {
     phone::stamp();
     phone::fill(phone::BLOCKS, 0x7fffffff, w.pixels); phone::then();
     var s = p;
-    s.flags = 8 + fresh_halves; fresh_halves = 0;
+    s.flags = 8 + fresh_halves + (if fresh { 16 } else { 0 }); fresh_halves = 0;
     run(q.plan, s, 1, 1); phone::then();
     if deep::works() > 0 {                  // windows that are new or moved, and stone that the hand has changed: all of it in this picture, level by level
         s.flags = 1024; s.wishes = extra.levels;
@@ -159,7 +159,8 @@ fn picture(share: rays::Share, extra: Extra, fresh: bool, tell: bool) {
     m.flags = 4;
     run(q.plan, m, 1, 1); phone::then();
     run_counted(q.make, m, phone::CONTROL, AT_MAKE); phone::then(); phone::stamp();
-    if extra.bounces > 0 { run(q.bounce, p, (w.width / 8 + 7) / 8, (w.height / 8 + 7) / 8); phone::then(); }
+    run(q.bounce, p, (w.width / 8 + 7) / 8, (w.height / 8 + 7) / 8); phone::then();
+    run(q.smooth, p, (w.width / 8 + 7) / 8, (w.height / 8 + 7) / 8); phone::then();
     phone::stamp();
     if !share.all { every(q.shade, p); phone::then(); }
     phone::stamp();
