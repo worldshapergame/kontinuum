@@ -72,7 +72,7 @@ void main() {
             uint l = claim(pixel - ivec2(1, 0)), r = claim(pixel + ivec2(1, 0)), u = claim(pixel - ivec2(0, 1)), d = claim(pixel + ivec2(0, 1));
             bool row = l != NOBODY && r != NOBODY, column = u != NOBODY && d != NOBODY;
             crack = row || column;
-            across = row ? 0u : 1u;
+            across = row || !column ? 0u : 1u;
             // Two points on one pixel leave the pixel beside it empty: the one that lost belongs here.
             uvec2 lost = uvec2(0u);
             if (row) lost = lost_between(pixel, source(pixel - ivec2(1, 0), l), source(pixel + ivec2(1, 0), r));
