@@ -2,6 +2,148 @@
 
 Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). Newest first. Each run says what counts and what does not.
 
+## Version 0.2.0, waiting for your phone
+
+Stage 1, [your kosmos](13-KOSMOS-MODE.md). **No number in this part is from your phone.** As for 0.1.8, I counted the work on the test chip here and multiplied it by what your phone needed for each piece of it in run 3. The price of asking the ground's rule is not measured but counted, as in 0.1.8.
+
+### In short
+
+| Goal | Result here |
+| --- | --- |
+| 120 pictures a second | Yes in all 15 movements that I tried with a cool chip. With a chip at 60 % of its speed at most 1.8 % late. At 45 % not always |
+| After ten minutes | Calculated: 307 of 72,000 pictures late, 0.4 %, with a chip that falls to 60 % of its speed on the way |
+| No end to the zoom | From a view of 10^-1200 m to 10^87 m, without a jump |
+| No loading | The first view is there after about 0.3 s. A kosmos is never loaded, only its file is read |
+| A file of a few KB | New: about 50 bytes. Each stroke: 20 to 26 more |
+
+### The time for a picture
+
+Each line is half a second of movement at 120 pictures a second, 60 pictures; the three kinds of walking from 0.1.8 are one second long. One late picture of 60 is 1.8 %. Late means more than 8.33 ms. "Blotches" are patches of 4 x 4 pixels with wrong brightness in the last picture, the "small ones" of 0.1.8. The width is that of the picture before it is enlarged.
+
+| | Time for a picture | Slowest of 100 | Late | Width | Blotches |
+| --- | --- | --- | --- | --- | --- |
+| Looking around | 6.31 ms | 7.12 ms | 0.0 % | 384 | 1.5 % |
+| Slow walk, 0.9 m/s | 5.79 ms | 6.40 ms | 0.0 % | 385 | 0.1 % |
+| Jog, 2.5 m/s | 6.04 ms | 6.66 ms | 0.0 % | 384 | 0.2 % |
+| Fast walk, 5 m/s | 6.07 ms | 7.14 ms | 0.0 % | 384 | 0.2 % |
+| Sprint, 8 m/s | 6.42 ms | 6.95 ms | 0.0 % | 384 | 0.6 % |
+| Turning fast, new land all the time | 6.33 ms | 7.50 ms | 0.0 % | 298 | 1.4 % |
+| Zooming in, 4 times nearer each second | 6.58 ms | 6.99 ms | 0.0 % | 357 | 0.2 % |
+| Zooming out, the same speed | 6.09 ms | 7.42 ms | 0.0 % | 262 | 2.3 % |
+| Zooming in at 10^-60 m | 6.32 ms | 8.00 ms | 0.0 % | 355 | 0.1 % |
+| Zooming in and turning | 6.44 ms | 7.59 ms | 0.0 % | 356 | 0.0 % |
+| Holding +, 64 times nearer each second | 6.47 ms | 7.04 ms | 0.0 % | 326 | 0.8 % |
+| Holding −, the same speed | 6.14 ms | 6.46 ms | 0.0 % | 256 | 18.4 % |
+| Pinching as fast as the app allows, 1,000 times nearer each second | 6.31 ms | 7.00 ms | 0.0 % | 298 | 0.4 % |
+| Carving and adding while turning | 6.37 ms | 7.34 ms | 0.0 % | 310 | 1.2 % |
+
+**The fastest ways to zoom are blurry while you zoom.** Everything on the screen is new after a fraction of a second. It gets fine as soon as you stop.
+
+| Chip at 60 % of its speed | Time for a picture | Slowest of 100 | Late | Width | Blotches |
+| --- | --- | --- | --- | --- | --- |
+| Looking around | 6.12 ms | 7.01 ms | 0.0 % | 259 | 2.2 % |
+| Fast walk, 5 m/s | 6.01 ms | 6.57 ms | 0.0 % | 291 | 1.1 % |
+| Sprint, 8 m/s | 6.25 ms | 7.71 ms | 0.0 % | 289 | 1.1 % |
+| Turning fast, new land all the time | 7.11 ms | 7.44 ms | 0.0 % | 256 | 1.8 % |
+| Zooming in, 4 times nearer each second | 6.30 ms | 7.22 ms | 0.0 % | 267 | 0.3 % |
+| Zooming out, the same speed | 6.80 ms | 7.25 ms | 0.0 % | 256 | 6.5 % |
+| Zooming in at 10^-60 m | 6.28 ms | 6.74 ms | 0.0 % | 262 | 0.2 % |
+| Zooming in and turning | 6.49 ms | 7.99 ms | 1.8 % | 273 | 0.1 % |
+| Holding +, 64 times nearer each second | 6.96 ms | 7.63 ms | 0.0 % | 262 | 1.1 % |
+| Holding −, the same speed | 7.13 ms | 7.52 ms | 0.0 % | 256 | 16.2 % |
+| Carving and adding while turning | 7.11 ms | 7.97 ms | 0.0 % | 259 | 2.0 % |
+
+**So a hot chip should hold 120, too, but with a smaller picture.** In the tests this first failed: at 60 % of the speed, 75 % of the pictures were late while only looking around. Now the picture in your kosmos may go down to 256 x 560 when nothing else helps. You saw that size in 0.1.2. It grows again when there is time.
+
+**At 45 %, as in run 3,** most of it still fits: looking around, walking, a fast turn (7.8 ms, 0.0 % late) and holding + (0.0 % late). Holding − does not always: 14.3 % late, the slowest 8.5 ms. And the picture is only 256 pixels wide then.
+
+### Ten minutes of play
+
+72,000 pictures in a row: look around, turn, zoom in, carve, walk, add, zoom out, and again at another size. In 20 seconds from a hand to the whole planet, or down to 10^-15 m. After two minutes the chip gets slower, as when a phone gets warm, and after four it stays at 60 % of its speed.
+
+| Minute | Speed of the chip | Late | Slowest of 100 | Slowest | Width |
+| --- | --- | --- | --- | --- | --- |
+| 1 | full | 14 of 7,200 | 7.8 ms | 37.7 ms | 348 |
+| 2 | full | 6 of 7,200 | 7.5 ms | 8.9 ms | 337 |
+| 3 | full to 80 % | 14 of 7,200 | 7.7 ms | 8.8 ms | 324 |
+| 4 | 80 to 60 % | 29 of 7,200 | 8.0 ms | 9.6 ms | 277 |
+| 5 to 10 | 60 % | 26 to 67 of 7,200 | 8.0 to 8.3 ms | 10.5 ms | 260 |
+
+Together 307 of 72,000 are late, 0.4 %. The 38 ms are the very first picture: then the app does not know yet what anything costs. After that the slowest one takes 10.5 ms. The late ones are mostly single pictures, because the app learns what a picture cost only three pictures later. 59 strokes were made, the file has 1,806 bytes, and at most 36 % of the memory for the stone was full. At the end 0.0 % of the pixels were in a wrong place.
+
+### Blotches while you walk
+
+Version 0.1.8 repaired them in walk mode. Your kosmos had the same two mistakes, so it got the same two repairs, made to work with grooves of the brush and at every size. After one second:
+
+| | Small blotches without the repair | With it | Copied pixels without it | With it |
+| --- | --- | --- | --- | --- |
+| Slow, 0.9 m/s | 0.4 % | **0.1 %** | 5.9 % | **0.3 %** |
+| Jog, 2.5 m/s | 0.6 % | **0.2 %** | 13.4 % | **0.7 %** |
+| Sprint, 8 m/s | 3.9 % | **0.6 %** | 21.3 % | **0.9 %** |
+
+The numbers are lower than in walk mode, because the shades of the stone here are closer to each other. So do not compare the two tables.
+
+**One more mistake came out of this.** When a ray just missed the top of a hill, it went on and stopped in the air behind it, up to 10 pixels above the ground. In a small test picture 2 to 4 of 100 pixels had such a place. In your kosmos this is repaired: if the ray does not find the ground, it stays where it was. **Walk mode and the check still have it,** because Stage 0 was to stay as it is.
+
+### Is it right?
+
+The processor knows the exact rule of the stone, with all digits. So a test can ask it for the same pixel. Three questions: is the stone where it should be, does the sun shine there, and which way does the stone lean?
+
+| View | Stone wrong | Sunlight wrong | Leans wrong |
+| --- | --- | --- | --- |
+| Half a metre above the ground | 1.4 % | 0.0 % | 0.0 % |
+| Standing | 0.9 % | 0.0 % | 0.0 % |
+| 100 m | 0.2 % | 0.0 % | 0.0 % |
+| 20 km | 0.4 % | 0.0 % | 1.0 % |
+| 3,000 km | 0.1 % | 0.2 % | 0.0 % |
+| A millionth of a metre, 10^-15 m, 10^-60 m | 0.0 % | 0.0 % | 0.0 % |
+| The end of the way out, 10^86 m | 0.0 % | 0.0 % | 0.0 % |
+| Grooves and ridges, right after carving | 0.9 % | 1.4 % | 0.1 % |
+| The same, opened again on a slow chip | 2.0 % | 1.1 % | 0.1 % |
+| Close up in a groove, down to a view of 2 mm | 1.0 to 3.6 % | 0.0 to 2.5 % | 0.0 to 0.5 % |
+
+**The third question is new, and it was needed.** On the virtual phone I saw a dark patch with a grid of dots in a groove. The first two questions had called that picture right. The third said: 37 to 70 % wrong. In the middle of a wide groove, the app had taken the old ground for the surface, although it was carved away there. Now it is 0.0 to 0.5 %.
+
+The wrong ones stand at edges and on the skyline, where one pixel sees near and far stone at once.
+
+Eight sizes from 10^-300 m to 3,000 km were also tried with the brush: six strokes, store, load, compare, take everything back. At most 0.3 % of the pixels stand in a wrong place and 0.3 % lean wrong, eight times closer 1.4 and 1.0 %. And after loading the file is the same again, byte for byte.
+
+### Mistakes that I found and repaired on the way
+
+| Mistake | What you would have seen |
+| --- | --- |
+| Light was worked out before the stone was fine | Noise all over a new kosmos for a second |
+| A loop without an end in the graphics chip, when looking out from very deep | The app stops, or the whole phone |
+| Every touch worked out the whole stroke again | Half of all pictures late while carving, the slowest 13 ms |
+| A number that got too large beyond 10^73 m | The view jumps when you zoom out for very long |
+| A stroke that began in the same picture in which another one ended | A wrong piece of stone at the end of the first one |
+| The app left while your finger still drew | That stroke was gone |
+| In a wide groove, the ground that was carved away still counted | Dark patches with a grid of dots when you zoom into a groove |
+| After trying a larger picture, the control took a much smaller one | A slow walk got blurry for a second, without any need |
+| Bounced light had no time of its own in the plan of the control | 2 of 100 pictures late |
+| When you come out of a small groove, everything on the screen is new for a moment, and all of it asked at once | One picture of 21 ms: a jerk |
+| The storage was full | No word about it. Now it says NOT STORED and tries again |
+| The file could not be read for a moment | An empty kosmos would have taken its place. Now the file is not touched |
+
+### Seen in the app, on the virtual phone
+
+The app itself, on an Android 16 in a computer. Its pictures are tiny and come 5 to 20 times a second there, so it says nothing about speed.
+
+- A new kosmos has 47 bytes. After one stroke 66, after two 80, after five and a journey through all sizes 141.
+- I left the app while the finger still drew. After opening it again, that stroke was there.
+- With a full storage the top line says NOT STORED. As soon as there was room, the stroke was stored, without a tap.
+- With a file that the phone cannot open, the app says so and that the file is safe. Afterwards the file was the same, byte for byte.
+- Two fingers zoomed from 73 cm to 13 cm, + went on to a thousandth of a millimetre, I carved there, and − went out to more than 10^11 light-years.
+- The check and walk mode still work, also when you leave in the middle.
+
+### What I do not know
+
+- **The real price of asking the rule.** It is counted, not measured. Near strokes a ray asks for them, too, and may cost up to twice as much there. If it is dearer than I think, the app sends fewer rays and makes the picture smaller by itself.
+- **Heat.** Ten minutes on your real phone.
+- **How the stone looks to your eyes** when a new level of detail comes in while you zoom.
+
+To repeat it: `python3 tests/run.py kosmos`, `python3 tests/run.py kosmos replay`, `python3 tests/run.py places` and `python3 tests/phone.py kosmos`.
+
 ## Version 0.1.8, blotches while walking
 
 You wrote about 0.1.6: *"there still are blotchy artifacts but more related to movement than camera rotation."* You were right, and my check had not seen it.

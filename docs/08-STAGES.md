@@ -126,7 +126,7 @@ The smallest thing that proves the engine.
 | A file of a few KB | Built and measured. A new kosmos has about 50 bytes, a stroke adds 20 to 26. So 100 strokes are about 2.5 KB |
 | Our path tracer | Built. Direct light and shadows for each pixel, and now light that bounces |
 | Carve and add, save and load | Built, at every size. Undo came along, because it was cheap |
-| 120 FPS after ten minutes | **Only your phone can show it.** In a replay with the costs of your phone, no way to move is late, also not with a hot chip at 60 % of its speed. HOT_LINE |
+| 120 FPS after ten minutes | **Only your phone can show it.** In a replay with the costs of your phone, all 15 ways to move are in time with a cool chip, and 10 of 11 with a hot one at 60 % of its speed. In ten minutes of play, 307 of 72,000 pictures were late, 0.4 % |
 
 ### Your part
 
