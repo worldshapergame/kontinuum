@@ -71,6 +71,7 @@ fn open(software: bool) -> bool {
     world.turn = 1;
     world.eye = RING;
     let n = world.room as i64;
+    phone::last_step(false);
     world.most = if software { 1048576 } else { 8388608 };                       // 128 MB: so much one memory may have on every chip with Vulkan
     let fine = phone::buffer(phone::NODES, world.most * 16, false) && phone::buffer(phone::SEEN, n * 24, false) && phone::buffer(phone::CONTROL, 256, true)
         && phone::buffer(phone::WISHES, 1048576 * 16, false) && phone::buffer(phone::FAR, n * 12, false) && phone::buffer(phone::LOOK, n * 12, false)
