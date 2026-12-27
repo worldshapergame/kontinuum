@@ -60,7 +60,7 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
     uint spare, checks, missing, load;                                          // missing: rays that met missing detail. load: work given to ray.comp
     uint head, tail;                                                            // the ring of nodes: new ones go to the head, the oldest are at the tail. Both only grow; plan.comp takes away whole rounds
     uint sweep_x, sweep_y, sweep_z, sweep_from, sweep_many, life;               // for sweep.comp: groups of threads, the first group of 4 nodes, how many of them, and how old something may be
-    uint moved, spares[7];
+    uint moved, bounces, spares[6];                                             // bounces: rays for bounced light in this picture
     uint thick_x, thick_y, thick_z, thicks;                                     // for thick.comp: tiles of 8 x 8 pixels with many holes
     uint lent, late, make_first, make_most;                                     // lent: pixels with the light of a neighbour. late: wishes that can wait, in the second part
     uint scouts, scouts_missing;                                                // rays that looked ahead (scout.comp), and how many of them met missing detail
@@ -75,6 +75,7 @@ layout(std430, binding = 9) LIST_W buffer List { uint list[]; };                
 #define AT_SUN uint(pc.most)                    // first: pixels that need a ray. Here: pixels that need a light ray
 #define AT_THICK uint(pc.most * 3)              // tiles that need a thick ray. A light ray has two words before it: the pixel with the band, and where in that band it begins
 #define AT_START uint(pc.most * 3 + pc.most / 64)   // for each tile: how far the thick ray found nothing
+#define AT_FROM uint(pc.most * 3 + pc.most / 32)    // for each tile, two words: where in the picture before it was (+ 1024, x and y), and how deep it is now
 layout(std430, binding = 10) TOLD_W buffer Told { uint told[]; };                    // numbers for the processor
 
 // What native/deep.cpp writes, see native/deep.h. In rows of 16 bytes.
@@ -92,7 +93,10 @@ layout(std430, binding = 7) readonly buffer Deep { uvec4 deep[]; };
 float size_of_wave(int bit) { return uintBitsToFloat(deep[bit >> 2][bit & 3]); }        // height / length
 
 // The nodes around the eye, in each band (tops.comp): 96 words. 0 to 63: the 64 cubes of 2^30 units that fill the window: their nodes, 0 where nobody knows yet.
-// 64 to 79: the nodes that hold the eye, [64 + k] has cells of 2^2k units; 80, 81: which of the 64 cubes hold something; 82: down to 2^this the eye has nodes; 83: a look for the whole; 84: the sun is free from here
+// 64 to 79: the nodes that hold the eye, [64 + k] has cells of 2^2k units; 80, 81: which of the 64 cubes hold something; 82: down to 2^this the eye has nodes; 83: a look for the whole; 84: how much of the sun is free from here on, 0 to 1; 85: how much light comes from beyond
+// Behind them, for a stroke of the hand: 4 words for each step of edit.comp and remake: how many nodes, 1, 1, and where in `wish` they begin.
+#define EDIT_AT 6144
+#define CHANGED uintBitsToFloat(deep[DEEP_SLOT + 1360])                         // the cube that holds what the hand has changed: from the eye to its middle, and half its side
 layout(std430, binding = 15) TOPS_W buffer Tops { uint tops[]; };
 
 // For each 4 nodes that lie side by side: whose children they are (23 bits), and when a ray was here last (8 bits, in steps of 8 pictures). Behind that: where sweep.comp moves them.
@@ -106,8 +110,10 @@ layout(std430, binding = 16) OWNER_W buffer Owner { uint owner[]; };
 // move: takes a point of the picture before (x z, y z, z, 1) to this one. back: takes a pixel of this picture to the picture before, for things that are endlessly far away.
 // info: the first band, the last one, strokes, the first stroke. ball: from the middle of the moon to the eye, in radii; w: no stone is farther from the middle than this.
 // star: from the eye to the sun; w: how large it looks (its radius / its distance).
+// up.w: the hand has worked here a moment ago, in a ball with this radius around (back[0].w, back[1].w, back[2].w). 0: nowhere.
+// more: from the eye of the picture before to this one, w: how much larger its units were. edit: a ball around what the hand has just changed, from the eye. w: its radius, 0: nothing.
 // The unit of a picture is chosen so that the nearest stone is 2^12 to 2^13 units away, however small everything is.
-struct Camera { vec4 right, up, ahead, move[3], back[3]; ivec4 info; vec4 ball, star, more; };
+struct Camera { vec4 right, up, ahead, move[3], back[3]; ivec4 info; vec4 ball, star, more, edit; };
 layout(std140, binding = 13) uniform Cameras { Camera cameras[64]; };
 
 layout(push_constant) uniform Push {
@@ -128,6 +134,12 @@ layout(push_constant) uniform Push {
     int lead_x, lead_y;         // so many pixels beside the picture scout.comp looks ahead: right and down, or left and up below 0
     int scouts_x, scout_at;     // the first groups look sideways, the others up or down; whose turn it is
 } pc;
+
+// Which child of a node belongs to cell (word, bit)?
+uint child(uvec4 n, bool high, uint bit) {
+    uint below = (1u << bit) - 1u;
+    return n.z + (high ? uint(bitCount(n.x) + bitCount(n.y & below)) : uint(bitCount(n.x & below)));
+}
 
 #define SKY 1e30
 #define FARTHEST 7e28           // and stone that is farther away than this counts as so far

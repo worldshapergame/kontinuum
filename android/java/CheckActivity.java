@@ -1,4 +1,4 @@
-// Stage 0: the shell. A window for the C layer to draw into, a few words over it, and the report with its button at the end.
+// The first page of the app, and the check of the phone from Stage 0. A window for the C layer to draw into, a few words over it, and the report with its button at the end.
 package com.brainiac.kontinuum;
 
 import android.app.Activity;
@@ -53,11 +53,12 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     private FrameLayout root;
     private SurfaceView picture;
     private TextView title, words;
-    private boolean running, visible;
+    private boolean running, visible, home;
     private String report = "";
     private int fulfilled;                                       // the wish that is in force
     private final double[] values = { -1, -1, -1, -1, -1, -1, -1, -1 };
-    private long beats, beatsFrom, warmthAt;
+    private long beats, beatsFrom;
+    private static long warmthAt;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -72,7 +73,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
             report = crash;
             last.edit().putString("report", report).apply();
         }
-        if (report.isEmpty()) showStart("Kontinuum check", "The check takes about two minutes and has to run in one go. In walk mode you only look around.", "Start the check"); else showReport(true);
+        if (crash.isEmpty()) showHome(); else showReport(true);
     }
 
     // Did the last check end in a crash? The C layer keeps its last step and the report so far in a small file, and empties it when all went well.
@@ -91,7 +92,11 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         StringBuilder why = new StringBuilder();
         if (Build.VERSION.SDK_INT >= 30) {
             List<ApplicationExitInfo> ends = ((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).getHistoricalProcessExitReasons(null, 0, 1);
-            if (!ends.isEmpty()) why.append(ends.get(0));
+            if (!ends.isEmpty()) {
+                int reason = ends.get(0).getReason();            // closed by the person, or a new version was installed (15, 16): that is no crash
+                if (reason == ApplicationExitInfo.REASON_USER_REQUESTED || reason == ApplicationExitInfo.REASON_USER_STOPPED || reason == 15 || reason == 16) return "";
+                why.append(ends.get(0));
+            }
         }
         return "KONTINUUM CHECK\nTHE APP ENDED IN THE MIDDLE, at: " + step + "\n" + why + "\n\nSo far:\n" + part;
     }
@@ -109,6 +114,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         root.setOnApplyWindowInsetsListener(null);
         root.setPadding(0, 0, 0, 0);
         running = true;
+        home = false;
         picture = new SurfaceView(this);
         Point size = new Point();
         display().getRealSize(size);
@@ -175,10 +181,13 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     };
 
     // What only Java can find out. The order is that of phone.goose (ASK_…).
-    private void look() {
-        Display display = display();
+    private void look() { look(this, values); }
+
+    @SuppressWarnings("deprecation")
+    static void look(Activity a, double[] values) {
+        Display display = a.getWindowManager().getDefaultDisplay();
         values[0] = display.getRefreshRate();
-        PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        PowerManager power = (PowerManager) a.getSystemService(Context.POWER_SERVICE);
         long now = System.nanoTime();
         if (now - warmthAt > 1500000000L) {                      // Android answers this one only once a second
             warmthAt = now;
@@ -187,7 +196,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
                 if (!Float.isNaN(warmth)) values[1] = warmth;
             }
             values[2] = power.getCurrentThermalStatus();
-            values[3] = ((BatteryManager) getSystemService(Context.BATTERY_SERVICE)).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            values[3] = ((BatteryManager) a.getSystemService(Context.BATTERY_SERVICE)).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
             values[4] = power.isPowerSaveMode() ? 1 : 0;
         }
         double best = 0;
@@ -226,7 +235,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     // ── The report ──────────────────────────────────────────────────────────────────────
 
     private void showReport(boolean old) {
-        running = false;
+        running = home = false;
         root.removeAllViews();                                   // the window of the tests goes, too
         showBars();
         LinearLayout page = new LinearLayout(this);
@@ -271,6 +280,38 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
     }
 
+    // The first page. "Play" is the game; the other two are from Stage 0 and stay useful: the check measures the phone.
+    private void showHome() {
+        running = false;
+        home = true;
+        root.removeAllViews();
+        showBars();
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setGravity(Gravity.CENTER);
+        page.setPadding(dp(24), dp(24), dp(24), dp(24));
+        TextView head = words(30, true), then = words(16, false);
+        head.setText("Kontinuum");
+        then.setText("One bare planet and a sun. Zoom in or out for as long as you like, carve, and add stone. Your kosmos is saved by itself.");
+        then.setPadding(0, dp(8), 0, dp(20));
+        page.addView(head);
+        page.addView(then);
+        page.addView(open("Play", 20, () -> startActivity(new Intent(this, PlayActivity.class))), new LinearLayout.LayoutParams(-1, dp(72)));
+        page.addView(walk(), new LinearLayout.LayoutParams(-1, dp(56)));
+        page.addView(open("Check this phone (3 minutes)", 16, this::showTests), new LinearLayout.LayoutParams(-1, dp(56)));
+        if (!report.isEmpty()) page.addView(open("Last check report", 16, () -> showReport(true)), new LinearLayout.LayoutParams(-1, dp(56)));
+        root.addView(page, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private Button open(String text, int size, Runnable then) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setTextSize(size);
+        b.setAllCaps(false);
+        b.setOnClickListener(v -> then.run());
+        return b;
+    }
+
     private Button walk() {                                      // walk mode, without any test (WalkActivity.java)
         Button walk = new Button(this);
         walk.setText("Walk around");
@@ -284,7 +325,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     }
 
     private void showStart(String what, String why, String start) {
-        running = false;
+        running = home = false;
         root.removeAllViews();
         showBars();
         LinearLayout page = new LinearLayout(this);
@@ -311,6 +352,12 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     protected void onStop() {
         super.onStop();
         if (running) showInterrupted();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {                                // from a report or the check back to the first page
+        if (home) super.onBackPressed(); else showHome();
     }
 
     @Override

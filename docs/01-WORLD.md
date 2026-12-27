@@ -40,9 +40,9 @@ Voxels get larger only for the moments when 120 FPS needs it, and return to one 
 ## The tree (instead of chunks)
 
 - The whole cosmos is one tree. Every cell splits into 4 x 4 x 4 smaller cells, again and again.
-- One tree node is 12 bytes: which of its 64 cells hold something, and where to find them. In the app of Stage 0 it has 16, with a colour and a slope for each node.
+- One tree node has 16 bytes: which of its 64 cells hold something, where to find them, and a brightness and a slope for all of it.
 - No world chunks, no render distance, no last level.
-- In memory there is only the part that someone can notice now. When you zoom in, cells split. When you leave, they are forgotten, because the rule can make them again.
+- In memory there is only the part that someone can notice now. When you zoom in, cells split. When you leave, they are forgotten, because the rule can make them again. **Built in Stage 1:** the memory is a ring. In each picture a small part of its oldest end is looked through: what no ray has met for a while is dropped, the rest moves to the front.
 
 I measured this with a planet that has relief at every size (`evidence/`):
 
@@ -52,11 +52,13 @@ I measured this with a planet that has relief at every size (`evidence/`):
 
 ## How big and how small
 
-- A place is three whole numbers of 256 bits each.
-- The largest place is about 4 x 10^28 metres, some 45 times the width of the observable universe.
-- The smallest step is about 7 x 10^-49 metres, far below anything physics has a name for.
+Built in Stage 1, and larger than planned:
+
+- A place is three whole numbers of **1024 bits** each. The plan was 256. With 256 you would have reached the smallest size after 40 seconds of zooming.
+- The cosmos is 2^129 metres wide, about 7 x 10^38. You can go 10^37 metres away.
+- The smallest step is 2^-895 metres, about 10^-270. The nearest that you can get to the stone is about 10^-259 metres.
 - It is one constant in the source. A mod can make it longer, so there is no true end.
-- The graphics chip never sees these huge numbers. It gets places relative to your eye, one size level at a time. That is why nothing shakes far from the start point.
+- The graphics chip never sees these huge numbers. It gets places relative to your eye, in **bands**: each band counts in steps 65,536 times larger than the one below. That is why nothing shakes, however deep you are. [How it works](13-THE-ENDLESS-STONE.md#how-it-works).
 
 ## Zoom: your view and your hand
 

@@ -3,7 +3,7 @@
 // The nodes around the eye, in every band, at the beginning of a picture. So each ray finds at once where to begin.
 // The window of a band is 4 x 4 x 4 cubes of 2^30 units. They are nodes that lie deep below the window of the next larger band: 64 threads go down to them, one each, band after
 // band. Then each thread takes one band and goes down to the eye itself. What is missing on the way is asked for: in a new place the tree grows down to the eye here.
-// flags 1: the tree begins anew.
+// flags 1: the tree begins anew. flags 2: nothing is asked for.
 #define NODES_W
 #define CONTROL_W
 #define WISH_W
@@ -22,6 +22,7 @@ void main() {
     int first = cameras[pc.now].info.x, last = cameras[pc.now].info.y;
     if ((pc.flags & 1) != 0) for (uint i = me; i < STILL_NODES; i += 64u) nodes[i] = deep[256u + i];
     barrier(); memoryBarrierBuffer();
+    bool asks = (pc.flags & 2) == 0;
     uvec3 cube = uvec3(me & 3u, me >> 2 & 3u, me >> 4);
     for (int b = last; b >= first; b--) {
         uint found = 0u;
@@ -36,12 +37,12 @@ void main() {
             stone = ((c.z > 1u ? around_high : around_low) >> i & 1u) != 0u;
             if (stone && node != 0u) for (int shift = 28; shift >= 14; shift -= 2) {
                 uvec4 n = nodes[node];
-                if (n.z < LAST) { ask(node, NEW, ASKED, b + 1, p, shift + 2, true); break; }
+                if (n.z < LAST) { if (asks) ask(node, NEW, ASKED, b + 1, p, shift + 2, true); break; }
                 c = p >> shift & 3u;
                 bool high = c.z > 1u;
                 uint bit = c.x | c.y << 2 | (c.z & 1u) << 4;
                 if (((high ? n.y : n.x) >> bit & 1u) == 0u) { stone = false; break; }
-                if (n.z < FIRST_CHILD) { if (n.z == LAST) ask(node, LAST, SPLIT, b + 1, p, shift + 2, true); break; }
+                if (n.z < FIRST_CHILD) { if (n.z == LAST && asks) ask(node, LAST, SPLIT, b + 1, p, shift + 2, true); break; }
                 node = child(n, high, bit);
                 mark(node);
                 if (shift == 14) found = node;

@@ -35,14 +35,27 @@ In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On you
 
 **In 0.1.2 new pixels borrowed light from the pixel beside them. That was a mistake:** on your phone it [pulled shadows along](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches) when you turned. **Since 0.1.4 nothing borrows light.** Each new place asks the sun itself, and once more when its stone has become fine.
 
-This is still only the direct light of one sun. Bounced light comes in Stage 1.
+**Since 0.2.0 light bounces**, in Play. The next part says how. Walk mode and the check still have only the direct light of one sun.
 
 - Some go to the sun or a lamp. That gives real shadows.
 - Some bounce. Where they land, they read the remembered light. So light bounces on and on, over several pictures, without extra rays.
 - They go first where the light is least certain.
 
+### Built in Stage 1
+
+| Part | How |
+| --- | --- |
+| What remembers | A table on the graphics chip. Each entry is a small cube of the world, about 8 pixels wide, seen from one of six sides. It holds how much light came, and how many rays that rests on. An entry that nobody uses is taken over by another one |
+| New rays | One pixel of each block of 8 x 8 is asked in each picture, another one each time. Some of them send a ray. Where little is known, more often |
+| Where a ray lands | It reads what is remembered there, and adds the sun if the sun reaches that place. Then it goes one step back into the table. So light goes on without an end |
+| What a pixel gets | The light of the four blocks around it, by the slope of the stone there. So small stones show their shape in the shadow, too |
+| Light from far away | One ray for each band of sizes to the sun, and one in any direction. Averaged over some hundred pictures. So a hill that is a billion times larger than your view still throws its light on you |
+| Colour | Bounced light takes the colour of the stone. All stone is gray in Stage 1, so the effect is small |
+
+**Is it right?** It is compared with a slow program that follows every path to its end, up to 8 bounces, on the same stone. [The numbers](14-STAGE-1-NUMBERS.md#is-the-light-right). The room from Specter, in which everything must come out at exactly 1, gives 0.971.
+
 **4. It splits like everything else.**
-Light starts in blocks of 8 x 8 pixels. A block splits only where the light changes: at edges and shadow borders. An even wall stays in large blocks.
+Light starts in blocks of 8 x 8 pixels. A block splits only where the light changes: at edges and shadow borders. An even wall stays in large blocks. Stage 1 does not split yet: all blocks have 8 x 8 pixels, and only the sun is sharp to the pixel. So a dark corner that is smaller than a block is too bright.
 
 **5. Clean and enlarge.**
 A small filter and an upscaler make the final picture. Qualcomm gives one away as open source (Game Super Resolution 2, BSD licence).

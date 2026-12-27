@@ -27,7 +27,9 @@ void main() {
         control.life = uint(clamp(mix(200.0, 4.0, (full - 0.5) / 0.35), 4.0, 200.0));               // 13 seconds, down to a quarter of one
         control.ray_x = control.sun_x = control.thick_x = 0u;
         control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = 1u;
-        control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = 0u;
+        control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = control.bounces = 0u;
+        uint note = 512u + uint(pc.turn & 7) * 16u;
+        told[note + 12u] = told[note + 13u] = 0u;
     }
     if ((pc.flags & 4) != 0) {
         uint asked = control.asked + control.late, first = min(control.asked, WISH_PART), n = first + min(control.late, WISH_PART);
@@ -37,6 +39,9 @@ void main() {
         uint at = 512u + uint(pc.turn & 7) * 16u;                               // the last eight pictures
         told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
         told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;
-        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing;
+        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 14u] = control.bounces;
+        uint remade = 0u;
+        for (int i = 0; i < 12; i++) remade += tops[EDIT_AT + 4 * i];
+        told[at + 15u] = remade;                                                 // by the newest stroke of the hand, in this picture or a while ago
     }
 }

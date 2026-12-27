@@ -7,10 +7,10 @@ struct Push {                   // the same words as `Push` in shaders/common.gl
     was_width: i32 = 0, was_height: i32 = 0, shift_x: i32 = 0, shift_y: i32 = 0,
     holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, check_at: i32 = 0, room: i32 = 0, wishes: i32 = 0, most: i32 = 0, fine: f32 = 1, lead_x: i32 = 0, lead_y: i32 = 0, scouts_x: i32 = 0, scout_at: i32 = 0
 }
-struct Camera { right: f32[4], up: f32[4], ahead: f32[4], move: f32[4][3], back: f32[4][3], info: i32[4], ball: f32[4], star: f32[4], more: f32[4] }
+struct Camera { right: f32[4], up: f32[4], ahead: f32[4], move: f32[4][3], back: f32[4][3], info: i32[4], ball: f32[4], star: f32[4], more: f32[4], edit: f32[4] }
 
 let NODES: i32 = 0; let SEEN: i32 = 1; let CONTROL: i32 = 2; let WISHES: i32 = 3; let FAR: i32 = 4; let LOOK: i32 = 5; let BLOCKS: i32 = 6;
-let DEEP: i32 = 7; let SHAPES: i32 = 14; let TOPS: i32 = 15; let OWNER: i32 = 16;
+let DEEP: i32 = 7; let SHAPES: i32 = 14; let TOPS: i32 = 15; let OWNER: i32 = 16; let GLOW: i32 = 17; let WARM: i32 = 18;
 let LARGE: i32 = 8; let LIST: i32 = 9; let TOLD: i32 = 10; let CAMERAS: i32 = 13;
 
 // time, words, life
@@ -47,6 +47,7 @@ extern fn set_word(at: i32, index: i64, w: u32) = "k_set_word";
 extern fn camera(index: i32, c: const Camera&) = "k_camera";
 extern fn pictures(width: i32, height: i32, last_width: i32, last_height: i32) -> bool = "k_pictures";
 extern fn pipe(name: const u8[:]) -> i32 = "k_pipe";
+extern fn pipes_together() = "k_pipes_together"; extern fn pipes_ready() -> bool = "k_pipes_ready";      // between these two, `pipe` only writes down what is wanted. Then all are made at the same time
 extern fn begin() -> bool = "k_begin";
 extern fn stamp() = "k_stamp";
 extern fn run(pipe: i32, push: const Push&, x: i32, y: i32) = "k_run";
@@ -71,7 +72,26 @@ extern fn eye_info(slot: i32, what: i32) -> f64 = "k_eye_info";     // 0: first 
 extern fn eye_gone(now: i32, before: i32, axis: i32) -> f64 = "k_eye_gone";       // from one camera back to another, in units of its picture. axis 3: the units of the other one in units of this one
 extern fn ground(x: f64, y: f64, z: f64, ux: f64, uy: f64, uz: f64, guess: f64, about: f64) -> f64 = "k_ground";     // units: how far the ground is on this line
 extern fn pick(x: f64, y: f64, z: f64, pixel: f64) -> f64 = "k_pick";            // metres to the stone in this direction, below 0: there is none
+extern fn strokes() -> i32 = "k_strokes";
+extern fn strokes_until(n: i32) = "k_strokes_until";                             // `pick` knows only the first n, below 0: all
+extern fn strokes_full() -> bool = "k_strokes_full";
+extern fn strokes_clear() = "k_strokes_clear";
+extern fn stroke(sign: i32, bit: i32, size: i32, from: const i32[3]&, to: const i32[3]&) -> bool = "k_stroke";      // a ball of (8 + size) / 8 * 2^bit steps goes from one place to another; both counted from the mark in 2^(bit - 3) steps
+extern fn strokes_sum() -> u32 = "k_strokes_sum";                                // one number for all of them, to compare
+extern fn stroke_back() = "k_stroke_back";                                       // takes the last one away
+extern fn mark_by(axis: i32, bit: i32, n: i32) = "k_mark_by";
+extern fn mark_middle() = "k_mark_middle";                                       // the mark is a place that is kept: where the last stroke began
+extern fn mark_way(axis: i32, x: f64, bit: i32, out: u8[>..]&) = "k_mark_out";    // from the mark to a place x metres from the eye, in steps of 2^bit, as few bytes as possible
+extern fn mark_go(axis: i32, bit: i32, from: const u8[:]) = "k_mark_in";
+extern fn eye_save(out: u8[>..]&) = "k_eye_out";
+extern fn eye_load(from: const u8[:]) -> bool = "k_eye_in";
+extern fn mark_to(axis: i32, x: f64, bit: i32) -> f64 = "k_mark_to";
+extern fn bit_of(metres: f64) -> f64 = "k_bit_of";
+extern fn changed(from: i32, what: i32) -> f64 = "k_changed";
+extern fn changed_put(from: i32) -> i32 = "k_changed_put";
+extern fn meets() -> bool = "k_meets"; extern fn all_met() = "k_all_met";       // strokes that only now are large enough to be seen
 extern fn land_here() -> f64 = "k_land_here";                                    // how high the eye is above the stone, now
+extern fn land(x: f64, y: f64, z: f64, fine: f64) -> f64 = "k_land";             // of a place that is x, y, z metres from the eye: how high it is above the stone. fine: the shortest wave that counts
 
 // the screen
 extern fn screen_open() -> bool = "k_screen_open";

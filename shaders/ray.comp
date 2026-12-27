@@ -29,10 +29,10 @@ void main() {
         vec3 d = along(c, vec2(pixel) + 0.5);
         float size = c.ahead.w, len = length(d), start = 0.0;
         d /= len;
-        if ((e >> 21 & 1u) == 0u) {
+        {
             uint near = NOBODY;
             int n = 0;
-            if ((pc.flags & 16) == 0) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+            if ((pc.flags & 16) == 0 && (e >> 21 & 1u) == 0u) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
                 ivec2 p = pixel + ivec2(x, y);
                 if (any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height) continue;
                 uint w = blocks[place(p)];
@@ -57,8 +57,10 @@ void main() {
             if (f.missing) { s.y |= POOR; atomicAdd(missing, 1u); }
             // Light is never copied along from old pixels: in 0.1.2 a new pixel took it from the one beside it, and shadows were pulled over the screen. Now each group of
             // 2 x 2 new pixels asks the sun, and so does every pixel whose stone has just become fine: what it knew was the light on the coarse stone.
+            if ((pc.flags & 16) != 0) s.y |= LIT;                                    // nothing is known at all: most ground lies in the sun. The light rays will tell
             bool fine_now = !hole && (was.y & POOR) != 0u && !f.missing && (e >> 24 & 1u) == 0u;
             if (dot(direction(f.look), vec3(pc.a, pc.b, pc.c)) <= 0.0) s.y &= ~(LIT | LENT);
+            else if (fine_now && !asks && pc.fine > 1.5 && (mixed(uvec3(pixel, pc.turn + 5)) & 3u) != 0u) s.y |= LENT;      // so much is new now that three of four keep the light of the coarse stone a little longer
             else if (asks || fine_now) mine[atomicAdd(many, 1u)] = uvec2(e & 0x1ffffffu | uint(f.band) << 25, floatBitsToUint(f.t));
             else if (hole || !same) s.y |= UNLIT;
         }

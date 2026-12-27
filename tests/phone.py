@@ -3,17 +3,21 @@
 
   phone.py on                 starts the phone (needs Linux with /dev/kvm, 3 GB of memory, 3 GB in the temporary folder). It ends by itself 20 minutes after its last use
   phone.py check [folder]     installs build/kontinuum-check-emulator.apk, runs the whole check, takes pictures on the way and saves the report
+  phone.py play [folder]      plays: zooms in, carves, adds, closes the app, opens it again, zooms out to space. Takes pictures and looks at the kosmos file
+  phone.py fingers [folder]   two fingers in the game: zooming, turning, tilting, and that they do not draw while Carve is chosen
   phone.py leave              starts the check, goes to the home screen in the middle, comes back, and starts it again
   phone.py off                ends the phone and deletes everything about it
 
 Its graphics chip is made of software, so the speeds say nothing about a real phone.
 """
 import json
+import math
 import os
 import re
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -184,19 +188,52 @@ class Device:
 
     def tap(self, words):
         """Taps a button by its words."""
+        x, y = self.place(words)
+        self.shell(f'input tap {x} {y}')
+
+    def hold(self, words, seconds):
+        x, y = self.place(words)
+        self.shell(f'input swipe {x} {y} {x} {y} {int(seconds * 1000)}')
+
+    def two(self, way, steps=30):
+        """Two fingers at once, which `input` cannot do: raw touches. way: from 0 to 1, where both are then, in pixels of the screen."""
+        def event(kind, code, value):
+            return struct.pack('<qqHHi', 0, 0, kind, code, value)
+        frames = []
+        for k in range(steps + 1):
+            frame = b''
+            for n, (x, y) in enumerate(way(k / steps)):
+                frame += event(3, 0x2f, n) + (event(3, 0x39, n + 1) if k == 0 else b'')
+                frame += event(3, 0x35, int(x / 720 * 32767)) + event(3, 0x36, int(y / 1600 * 32767)) + event(3, 0x3a, 512) + event(3, 0x30, 100)
+            frames.append(frame + event(0, 0, 0))
+        frames.append(b''.join(event(3, 0x2f, n) + event(3, 0x39, -1) for n in (0, 1)) + event(0, 0, 0))
+        with tempfile.NamedTemporaryFile() as all_of_them:
+            all_of_them.write(b''.join(frames))
+            all_of_them.flush()
+            self.adb('push', all_of_them.name, '/data/local/tmp/touches')
+        at, line = 0, ''
+        for frame in frames:
+            line += f'dd if=/data/local/tmp/touches of=/dev/input/event2 bs=24 skip={at} count={len(frame) // 24} 2>&1 | grep denied; sleep 0.02; '
+            at += len(frame) // 24
+        said = self.shell(line, check=False)
+        if 'denied' in said:
+            raise RuntimeError(said[:300])
+
+    def place(self, words):
+        """The middle of a button."""
         self.shell('uiautomator dump /sdcard/ui.xml')
         tree = self.shell('cat /sdcard/ui.xml')
         found = re.search(r'text="' + re.escape(words) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tree, re.I)
         if not found:
             raise RuntimeError(f'no button {words!r}: {re.findall(r"text=.([^" + chr(34) + "]+)", tree)[:20]}')
         a, b, c, d = map(int, found.groups())
-        self.shell(f'input tap {(a + c) // 2} {(b + d) // 2}')
+        return (a + c) // 2, (b + d) // 2
 
     def begin(self):
         self.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
         self.shell(f'pm clear {APP}; logcat -c; am start -W -n {APP}/.CheckActivity')
         time.sleep(2)
-        self.tap('Start the check')
+        self.tap('Check this phone (3 minutes)')
 
 
 def device():
@@ -242,6 +279,99 @@ def check(folder):
     print(text)
 
 
+def play(folder):
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+    phone.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
+    phone.shell(f'pm clear {APP}; logcat -c')
+
+    def start():
+        phone.shell(f'am start -W -n {APP}/.CheckActivity')
+        time.sleep(2)
+        phone.tap('Play')
+        time.sleep(8)
+
+    def look(name):
+        phone.shot(folder / f'{name}.png')
+        phone.shell('uiautomator dump /sdcard/ui.xml')
+        says = re.findall(r'text="([^"]+)"', phone.shell('cat /sdcard/ui.xml'))
+        print(f'{name}:', ', '.join(s.replace('&#10;', ', ') for s in says if 'wide' in s or 'pictures' in s))
+        return says
+
+    def draw(tool, *way):
+        phone.tap(tool)
+        phone.shell('input swipe ' + ' '.join(map(str, way)) + ' 900')
+        time.sleep(2)
+    start()
+    look('1-start')
+    phone.hold('+', 4)
+    look('2-nearer')
+    draw('Carve', 200, 900, 500, 1000)
+    draw('Add', 250, 700, 480, 800)
+    phone.tap('Look')
+    before = look('3-carved-and-added')
+    time.sleep(1)
+    phone.shell(f'am force-stop {APP}')
+    start()
+    after = look('4-opened-again')
+    for hold, name in ((8, '5-farther'), (5, '6-from-space'), (15, '7-far-away')):
+        phone.hold('\u2212', hold)
+        look(name)
+    phone.tap('Menu')
+    time.sleep(1)
+    phone.tap('Go home')
+    time.sleep(4)
+    look('8-home')
+    said = phone.log()
+    phone.shell(f'am force-stop {APP}')
+
+    def size(says):
+        return next(re.search(r'file ([\d,.]+ \w+)', s).group(1) for s in says if 'file' in s)
+    if 'FATAL' in said or 'Fatal signal' in said or size(before) != size(after):
+        sys.exit(f'WRONG: the file had {size(before)}, then {size(after)}\n{said[-3000:]}')
+    print(f'closed and opened again: the file has {size(after)}. Look at the pictures in {folder}')
+
+
+def fingers(folder):
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+    phone.adb('root', check=False)                                              # raw touches need it. It is a test phone
+    time.sleep(2)
+    phone.shell(f'pm clear {APP}; logcat -c; am start -W -n {APP}/.CheckActivity')
+    time.sleep(2)
+    phone.tap('Play')
+    time.sleep(6)
+
+    def says():
+        phone.shell('uiautomator dump /sdcard/ui.xml')
+        tree = phone.shell('cat /sdcard/ui.xml')
+        wide = re.search(r'text="([\d.,]+) (mm|m|km) wide"', tree)
+        return float(wide.group(1).replace(',', '')) * {'mm': 0.001, 'm': 1, 'km': 1000}[wide.group(2)], re.search(r'file ([\d,.]+ \w+)', tree).group(1)
+
+    def around(turn):
+        return (360 - 150 * math.cos(turn), 800 - 150 * math.sin(turn)), (360 + 150 * math.cos(turn), 800 + 150 * math.sin(turn))
+    seen, wrong = [says()], []
+    for name, tool, way in (('1-apart', None, lambda t: ((300 - 160 * t, 800), (420 + 160 * t, 800))), ('2-together', None, lambda t: ((140 + 160 * t, 800), (580 - 160 * t, 800))),
+                            ('3-turned', None, lambda t: around(1.2 * t)), ('4-tilted', None, lambda t: ((260, 600 + 300 * t), (460, 600 + 300 * t))),
+                            ('5-apart-with-carve', 'Carve', lambda t: ((300 - 160 * t, 900), (420 + 160 * t, 900)))):
+        if tool:
+            phone.tap(tool)
+        phone.two(way)
+        time.sleep(1)
+        phone.shot(folder / f'{name}.png')
+        seen.append(says())
+        print(f'{name}: {seen[-1][0]:.3g} m wide, file {seen[-1][1]}')
+    wide = [w for w, _ in seen]
+    if not wide[1] < 0.7 * wide[0] or not wide[2] > 2 * wide[1] or not wide[5] < 0.7 * wide[4]:
+        wrong.append('the zoom')
+    if float(seen[-1][1].split()[0]) > 60:
+        wrong.append('two fingers have drawn')
+    if 'FATAL' in phone.log() or 'Fatal signal' in phone.log():
+        wrong.append('it crashed')
+    phone.shell(f'am force-stop {APP}')
+    sys.exit(f'WRONG: {wrong}' if wrong else 0)
+
+
 def leave():
     phone = device()
     phone.begin()
@@ -268,6 +398,10 @@ if __name__ == '__main__':
         switch_off()
     elif args[:1] == ['check']:
         check(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
+    elif args[:1] == ['fingers']:
+        fingers(Path(args[1] if len(args) > 1 else build.BUILD / 'fingers'))
+    elif args[:1] == ['play']:
+        play(Path(args[1] if len(args) > 1 else build.BUILD / 'play'))
     elif args == ['leave']:
         leave()
     else:

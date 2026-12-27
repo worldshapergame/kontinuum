@@ -18,12 +18,6 @@ bool marks = false;                                                             
 void mark(uint node) { uint w = owner[node >> 2]; if (w >> 23 != STAMP) owner[node >> 2] = OWNED_BY(w) | STAMP << 23; }
 #endif
 
-// Which child of a node belongs to cell (word, bit)?
-uint child(uvec4 n, bool high, uint bit) {
-    uint below = (1u << bit) - 1u;
-    return n.z + (high ? uint(bitCount(n.x) + bitCount(n.y & below)) : uint(bitCount(n.x & below)));
-}
-
 #ifndef TOPS_ONLY
 // The node that holds both the eye and the place p. Everything above it needs no reading.
 int common_with(int band, uvec3 home, uvec3 p) {
@@ -174,17 +168,10 @@ Found walk_from_eye(vec3 d, float from, float size0, float size1, bool whole) {
     uvec3 eye = EYE_IN(band).xyz;
     return walk(band, eye, d, t, size0, size1, whole ? 30 : common_with(band, eye, eye + uvec3(ivec3(floor(d * t)))), leave, BANDS);
 }
-#define FREE 1u
-#define BLOCKED 2u
 // A ray to the sun, from the place `start` in the window of a band. `up_there`: the same place, from the middle of the moon in radii.
 Found walk_to_sun(int band, uvec3 start, vec3 sun, vec3 up_there, float size0, float size1) {
     float enter, leave;
     if (!meets_ball(up_there, sun, enter, leave)) return Found(SKY, 0u, false, 0, 0, 0, 0);
-    Found f = walk(band, start, sun, 0.0, size0, size1, common_with(band, EYE_IN(band).xyz, start), leave, band + 2);
-    if (f.shift == -1) {                                                        // so far out, the way to the sun is the same from every place in the picture: far.comp went there once for all
-        uint known = tops[f.band * 96 + 84];
-        if (known != FREE) { f.t = 0.0; f.missing = known != BLOCKED; }
-    }
-    return f;
+    return walk(band, start, sun, 0.0, size0, size1, common_with(band, EYE_IN(band).xyz, start), leave, band + 2);                                                                   // so far out, the way to the sun is the same from every place in the picture: far.comp goes there once for all
 }
 #endif

@@ -2,6 +2,8 @@
 
 Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). Newest first. Each run says what counts and what does not.
 
+Stage 1 has not been on your phone yet. What is known about it without one: [the numbers of Stage 1](14-STAGE-1-NUMBERS.md).
+
 ## Version 0.1.4, waiting for your phone
 
 **No number in this part is from your phone.** They are from the test chip here, which is made of software.

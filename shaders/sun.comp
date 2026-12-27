@@ -24,8 +24,8 @@ void main() {
     float t = uintBitsToFloat(list[AT_SUN + 2u * job + 1u]);
     vec3 n = direction(s.y), sun = vec3(pc.a, pc.b, pc.c), at = look_along(c, vec2(pixel) + 0.5) * t;
     float size = c.ahead.w * t;
-    // 4 pixels off the ground, so that the ray does not meet the cell it starts from. Its cells may be 4 pixels large.
-    uvec3 from = EYE_IN(band).xyz + uvec3(ivec3(floor(at + n * (8.0 * size + 3.0))));
+    // 10 pixels off the ground, so that the ray does not meet the cell it starts from: its cells may be 4 pixels large, and a cell is full when the ground is up to 9 pixels away.
+    uvec3 from = EYE_IN(band).xyz + uvec3(ivec3(floor(at + n * (10.0 * size + 3.0))));
 #ifdef THIN_SUN
     float wide = 4.0 * c.ahead.w;
 #else

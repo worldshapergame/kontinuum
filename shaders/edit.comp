@@ -1,0 +1,46 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// The hand has changed the stone. Which nodes know the old one? It begins here: a node so large that nothing above it can notice, or up to eight of them, one for each corner of the
+// changed cube. Then make.comp (REMAKE) goes down from them, one level at a time. pc.shift_x: the band.
+#define WISH_W
+#define TOPS_W
+#define NODES_W
+#define TOPS_ONLY
+#include "walk.glsl"
+layout(local_size_x = 8) in;
+shared uvec3 corners[8];
+shared uint chosen[8];
+shared int sizes[8];
+void main() {
+    uint me = gl_LocalInvocationIndex;
+    int band = pc.shift_x;
+    float half_side = CHANGED.w * 1.35 + 2.0;
+    uvec3 p = EYE_IN(band).xyz + uvec3(ivec3(floor(CHANGED.xyz + (vec3(me & 1u, me >> 1 & 1u, me >> 2) * 2.0 - 1.0) * half_side))), c = p >> 30;
+    uint node = tops[band * 96 + int(c.x | c.y << 2 | c.z << 4)];
+    int shift = 28;
+    chosen[me] = 0u; sizes[me] = 0;
+    if (node != 0u && nodes[node].z >= LAST) for (; ; shift -= 2) {
+        uvec4 n = nodes[node];
+        c = p >> shift & 3u;
+        bool high = c.z > 1u;
+        uint bit = c.x | c.y << 2 | (c.z & 1u) << 4, next = child(n, high, bit);
+        if (shift == 0 || exp2(float(shift - 2)) < 8.0 * half_side || ((high ? n.y : n.x) >> bit & 1u) == 0u || n.z < FIRST_CHILD || nodes[next].z < LAST) {
+            chosen[me] = node; sizes[me] = shift + 2; corners[me] = p >> (shift + 2) << (shift + 2);
+            break;
+        }
+        node = next;
+    }
+    barrier();
+    // Each node once. And not one that lies inside of another one: that one gets there by itself.
+    bool mine = chosen[me] != 0u;
+    for (uint i = 0u; i < 8u; i++) {
+        if (i == me || chosen[i] == 0u || !mine) continue;
+        if (chosen[i] == chosen[me]) mine = mine && me < i;
+        else if (sizes[i] > sizes[me] && corners[me] >> sizes[i] << sizes[i] == corners[i]) mine = false;
+    }
+    if (me == 0u) {
+        for (int i = 0; i < 16; i++) { tops[EDIT_AT + i * 4] = 0u; tops[EDIT_AT + i * 4 + 1] = tops[EDIT_AT + i * 4 + 2] = 1u; tops[EDIT_AT + i * 4 + 3] = 0u; }
+    }
+    barrier(); memoryBarrierBuffer();
+    if (mine) wish[atomicAdd(tops[EDIT_AT], 1u)] = uvec4(corners[me] & ~3u | uvec3(band, band >> 2, band >> 4) & 3u, pack_node(chosen[me], sizes[me]));
+}

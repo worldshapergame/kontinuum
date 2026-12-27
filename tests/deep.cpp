@@ -114,7 +114,98 @@ int main(void) {
     }
     SHOULD(!lost && d.seen[2].scale < 24 && worst < 2e-3, "into the carved place: down to %.2g m, differs by %.2g at most", deepest, worst);
 
+    // From the known place to the next one, and all anew with long numbers: is it the same? Down as the button + goes, 3.4 % nearer each time, a little to the side, then up again.
+    double off_most = 0, times[2] = { 0, 0 }, slow = 0;
+    int long_ones = 0, all_of_them = 0;
+    for (int way_ = 0; way_ < 2; way_++) {
+        k_strokes_clear();
+        k_eye_units((RADIUS + (high + 2) * 2048) * up[0], (RADIUS + (high + 2) * 2048) * up[1], (RADIUS + (high + 2) * 2048) * up[2]);
+        k_eye_put(2);
+        if (way_) for (int k = 0; k < 40; k++) {                    // the same through carved and added stone
+            int a[3] = { k % 5 * 9 - 20, k % 7 * 8 - 24, k % 3 * 8 }, b[3] = { a[0] + 9, a[1] - 5, a[2] + 3 };
+            k_mark_middle();
+            uint8_t place_[128];
+            for (int i = 0; i < 3; i++) { int m = k_mark_way(i, -up[i] * k_pick(-up[0], -up[1], -up[2], 0.0011), UNIT + 11 - 4, place_, 128); k_mark_go(i, UNIT + 11 - 4, place_, m); }
+            k_stroke(k % 3 ? -1 : 1, UNIT + 11 - 1 - k % 4, k % 8, a, b);
+        }
+        for (int k = 0; k < 9000; k++) {
+            for (int i = 0; i < 3; i++) look_down[i] = 0.4 * sin(k * 0.013 + i) - up[i];
+            double m = length(look_down);
+            for (double &x : look_down) x /= m;
+            double w = k < 6000 ? k_pick(look_down[0], look_down[1], look_down[2], 0.0011) * 0.034 : -fabs(k_land_here()) * 0.07;
+            k_eye_move(w * look_down[0], w * look_down[1], w * look_down[2]);
+            int unit_was = known.unit;
+            Big was = known.at[0];
+            double t = now();
+            k_eye_put(2);
+            t = now() - t;
+            times[way_] += t; if (t > slow) slow = t;
+            all_of_them++; long_ones += known.unit != unit_was || memcmp(&was, &known.at[0], sizeof was) != 0;
+            if (k % 7 == 0) {
+                Seen first = d.here;
+                static decltype(known) keep;
+                keep = known;
+                known.fine = false; d.looked = -1; d.moved = true;
+                k_land_here();
+                known = keep;
+                double o = fabs(d.here.f - first.f) / ldexp(1, first.scale);
+                if (o > off_most) off_most = o;
+                if (d.here.scale < 24) break;
+            }
+        }
+    }
+    SHOULD(off_most < 0.1, "short numbers instead of long ones: %.3g of a unit beside at most (a pixel is 3 units)", off_most);
+    SHOULD(long_ones < all_of_them / 5, "one picture: %.3f ms, with 40 strokes %.3f ms, %.2f ms at most; %d of %d with long numbers", times[0] / all_of_them * 2000, times[1] / all_of_them * 2000, slow * 1000, long_ones, all_of_them);
+
+    // Where two or more strokes meet, the edge between them is round, and the land is made of all of them together. Down into 24 such places, to the bottom.
+    {
+        int places = 0, meeting = 0, tried = 0, stuck = 0;
+        double beside = 0, wrong_way = 0, end = 0;
+        for (; places < 24 && tried < 4000; tried++) {
+            k_eye_units((RADIUS + (high + 2) * 2048) * up[0], (RADIUS + (high + 2) * 2048) * up[1], (RADIUS + (high + 2) * 2048) * up[2]);
+            k_eye_put(2);
+            for (int i = 0; i < 3; i++) look_down[i] = 1.2 * (any() - 0.5) - up[i];
+            double m = length(look_down);
+            for (double &x : look_down) x /= m;
+            double w = k_pick(look_down[0], look_down[1], look_down[2], 0.0011) * 0.99999;
+            k_eye_move(w * look_down[0], w * look_down[1], w * look_down[2]);
+            k_eye_put(2);
+            int round = 0;
+            for (int i = 0; i < d.nears; i++) if (d.near[i].shows && fabs(d.near[i].gap) < 0.8 * soft_of(d.strokes[d.near[i].i].r)) round++;
+            if (!round || k_eye_info(2, 12) <= 0) continue;
+            places++;
+            if (round > meeting) meeting = round;
+            for (int k = 0; k < 2000 && d.seen[2].scale >= 24; k++) {
+                for (int i = 0; i < 3; i++) look_down[i] = 0.7 * (any() - 0.5) - up[i];
+                m = length(look_down);
+                for (double &x : look_down) x /= m;
+                w = k_pick(look_down[0], look_down[1], look_down[2], 0.0011);
+                double far = k_eye_info(2, 3);
+                if (w < 0) w = far;                                 // it looks along a wall: straight on, as far as the stone is
+                double g = k_land(w * 0.6 * look_down[0], w * 0.6 * look_down[1], w * 0.6 * look_down[2], w * 1e-7);
+                k_eye_move(w * 0.6 * look_down[0], w * 0.6 * look_down[1], w * 0.6 * look_down[2]);
+                k_eye_put(2);
+                double o = fabs(k_eye_info(2, 12) - g) / w;
+                if (o > wrong_way) wrong_way = o;
+                if (k_eye_info(2, 12) <= 0) { stuck++; break; }
+                if (k % 9 == 0) {
+                    Seen first = d.here;
+                    static decltype(known) keep;
+                    keep = known;
+                    known.fine = false; d.looked = -1; d.moved = true;
+                    k_land_here();
+                    known = keep;
+                    o = fabs(d.here.f - first.f) / ldexp(1, first.scale);
+                    if (o > beside) beside = o;
+                }
+            }
+            if (k_eye_info(2, 3) > end) end = k_eye_info(2, 3);
+        }
+        SHOULD(places == 24 && !stuck && end < 1e-250 && wrong_way < 2e-3 && beside < 0.1, "down into %d rounded edges, up to %d in one point: all to %.2g m, %d times into the stone, differs by %.2g at most, short numbers %.2g of a unit beside", places, meeting + 1, end, stuck, wrong_way, beside);
+    }
+
     // From far away
+    k_strokes_clear();
     k_eye_units(RADIUS * 3 * up[0], RADIUS * 3 * up[1], RADIUS * 3 * up[2]); k_eye_put(3);
     double from_space = k_pick(-up[0], -up[1], -up[2], 0.0011);
     SHOULD(fabs(from_space - 1.9e6) < 2000, "from space the ground is %.0f m away", from_space);

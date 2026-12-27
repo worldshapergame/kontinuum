@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs the ray tests of Stage 0 on this computer, on a graphics chip made of software (lavapipe). It shows whether the pictures are right and how much work they are,
+"""Runs the tests of the engine on this computer, on a graphics chip made of software (lavapipe). It shows whether the pictures are right and how much work they are,
 not how fast they are. The last moving picture of each view is saved as build/test/small/view0.png and so on.
 
   run.py              small pictures: the four views, and four pretend phones that show if 120 pictures a second would hold
@@ -10,6 +10,10 @@ not how fast they are. The last moving picture of each view is saved as build/te
   run.py replay [N] [clock]   the moving parts in the size of the phone, with the times that the phone reported in run 3 (docs/11): is it clean, and is there time for it?
                       N: 100 looking around, 200 turning fast, 300 walking fast, plus tenths of a second: 210 is the fast turn after 1 second. clock: 1.0 is the best speed of
                       the chip, 0.45 as slow as in run 3. Without it: it starts at its best and slows down when it has time to spare. Saves the picture, and beside it the right one, as .png
+  run.py endless      Stage 1: places a thousand bits long, the land and the light from 10^-250 m to 10^21 m, and the memory that forgets
+  run.py hand         Stage 1: strokes at every size against stone that is made anew, small ones that come back, the rounded edges between them deep down, and the kosmos file, also broken ones
+  run.py light        Stage 1: light that bounces, against a slow reference with every path traced to its end
+  run.py game         Stage 1: would the game hold 120 pictures a second? Reckoned with what the phone needed in run 3 (docs/11)
   run.py swift        small, with SwiftShader, which has a compiler of its own. In 0.1.2 one loop was right here and wrong on lavapipe: so all three have to agree
 """
 import concurrent.futures
@@ -32,6 +36,19 @@ def png(file, width, height, rgba):
     file.write_bytes(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
 
+# Stage 1. Each of these jobs takes less than a minute on one core.
+STAGE_1 = {'endless': [22, 24, 25, 27, 28, 29, 40, 41], 'hand': [50, 51, 52, 53, 54, 55, 56, 60], 'light': [70, 71, 72, 73, 74], 'game': [91, 92, 93, 94, 95]}
+
+
+def numbers():
+    """native/deep.cpp alone, without a graphics chip."""
+    out = build.BUILD / 'test' / 'deep'
+    subprocess.run(['c++', '-std=c++20', '-O2', '-w', '-I', str(build.ROOT / 'native'), str(build.ROOT / 'tests/deep.cpp'), '-o', str(out)], check=True)
+    done = subprocess.run([out], stdout=subprocess.PIPE, text=True)
+    print(done.stdout)
+    return done.returncode == 0
+
+
 def main():
     out = build.BUILD / 'test'
     out.mkdir(parents=True, exist_ok=True)
@@ -39,6 +56,8 @@ def main():
     large = 'large' in args
     replay = 'replay' in args
     only = [int(a) for a in args if a.isdigit()]
+    stage = [name for name in STAGE_1 if name in args]
+    only += [job for name in stage for job in STAGE_1[name]]
     clock = next((a for a in args if '.' in a), '0')                                       # with a point: 0.45 or 1.0
     large = large or replay
     cores = os.cpu_count() or 2
@@ -61,6 +80,8 @@ def main():
         done = subprocess.run([program, 'large' if large else 'small', str(job), *([clock] if replay else [])], cwd=out, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
         return done.returncode, done.stdout
     bad = 0
+    if 'endless' in stage and not numbers():
+        bad += 1
     with concurrent.futures.ThreadPoolExecutor(together) as pool:
         for code, said in pool.map(one, jobs):
             print(said)
@@ -74,9 +95,11 @@ def main():
                 both = b''.join(part[y * 2048:y * 2048 + width * 4] for y in range(height) for part in (data, right))
                 png(raw.with_name(raw.stem.split('_')[0] + '.png'), 2 * width, height, both)
             continue
-        width = {128 * 280 * 4: 128, 512 * 1112 * 4: 512}[len(data)]
+        width = {128 * 280 * 4: 128, 512 * 1112 * 4: 512}.get(len(data))
+        if not width:
+            continue
         png(raw.with_suffix('.png'), width, len(data) // 4 // width, data)
-    print(f'{len(jobs) - bad} of {len(jobs)} right')
+    print('all right' if not bad else f'{bad} WRONG', f'({len(jobs)} jobs)')
     sys.exit(bad != 0)
 
 

@@ -57,9 +57,17 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 - **It keeps the chip awake.** It tells Android after each picture how long it took. While the chip runs slower than it can, a picture may fill 94 % of its time instead of 84. If the chip is hot, that cannot help, and the app stops trying after half a second.
 - If a picture would come too late for the screen, a few of the newest pixels at the edge wait for the next one.
 
+**Added in Stage 1** (0.2.0, for Play):
+
+- **Bounced light** gets at most a fifth of the time for rays, and next to nothing while a picture is full of new places.
+- **The hand** gets a fifth of a picture, and only every third picture: 40 times a second is enough for a finger. A large stroke would make some 40,000 pieces of the tree new, which takes your phone about 15 ms. So the coarse ones are made at once, and the finest ones in the next pictures, only where somebody looks.
+- **The zoom buttons never go faster than the chip can follow.** If pictures take longer than 7.8 ms, the zoom gets slower, down to a third of its speed.
+- **The memory forgets** what nobody sees, a little in each picture. So there is no moment any more when the stone has to be made anew.
+- **It watches the heat now.** Android says how close the phone is to slowing down: 1 means that it does. From 0.85 on, each picture gets less work, up to a quarter less. A cooler chip that keeps its speed shows more than a hot one that lost it.
+
 **3. Least noticed first.** Fast-moving areas, dark areas, far things and the edge of the screen lose detail first. What you hold or look at loses it last.
 
-**4. Watches the heat.** Android can say how close the phone is to slowing down. We lower detail gently before that happens.
+**4. Watches the heat.** Android can say how close the phone is to slowing down. We lower detail gently before that happens. Built in 0.2.0, see above. Your phone never got warm enough in the tests of Stage 0 to show it.
 
 ## What it may lower
 

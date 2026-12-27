@@ -14,3 +14,4 @@ int main(int n, char **args) {
     goose_init(n, args);
     return pc_check(n < 2 || strcmp(args[1], "large"), n < 3 ? -1 : atoi(args[2]), n < 4 ? 1 : atof(args[3]));
 }
+double k_ask(int32_t what) { return -1; }                            // a computer does not say how warm it is

@@ -1,4 +1,4 @@
-// Stage 0: holds 120 pictures a second. After each finished picture it learns what a pixel, a ray and a new node of the tree cost on this chip, now.
+// Holds 120 pictures a second. After each finished picture it learns what a pixel, a ray and a new node of the tree cost on this chip, now.
 // Then it decides how much the next picture may do: how many rays, how large the voxels, how large the picture. It can always do less; it never waits.
 import std;
 import math;
@@ -15,15 +15,22 @@ fn goal_now(h: Hold&) -> f64 {
     h.slow = if h.colour > 1.15 * h.best { (h.slow + 1) % 1440 } else { 0 };
     if h.slow == 1 { h.slow_at = h.colour; }
     if h.slow == 60 && h.colour > 0.93 * h.slow_at { h.slow = 240; }              // half a second, and it is not faster: a hot chip stays slow, however much it has to do
+    // Warm: 1 means that the phone slows its chip down. Before it comes to that, the work gets less: a fifth less at 1.05. A cooler chip that keeps its speed shows more than a hot one that lost it.
+    let warm = phone::ask(phone::ASK_WARMTH);
+    if warm > 0.85 { return goal * clamp(1.85 - warm, 0.75, 1); }
     return if h.slow > 0 && h.slow < 240 { goal * WAKING } else { goal };         // for 2 seconds at most, and 10 seconds later again
 }
 let AGAIN = 0.008;                          // at least this share of the pixels is looked at again in each picture: each one about once a second
 let MOST_AGAIN = 0.04;
 let FOR_SCOUTS = 0.18;                       // so much of the work for rays may look ahead, to land that will soon come into view
+let FOR_LIGHT = 0.2;                        // and so much is for light that bounces
 let FOR_NODES = 0.2;                        // so much of the time may new detail take: 1.4 ms of 7. When rays for new places need the time, as little as this:
 let LEAST_NODES = 0.1;
-// When more than half of the memory for the stone is used, new detail gets less time, down to a third when 85 % are used: larger voxels for a while are better than a full memory.
-fn sparing() -> f64 { return clamp(1 - (used() - 0.5) / 0.35 * 0.67, 0.33, 1); }
+let FOR_EDIT = 0.2;                         // and so much for the stone that the hand has changed. The finest of it may come some pictures later
+let EDIT_EVERY = 3;                         // pictures: 40 times a second is often enough for a finger
+// The memory forgets what nobody looks at, and so it is always 50 to 80 % full. Only if it gets fuller than that, new detail gets less time, down to a third at 90 %: larger voxels
+// for a while are better than a full memory.
+fn sparing() -> f64 { return clamp(1 - (used() - 0.8) / 0.1 * 0.67, 0.33, 1); }
 fn used() -> f64 { phone::word(phone::CONTROL, 0) as f64 / rays::world.most }
 
 struct Hold {
@@ -37,6 +44,10 @@ struct Hold {
     calm: i64 = 0,                          // pictures in a row for which a larger one would have fitted
     since: i64 = 0, wait: i64 = 240,        // pictures since the last attempt with a larger picture, and how long to wait for the next one
     trial: i64 = 0,                         // pictures left of such an attempt
+    move: f64 = 0,                          // the part of `pixel` before the first ray, without the hand
+    brake: f64 = 1,                         // the buttons of the zoom go so much slower than they could: never faster than the chip can follow
+    eager: f64 = 1,                         // so many times more rays for bounced light were sent than asked for: places where little is known send more
+    edit: f64 = 0, edits: f64 = 0, edit_wait: i64 = 0,  // ms for a node that is made again because of the hand, how many of them the newest changes needed, and pictures until the next change
     slow: i64 = 0, slow_at: f64 = 0         // for how many pictures the chip has been slower than it can be, and what a colour took at the start of that
 }
 
@@ -48,25 +59,42 @@ fn learn(old: f64&, new: f64, up: f64) { old += (new - old) * (if new > old { up
 
 // `ms`: move, settle, rays, light, make, colour, enlarge, of a finished picture with so many pixels and room for so much work.
 fn learned(h: Hold&, ms: const f64[:], c: rays::Count, pixels: f64, room: f64) {
-    let pixel = (ms[0] + ms[1] + ms[5]) / pixels;
-    let ray = (ms[2] + ms[3]) / (c.load + 0.001 * pixels);
+    // A picture in which the hand has changed the stone tells what that costs, and nothing about a pixel.
+    let by_hand = c.edits > 0 && h.known;
+    let move = if by_hand { h.move } else { ms[0] / pixels };
+    if by_hand {
+        let one = max(ms[0] - h.move * pixels, 0) / max(c.edits, 300);
+        if h.edit == 0 { h.edit = one; }
+        learn(h.edit, one, 0.5); h.edits = max(c.edits as f64, h.edits * 0.8);
+    }
+    let pixel = move + (ms[1] + ms[5]) / pixels;
+    let ray = (ms[2] + ms[3]) / (c.load + 2 * c.bounces + 0.001 * pixels);
     let made = min(c.wishes as f64, limit(h));
     let colour = ms[5] / pixels;
     var sum = 0.0;
     for x in ms { sum += x; }
+    h.brake = clamp(if sum > 1.12 * goal { h.brake * 0.97 } else if sum < 1.09 * goal { h.brake * 1.01 } else { h.brake }, 0.35, 1);
     let up = if sum > goal * 1.1 { 0.7 } else { 0.3 };                           // too late already: believe it at once
-    if !h.known { h.pixel = pixel; h.ray = ray; h.last = ms[6]; h.colour = colour; h.best = colour; h.known = true; }
+    if !h.known { h.pixel = pixel; h.ray = ray; h.last = ms[6]; h.colour = colour; h.best = colour; h.move = move; h.known = true; }
+    learn(h.move, move, up);
     learn(h.pixel, pixel, up); learn(h.ray, ray, up); learn(h.last, ms[6], up); learn(h.colour, colour, up);
     if made * 5600 > rays::world.room { if h.node == 0 { h.node = ms[4] / made; } learn(h.node, ms[4] / made, up); }
     h.best = min(h.best * 1.0002, h.colour);
     h.holes = max(c.holes / pixels, h.holes * 0.7); h.poor = max(c.poor / pixels, h.poor * 0.7); h.lent = max(c.lent / pixels, h.lent * 0.7);
     h.asked = max(c.wishes as f64, h.asked * 0.7);
+    if c.bounced > 0 { h.eager += (clamp(c.bounces / c.bounced, 0.5, 5) - h.eager) * 0.4; }
 }
 // Nodes for one picture: what fits into its time, and into the memory that is left. A node takes 2 to 3 places there, and three pictures are on their way at once.
 fn limit(h: const Hold&) -> f64 {
     let left = max((0.95 * rays::world.most - phone::word(phone::CONTROL, 0)) / 9, 0);
     if h.node == 0 { return min(rays::world.room / 280.0, left); }
     return min(clamp(h.for_nodes * sparing() * goal / max(h.node, 0.000001), rays::world.room / 2800.0, 100000), left);
+}
+
+// Nodes that one picture may make again because of the hand. Before it is known what they cost, they cost as much as others and half of that again.
+fn edits_now(h: const Hold&) -> f64 {
+    let one = if h.edit > 0 { h.edit } else { 1.5 * h.node };
+    return if one == 0 { 3000.0 } else { clamp(FOR_EDIT * goal / one, rays::world.room / 700.0, 60000) };
 }
 
 // Work for rays that a good picture needs at least, for each pixel. The picture has to be right even on a chip that is too slow for it.
@@ -83,6 +111,10 @@ fn finer(fine: f64, asked: f64, nodes: f64) -> f64 { return if asked > nodes { m
 // The next picture: its size is set, and its rays are given back.
 fn choose(h: Hold&) -> rays::Share {
     var width = rays::world.width;
+    // What the hand has changed: not in every picture, and only so many nodes as there is time for
+    rays::edit_most = 0;
+    h.edit_wait -= 1;
+    if rays::edited >= 0 && h.edit_wait <= 0 { rays::edit_most = edits_now(h) as! i32; h.edit_wait = EDIT_EVERY; }
     if !h.known { return rays::Share { check: 512, wishes: rays::world.room / 280, .. }; }
     let step = step_size();
     let goal = goal_now(h);
@@ -109,22 +141,25 @@ fn choose(h: Hold&) -> rays::Share {
     }
 
     let need = h.last + rays::world.pixels * (h.pixel + h.ray * least_work(h));
-    h.for_nodes = clamp((goal - need) / goal, LEAST_NODES, FOR_NODES);
+    let hand = if rays::edit_most > 0 { min(rays::edit_most as f64, 1.2 * h.edits) * h.edit } else { 0.0 };       // ms
+    h.for_nodes = clamp((goal - need - hand) / goal, LEAST_NODES, FOR_NODES);
     let nodes = limit(h);
     h.fine = finer(h.fine, h.asked, nodes);
 
     let n = rays::world.pixels as f64;
-    let others = h.last + h.node * min(h.asked, nodes) + n * h.pixel;             // ms for everything but rays
+    let others = h.last + hand + h.node * min(h.asked, nodes) + n * h.pixel;      // ms for everything but rays
     let good = least_work(h) * n;
     var can = max((goal - others) / h.ray, good);                                 // work for rays
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
     let late = LATE * hold::goal;
     if others + can * h.ray > late { can = max((late - others) / h.ray, 0.6 * good); }
+    let light = if rays::lights { clamp(min(FOR_LIGHT * can, (goal - others) / h.ray - 0.7 * good) / 2, rays::world.room / 2800.0, rays::world.room / 142.0) } else { 0.0 };              // rays for bounced light: each of them also asks the sun
+    can -= 2 * light;
     let scouts = clamp(FOR_SCOUTS * can / 100, 2, 64) as i64;                     // looking ahead comes first. A group is 64 rays, and light rays from half of them
     let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), 0.25, 1);   // then new places: they show nothing right yet
     var left = max(can - 100 * scouts - 2 * holes * h.holes * n, 0.05 * can);
     let poor = clamp(0.7 * left / max(h.poor * n, 1), 0.02, 1);
     left = max(left - poor * h.poor * n, 0);
     let again = clamp(left / n / (1 + 4 * h.lent), 0.5 * AGAIN, MOST_AGAIN);
-    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (can * 1.2) as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, .. };
+    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (can * 1.2) as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, bounces: (light / h.eager) as! i32, .. };
 }

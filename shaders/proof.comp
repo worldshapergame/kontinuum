@@ -1,0 +1,61 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Is the bounced light right? This is the slow and simple way: from every pixel many rays, each of them bounces up to eight times, and nothing is remembered. Only for tests.
+// flags 512: compares what the picture knows with that, 8 x 8 pixels together. Else: one more ray for each pixel. pc.shift_x: how many there are already.
+#define FAR_W
+#define TOLD_W
+#define CONTROL_W
+#define NODES_W
+#define OWNER_W
+#define WISH_W
+#define ASKS
+#include "walk.glsl"
+#include "relief.glsl"
+#include "light.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 11, rgba8) writeonly uniform image2D picture;
+shared uint sums[3];                                                            // of 64 pixels: the light here, the right one, pixels
+vec3 warm_here(ivec2 pixel, float z, vec3 n);
+#include "warm.glsl"
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    int i = pc.at_now + place(pixel);
+    uvec2 s = seen[i];
+    bool stone = (s.y & (EMPTY | GUESS)) == 0u;
+    vec3 n = direction(s.y), sun = vec3(pc.a, pc.b, pc.c), ray = along(cameras[pc.now], vec2(pixel) + 0.5);
+    float z = deep_of(s.x);
+    if ((pc.flags & 512) != 0) {
+        if (gl_LocalInvocationIndex < 3u) sums[gl_LocalInvocationIndex] = 0u;
+        barrier();
+        if (stone) {
+            float a = bright(warm_here(pixel, z, n)), b = far[pc.at_before + place(pixel)] / float(pc.shift_x);
+            imageStore(picture, pixel, vec4(sqrt(vec3(b, a, a) * pc.reach), 1.0));             // red: too dark here, blue: too bright
+            atomicAdd(sums[0], uint(a * 65536.0)); atomicAdd(sums[1], uint(b * 65536.0)); atomicAdd(sums[2], 1u);
+            atomicAdd(told[40], uint(a * 4096.0)); atomicAdd(told[41], uint(b * 4096.0)); atomicAdd(told[42], 1u);
+        }
+        barrier();
+        if (gl_LocalInvocationIndex == 0u && sums[2] > 40u) { atomicAdd(told[43], uint(abs(float(sums[0]) - float(sums[1])) / float(sums[2]) / 16.0)); atomicAdd(told[44], 1u); }
+        return;
+    }
+    float sum = pc.shift_x == 0 ? 0.0 : far[pc.at_before + place(pixel)];
+    if (stone) {
+        float far_away = z * length(ray) * cameras[pc.now].right.w, size = cameras[pc.now].ahead.w * far_away, part_of = 1.0;
+        int band = band_for(far_away);
+        size = cameras[pc.now].ahead.w * far_away;
+        Place p = Place(band, normalize(ray) * far_away + n * (5.0 * size + 2.0), n);
+        for (int bounce = 0; bounce < 8; bounce++) {
+            vec2 u = fract(dice(uint(pixel.x), uint(pixel.y), uint(bounce)) + float(pc.shift_x) * vec2(0.7548777, 0.5698403) + vec2(dice(uint(pc.shift_x), uint(bounce), 7u)) * float(min(bounce, 1)));
+            Place there;
+            float cell;
+            vec3 d = around_normal(p.n, u);
+            int what = meet(p, d, bounce == 0 ? 2.0 * size : cell, there, cell);
+            if (what == 3) atomicAdd(told[45], 1u);
+            if (what == 1 || what == 2) { sum += part_of * bright(FURNACE ? vec3(1.0) : what == 1 ? STARLIGHT : far_glow(there.band, d)); break; }
+            sum += part_of * SHINES;
+            part_of *= STONE;
+            sum += part_of * bright(SUNLIGHT) * sun_on(there, sun, cell);
+            p = Place(there.band, there.at + there.n * (2.5 * cell + 2.0), there.n);
+        }
+    }
+    far[pc.at_before + place(pixel)] = sum;
+}

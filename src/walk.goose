@@ -130,7 +130,7 @@ fn run() -> i32 {
     var k = 0;
     var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];                    // of the last eight pictures
     while !phone::stopped() {
-        if used() > 0.8 && phone::now() - made_at > 1 { fresh_stone(h.fine); k = 0; }
+        if used() > 0.92 && phone::now() - made_at > 1 { fresh_stone(h.fine); k = 0; }
         if !phone::frame() { return if phone::stopped() { 2 } else { 1 }; }
         if k >= 3 {                          // the picture three before this one is finished now
             let turn = rays::world.turn - 3;

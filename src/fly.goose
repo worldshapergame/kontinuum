@@ -6,6 +6,7 @@ import phone;
 import rays;
 namespace fly;
 
+let SUN = 695700000.0;                      // metres: radius of the sun
 let STONE = 950000.0;                       // metres: radius of the moon
 let NEAREST = 0.08;                         // the eye keeps this part of the way to what it looks at between itself and the ground
 let LAST_STEP = 24;                         // the smallest sizes end here (see `k_eye_info` 2)
@@ -36,19 +37,19 @@ fn turn_all(axis: rays::Vec, angle: f64) {
     top = rays::cross(side, ahead);
 }
 
-// The start: on the ground where the sun stands `high` degrees above the horizon, looking away from it a little.
+// The start: on the ground where the sun stands low, with the light from the side.
 fn start(height: f64) {
     let sun = rays::world.sun;
     let across = rays::unit(rays::cross(rays::Vec { 0.0, 0.0, 1.0 }, sun));
-    let high = 27.0 * PI / 180;
+    let high = 17.0 * PI / 180;             // low: so every stone throws a shadow
     let up = sun * sin(high) + across * cos(high);
     let p = up * rays::RADIUS;
     let h = phone::ground(p.x, p.y, p.z, up.x, up.y, up.z, 0, 12.0e6);
     let at = up * (rays::RADIUS + h + height * rays::UNIT);
     phone::eye_units(at.x, at.y, at.z);
     let to_sun = rays::unit(sun - up * rays::dot(sun, up));
-    let flat = rays::unit(to_sun * -0.35 + rays::cross(up, to_sun) * 0.94);
-    let down = 24.0 * PI / 180;
+    let flat = rays::unit(to_sun * 0.3 + rays::cross(up, to_sun) * 0.95);
+    let down = 13.0 * PI / 180;
     ahead = flat * cos(down) - up * sin(down);
     side = rays::unit(rays::cross(ahead, up));
     top = rays::cross(side, ahead);
@@ -179,6 +180,17 @@ fn around(x: f64, y: f64, turn: f64, tilt: f64) {
 }
 
 // The next camera is here.
-fn look() { rays::go_here(side, ahead); }
+fn look() {
+    let v = to_sun(); let far = far_from(v);
+    rays::star = v / far; rays::star_size = SUN / far;
+    rays::go_here(side, ahead);
+}
+// The one sun of the kosmos, seen from the moon. The tests of Stage 0 have another one, which goes along with the walker.
+fn real_sun() { let v = to_sun() + from_middle(); rays::world.sun = v / far_from(v); }
+fn to_sun() -> rays::Vec { return rays::Vec { phone::eye_to_sun(0), phone::eye_to_sun(1), phone::eye_to_sun(2) }; }
+fn turn_to(d: rays::Vec) {                  // looks in this direction
+    let axis = rays::cross(ahead, d); let l = far_from(axis);
+    if l > 1.0e-9 { turn_all(axis / l, acos(clamp(rays::dot(ahead, d), -1, 1))); }
+}
 // So wide is what the screen shows, where one looks: metres.
 fn width_of_view() -> f64 { way * rays::world.width * rays::world.size }

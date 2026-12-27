@@ -1,4 +1,4 @@
-// Stage 0 on Android: the thread that does the work, and what it exchanges with the shell (android/java/CheckActivity.java).
+// Android: the thread that does the work, and what it exchanges with the shell (android/java/CheckActivity.java).
 // Java asks a few times a second; nothing here ever calls Java.
 #include "gpu.h"
 #include "check.h"
@@ -31,6 +31,8 @@ static int wanted;                                                 // which wish
 
 void step(const char *what, const char *name);
 bool walk_wanted(void);                                           // native/walk.c
+bool play_wanted(void);                                           // native/play.c
+extern const char *file_folder;                                   // native/file.c
 bool k_stopped(void) { return atomic_load(&stop_now); }
 double k_float(uint32_t w) { float f; memcpy(&f, &w, 4); return f; }
 double k_ask(int32_t what) {
@@ -106,7 +108,7 @@ static void *work(void *nothing) {
     open_notes();
     if (notes) memset(notes, 0, NOTE);
     step("getting", "ready");
-    int how = walk_wanted() ? walk_about() : check();
+    int how = play_wanted() ? play_game() : walk_wanted() ? walk_about() : check();
     if (notes) memset(notes, 0, NOTE);
     gs_i64 n = 0;
     const uint8_t *text = check_report(&n);
@@ -145,6 +147,7 @@ JAVA(void, begin)(JNIEnv *env, jclass c, jobject surface, jstring programs, jstr
     const char *p = (*env)->GetStringUTFChars(env, programs, NULL), *f = (*env)->GetStringUTFChars(env, files, NULL);
     snprintf(make_programs, sizeof make_programs, "%s", p);
     snprintf(make_files, sizeof make_files, "%s", f);
+    file_folder = make_files;
     (*env)->ReleaseStringUTFChars(env, programs, p);
     (*env)->ReleaseStringUTFChars(env, files, f);
     pthread_mutex_lock(&lock);

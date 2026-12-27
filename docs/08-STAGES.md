@@ -109,13 +109,31 @@ These lines in the report are the answers:
 
 ## Stage 1: The endless stone
 
-It starts when the speed is solved on your phone and you say so.
+**State: built as version 0.2.0. It waits for your phone.** [How to play it, and how it works](13-THE-ENDLESS-STONE.md). [All numbers](14-STAGE-1-NUMBERS.md).
 
 The smallest thing that proves the engine.
 
 - **In it:** one bare planet with a sun. Zoom from a grain of its ground out to galaxy distance. Our path tracer. Carve and add. Save as a tiny kosmos. The detail control.
 - **You test:** zoom in until you are tired of it. Zoom out to space. Carve something, close the game, open it again. Look at the file size.
 - **Good when:** 120 FPS after ten minutes, no end to the zoom, no loading, a file of a few KB.
+
+| Goal | State |
+| --- | --- |
+| Zoom without an end | Built. From 10^-259 metres above the stone out to 10^37 metres |
+| Our path tracer | Built, with light that bounces. Tested against a slow program that follows every path |
+| Carve and add | Built, at every size |
+| Save and load, a few KB | Built. 50 bytes untouched, about 8 KB after 60 long strokes |
+| No loading | Built. The first picture comes at once and gets finer while you look |
+| 120 pictures a second after ten minutes | **Only your phone can show it.** Calculated: 6 to 8 ms for a picture, of 8.33 |
+
+### Your part
+
+1. Open the app and tap **Play**.
+2. Hold **+** until you are tired of it. Then hold **−** until the moon is only a point.
+3. Tap Menu, **Go home**. Tap **Carve**, draw something. Tap **Add**, draw something.
+4. Close the app completely and open it again. Is everything still there? The size of the file stands at the top.
+5. Play for ten minutes, please. Then tap **Menu**, **Copy report**, and paste it here. It has one line for each minute: pictures a second, how many came in time, the warmth, and how full the memory was.
+6. Tell me about: stutter, blotches in light and shadow, stone that gets fine too slowly after a zoom or a stroke, and how the fingers feel.
 
 ## Stage 2: Building
 

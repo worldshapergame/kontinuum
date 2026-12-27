@@ -29,8 +29,8 @@ SHADERS = {                                    # name in the app: file and switc
     'trace_zero': ('trace.comp', 'WAY=1'), 'trace_zero_ask': ('trace.comp', 'WAY=1', 'ASKS'), 'trace_zero_tell': ('trace.comp', 'WAY=1', 'TELL'),
     'trace_last': ('trace.comp', 'WAY=2'), 'trace_last_tell': ('trace.comp', 'WAY=2', 'TELL'),
     'ray': ('ray.comp', 'ASKS'), 'ray_tell': ('ray.comp', 'ASKS', 'TELL'), 'ray_all': ('ray.comp', 'ASKS', 'GOES_ON'), 'thick': ('thick.comp',), 'thick_tell': ('thick.comp', 'TELL'), 'sun': ('sun.comp', 'ASKS'), 'sun_tell': ('sun.comp', 'ASKS', 'TELL'), 'sun_all': ('sun.comp', 'ASKS', 'GOES_ON'), 'scout': ('scout.comp', 'ASKS'), 'scout_tell': ('scout.comp', 'ASKS', 'TELL'),
-    'sweep1': ('sweep.comp', 'PASS=1'), 'sweep2': ('sweep.comp', 'PASS=2'),
-    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'shade', 'compare', 'peek', 'tops', 'far')},
+    'remake': ('make.comp', 'REMAKE'), 'sweep1': ('sweep.comp', 'PASS=1'), 'sweep2': ('sweep.comp', 'PASS=2'),
+    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'shade', 'compare', 'peek', 'tops', 'far', 'edit', 'bounce', 'proof')},
     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
 }
@@ -100,7 +100,7 @@ def pc():
     include = ['-I', BUILD / 'gen', '-I', part('vulkan-headers') / 'include', '-I', ROOT / 'native']
     plain = ['c++', '-std=c++20', '-O2', '-w', '-fno-exceptions', '-fno-rtti', *include, '-c', ROOT / 'native/deep.cpp', '-o', out / 'deep.o']
     run(plain, 'the long numbers')
-    run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', code, out / 'deep.o', '-ldl', '-lm', '-lpthread'], 'the ray tests')
+    run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', ROOT / 'native/file.c', code, out / 'deep.o', '-ldl', '-lm', '-lpthread'], 'the ray tests')
     return out / 'check'
 
 
@@ -140,12 +140,14 @@ def libraries(abi):
     tcc, maker = source / 'third_party/tinycc', maker_parts()
     aim = [f'--target={CPU[abi]}-linux-android{LEAST}', '-fPIC', '-O2']
     pages = ['-Wl,-z,max-page-size=16384', '-Wl,--no-undefined', '-Wl,--build-id=none', '-s']
-    code = [native / f for f in ('phone.c', 'walk.c', 'hurry.c', 'gpu.c', 'make.c')]
+    code = [native / f for f in ('phone.c', 'walk.c', 'play.c', 'file.c', 'hurry.c', 'gpu.c', 'make.c')]
     of_goose = [f for f in files_in(source / 'src') if f.suffix in ('.h', '.c')]
+    deep = compiled(out / 'deep.o', [tools / 'clang++', *aim, '-std=c++20', '-ffp-contract=off', '-fvisibility=hidden', '-fno-exceptions', '-fno-rtti', '-w', '-I', headers, '-c', native / 'deep.cpp'],
+                    [native / f for f in ('deep.cpp', 'deep.h', 'long.h', 'waves.h', 'hand.h', 'gpu.h')])
     return dict(zip(('libkontinuum.so', 'libmaker.so', 'libgoosec.so'), many([
         (compiled, out / 'libkontinuum.so', [tools / 'clang', *aim, '-std=gnu11', '-ffp-contract=off', '-fvisibility=hidden', '-w', '-shared', '-Wl,-soname,libkontinuum.so', *pages,
-                                             '-I', gen, '-I', headers, *code, gen / 'check.c', '-landroid', '-llog', '-lm', '-ldl'],
-         [*code, native / 'gpu.h', native / 'make.h', gen / 'check.c', gen / 'check.h', gen / 'shaders.inc']),
+                                             '-I', gen, '-I', headers, *code, gen / 'check.c', deep, '-landroid', '-llog', '-lm', '-ldl'],
+         [*code, deep, native / 'gpu.h', native / 'vulkan_names.h', native / 'make.h', gen / 'check.c', gen / 'check.h', gen / 'shaders.inc']),
         (compiled, out / 'libmaker.so', [tools / 'clang', *aim, '-std=gnu11', '-fvisibility=hidden', '-w', '-shared', '-Wl,-soname,libmaker.so', *pages, '-D_GNU_SOURCE', '-DONE_SOURCE=1',
                                          f'-DTCC_TARGET_{"ARM64" if abi == "arm64-v8a" else "X86_64"}', '-I', maker, '-I', source / 'src', '-I', tcc, native / 'maker.c', tcc / 'libtcc.c', '-lm', '-ldl'],
          [native / 'maker.c', native / 'make.h', maker / 'config.h', maker / 'jit_symbols.inc']),

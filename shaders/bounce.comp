@@ -1,0 +1,121 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Light that bounces: one thread for 8 x 8 pixels. It takes along what these pixels knew in the picture before, looks at one of them, and lets the cube of the world that it lies in
+// learn from one more ray, if it is its turn. pc.lead_x: how many of the threads send a ray, of 65536. pc.reach: how bright the picture is made.
+#define GLOW_W
+#define WARM_W
+#define TOLD_W
+#define CONTROL_W
+#define NODES_W
+#define OWNER_W
+#define WISH_W
+#define MARKS
+#define ASKS
+#include "walk.glsl"
+#include "relief.glsl"
+#include "light.glsl"
+layout(local_size_x = 64) in;
+
+void main() {
+    ivec2 many = ivec2(pc.width, pc.height) >> 3, tile = ivec2(gl_WorkGroupID.xy) * 8 + ivec2(gl_LocalInvocationIndex & 7u, gl_LocalInvocationIndex >> 3);
+    if (any(greaterThanEqual(tile, many))) return;
+    int t = tile.y * many.x + tile.x, mine_at = (pc.at_now >> 6) + t;
+    uint h = mixed(uvec3(tile, pc.turn));
+    Camera c = cameras[pc.now];
+
+    // What was known, from the four nearest tiles of the picture before that are as deep as this one.
+    Tile mine = Tile(0.0, vec3(0.0), vec2(1.0), 0.0, 0.0);
+    uint from = list[AT_FROM + uint(2 * t)];
+    if ((pc.flags & 16) == 0 && from != NOBODY) {
+        float deep = log2(max(deep_of(list[AT_FROM + uint(2 * t + 1)]), 1.0)), weights = 0.0, bigger = log2(max(c.more.w, 1e-30));
+        ivec2 were = ivec2(pc.was_width, pc.was_height) >> 3;
+        vec2 p = vec2(ivec2(from & 0xffffu, from >> 16) - 1024) / 8.0 - 0.5;
+        // While little is known, it spreads to the sides: soft light that is a little wrong looks better than spots
+        ivec2 same = ivec2(floor(p + 0.5));
+        float knows = all(greaterThanEqual(same, ivec2(0))) && all(lessThan(same, were)) ? tile_from(warm[(pc.at_before >> 6) + same.y * were.x + same.x]).count : 0.0;
+        p += (vec2(h >> 6 & 255u, h >> 14 & 255u) / 255.0 - 0.5) * clamp(24.0 / max(knows, 1.0) - 1.0, 0.0, 3.0);
+        ivec2 corner = ivec2(floor(p));
+        vec2 f = p - vec2(corner);
+        for (int k = 0; k < 4; k++) {
+            ivec2 q = corner + ivec2(k & 1, k >> 1);
+            if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, were))) continue;
+            Tile o = tile_from(warm[(pc.at_before >> 6) + q.y * were.x + q.x]);
+            if (o.count < 0.5) continue;
+            float w = ((k & 1) == 1 ? f.x : 1.0 - f.x) * (k > 1 ? f.y : 1.0 - f.y) + 0.01;
+            if (abs(o.deep + bigger - deep) > 0.25) w *= 0.001;
+            mine.light += w * o.light; mine.lean += w * o.lean; mine.tint += w * (o.tint - 1.0); mine.count += w * o.count; weights += w;
+        }
+        if (weights > 0.0) { mine.light /= weights; mine.lean /= weights; mine.tint = 1.0 + (mine.tint - 1.0) / weights; mine.count /= weights; mine.deep = deep; if (weights < 0.01) mine.count = min(mine.count, 4.0); }
+    }
+
+    // One pixel of it, another one each time
+    ivec2 pixel = tile * 8 + ivec2(h & 7u, h >> 3 & 7u);
+    uvec2 s = seen[pc.at_now + place(pixel)];
+    if ((s.y & (EMPTY | GUESS)) != 0u) { warm[mine_at] = tile_word(mine); return; }
+    vec3 n = direction(s.y), sun = vec3(pc.a, pc.b, pc.c), ray = along(c, vec2(pixel) + 0.5);
+    float z = deep_of(s.x), far_away = z * length(ray) * c.right.w;
+    int band = band_for(far_away);
+    Place here = Place(band, normalize(ray) * far_away, n);
+    int level = level_of(far_away);
+    float cube = exp2(float(level)), size = c.ahead.w * far_away;
+    uint face = face_of(n);
+    uvec3 at = in_window(here);
+    uvec2 name = name_of(band, at, level, face);
+    int slot = find_glow(name);
+    vec4 known = slot >= 0 ? vec4(light_in(glow[slot]), count_in(glow[slot])) : known_glow(band, at, level, face);
+    if (slot < 0 && mine.count >= 4.0 && known.w < 1.0) known = vec4(tinted(tile_light(mine, n), mine.tint), 3.0);
+    vec3 changed = vec3(c.back[0].w, c.back[1].w, c.back[2].w);                 // the hand was here a moment ago: what is known may be wrong
+    bool restless = c.up.w > 0.0 && distance(normalize(ray) * z * length(ray), changed) < 5.0 * c.up.w;
+    if (restless) { known.w = min(known.w, 12.0); mine.count = min(mine.count, 8.0); }
+
+    float turn_of = float(pc.lead_x) / 65536.0 * (known.w < 8.0 ? 4.0 : known.w < 32.0 || restless ? 1.6 : 0.8);
+    if (fract(float(h >> 8 & 0xffffu) / 65536.0) < turn_of) {
+        // A ray from this place, somewhere up from its ground
+        vec2 u = fract(dice(uint(tile.x), uint(tile.y), face) + float(pc.turn & 0xffff) * vec2(0.7548777, 0.5698403));
+        Place start = Place(band, here.at + n * (5.0 * size + 2.0), n), there;
+        float cell;
+        marks = (h >> 24 & 7u) == 0u;
+        vec3 d = around_normal(n, u);
+        int what = meet(start, d, 2.0 * size, there, cell);
+        vec3 comes = FURNACE ? vec3(1.0) : STARLIGHT;
+        if (what == 2) comes = far_glow(there.band, d);
+        if (what == 0) {
+            float away = length(there.at);
+            vec4 more = known_glow(there.band, in_window(Place(there.band, there.at + there.n, there.n)), level_of(away), face_of(there.n));
+            comes = SHINES + STONE * (SUNLIGHT * sun_on(there, sun, cell) + (more.w > 0.0 ? more.rgb : known.rgb));
+        }
+        if (what != 3) {                                                        // 3: the stone there is not made yet. It is asked for, and says nothing
+            known.w = min(known.w + 1.0, 64.0);
+            known.rgb += (comes - known.rgb) / known.w;
+        }
+        atomicAdd(control.bounces, 1u);
+    }
+    if (slot < 0) {                                                             // a new cube takes the place of the one that nobody needed for the longest time
+        uint most = uint(glow.length()) - 1u, oldest = 0u;
+        for (uint k = 0u; k < TRIES; k++) { uint i = (name.x + k) & most, age = glow[i].x == 0u ? 0xffffffffu : uint(pc.turn) - glow[i].w; if (age >= oldest) { oldest = age; slot = int(i); } }
+    }
+    if (known.w > 0.0) glow[slot] = uvec4(name.y, packHalf2x16(known.rg), packHalf2x16(known.ba), uint(pc.turn));
+
+    // Then these pixels learn from the cube, or from one beside it: so the steps between cubes become soft.
+    vec3 aside = vec3(h & 0xffu, h >> 12 & 0xffu, h >> 24) / 255.0 - 0.5;
+    int beside = find_glow(name_of(band, in_window(Place(band, here.at + (aside - n * dot(aside, n)) * cube * 1.2, n)), level, face));
+    if (beside >= 0 && count_in(glow[beside]) >= 0.5 * known.w) known.rgb = light_in(glow[beside]);
+    if (known.w > 0.0) {
+        float depth = log2(max(z, 1.0));
+        if (mine.count > 0.0 && abs(depth - mine.deep) > 0.25) mine.count = max(mine.count - 6.0, 0.0);         // something else is there now, or this pixel lies behind an edge
+        else {
+            if (mine.count < 0.5) { mine.light = bright(known.rgb); mine.lean = vec3(0.0); mine.tint = tint_of(known.rgb); mine.deep = depth; }
+            mine.count = min(mine.count + 1.0, min(4.0 + 2.0 * known.w, 48.0));
+            float off = bright(known.rgb) - (mine.light + dot(mine.lean, n)), part_of = 0.5 / max(mine.count * 0.5, 1.0);
+            mine.light += off * part_of; mine.lean += n * (off * part_of);
+            mine.tint += (tint_of(known.rgb) - mine.tint) * part_of;
+        }
+    }
+    warm[mine_at] = tile_word(mine);
+
+    // How bright is it here? The eye gets used to the dark.
+    float all_light = white_of(s.y) * (tile_light(mine, n) + ((s.y & LIT) != 0u ? 2.2 * max(dot(n, sun), 0.0) : 0.0));
+    uint note = 512u + uint(pc.turn & 7) * 16u;
+    atomicAdd(told[note + 12u], uint(sqrt(min(all_light, 100.0)) * 8192.0 + 0.5));          // the root: a bright part counts more than a dark one, but not alone
+    atomicAdd(told[note + 13u], 1u);
+}

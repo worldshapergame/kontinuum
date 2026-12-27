@@ -2,11 +2,11 @@
 
 A physics and building game with no largest and no smallest thing, for phone and PC. Written in Goose. By Brainiac.
 
-**Now:** Stage 0, a small app that checks the phone. On 26 December 2026 version 0.1.2 ran on the real phone at **120 pictures a second** with the real stone. But the picture was small (256 x 560 pixels), and it smeared where something was seen for the first time.
+**Now: Stage 1, "The endless stone", version 0.2.0.** One bare moon and a sun. Zoom from a grain of its ground out to farther than all galaxies, without an end that you will reach and without loading. Carve and add stone at any size. Light bounces. Everything is saved by itself in a file of a few KB. [How to play it, and how it works](docs/13-THE-ENDLESS-STONE.md).
 
-**Version 0.1.4 repairs that:** stone is made before it comes into view, light is not copied any more, and the picture has at least 384 x 840 pixels. In a replay with the phone's own costs, blotches in a fast turn fell from 57.2 to 16.0 %. [It waits for a test on the real phone](docs/08-STAGES.md#stage-0-third-part-the-clean-picture). [All numbers](docs/11-PHONE-MEASUREMENTS.md).
+**It waits for a test on the real phone.** Whether 120 pictures a second hold there for ten minutes is only calculated so far. [What to try](docs/08-STAGES.md#stage-1-the-endless-stone). [All numbers](docs/14-STAGE-1-NUMBERS.md).
 
-**Walk mode, new in 0.1.3:** tap "Walk around" and move through the stone without any test. [How it works](docs/12-WALK-MODE.md).
+**Still in the app from Stage 0:** walk mode ("Walk around", [how it works](docs/12-WALK-MODE.md)) and the check of the phone. On 26 December 2026 version 0.1.2 held 120 pictures a second on the real phone, with a small picture. 0.1.4 made it cleaner and larger.
 
 ## The plan in one minute
 
@@ -35,12 +35,14 @@ A physics and building game with no largest and no smallest thing, for phone and
 10. [Sources](docs/10-SOURCES.md)
 11. [What your phone measured](docs/11-PHONE-MEASUREMENTS.md)
 12. [Walk mode](docs/12-WALK-MODE.md)
+13. [The endless stone: how to play Stage 1](docs/13-THE-ENDLESS-STONE.md)
+14. [The numbers of Stage 1](docs/14-STAGE-1-NUMBERS.md)
 
 **[Your answers to the four questions](docs/QUESTIONS.md)**
 
 ## Build it
 
-`python3 scripts/build.py` on Linux makes the app. More in [Playing together, and the builds](docs/06-MULTIPLAYER-AND-BUILDS.md).
+`python3 scripts/build.py` on Linux makes the app. `python3 tests/run.py endless` (and `hand`, `light`, `game`) tests the engine without a phone. More in [Playing together, and the builds](docs/06-MULTIPLAYER-AND-BUILDS.md).
 
 ## Open source
 

@@ -1,11 +1,50 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: gives every pixel its colour.
+// Gives every pixel its colour.
+// flags 128: the game. Then light that bounced is in it, the sun stands in the sky, and what is smaller than a pixel is still there as a point. pc.reach: how bright the picture is made.
 #include "common.glsl"
 #include "colour.glsl"
+#define SHADES
+#include "light.glsl"
+#include "warm.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = 11, rgba8) writeonly uniform image2D picture;
+
+vec3 film(vec3 light) { return sqrt(1.0 - exp(-1.25 * pc.reach * light)); }     // nearly the curve of colour_of, but nothing gets brighter than white
+// How far apart two directions are, also when they are nearly the same.
+float apart(vec3 a, vec3 b) { return 2.0 * asin(min(0.5 * length(a - b), 1.0)); }
+
+vec3 sky(vec3 d) {
+    Camera c = cameras[pc.now];
+    vec4 star = c.star;
+    float pixel = c.ahead.w, off = apart(d, star.xyz), wide = max(star.w, 0.75 * pixel);
+    vec3 colour = vec3(0.0);
+    // The sun, and the shine around it that is made in every eye and every camera. Far away it is a point, at last a faint one.
+    float power = clamp(star.w / (0.02 * pixel), 0.35, 1.0), disc = smoothstep(wide + 0.6 * pixel, wide - 0.6 * pixel, off);
+    float shine = 0.09 / (1.0 + pow(off / (4.0 * wide), 2.0)) + 0.25 / (1.0 + pow(off / (1.6 * wide), 4.0));
+    colour += vec3(1.0, 0.97, 0.9) * power * max(disc, star.w > pixel ? shine : 0.3 * shine);
+    // The moon, when it is smaller than a pixel: a point, and around it a thin ring, so that nobody gets lost
+    float largest = max(abs(c.ball.x), max(abs(c.ball.y), abs(c.ball.z))), way = largest * length(c.ball.xyz / largest);      // from far away, its square would not fit into a number
+    if (way * pixel > 0.4) {
+        float from = apart(d, -c.ball.xyz / way) / pixel, ring = float(pc.width) * 0.028;
+        colour = max(colour, vec3(0.75) * smoothstep(1.3, 0.3, from));
+        colour = mix(colour, vec3(0.91, 0.69, 0.29), 0.7 * smoothstep(1.1, 0.2, abs(from - ring)) * smoothstep(0.4, 1.2, way * pixel));
+    }
+    return min(colour, vec3(1.0));
+}
+
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    imageStore(picture, pixel, vec4(colour_of(seen[pc.at_now + place(pixel)].y), 1.0));
+    uvec2 s = seen[pc.at_now + place(pixel)];
+    vec3 colour;
+    if ((pc.flags & 128) == 0) colour = colour_of(s.y, s.x);
+    else if ((s.y & EMPTY) != 0u) colour = FURNACE ? vec3(0.5) : sky(look_along(cameras[pc.now], vec2(pixel) + 0.5));
+    else {
+        vec3 n = direction(s.y);
+        float z = deep_of(s.x), sun = (s.y & LIT) != 0u && !FURNACE ? far_sun(z) * max(dot(n, vec3(pc.a, pc.b, pc.c)), 0.0) : 0.0;
+        vec3 light = white_of(s.y) * (SUNLIGHT * sun + warm_here(pixel, z, n));
+        colour = FURNACE ? light / white_of(s.y) * 0.5 : film(light);
+    }
+    if ((pc.flags & 1024) != 0 && (s.y & EMPTY) == 0u) { if ((s.y & UNLIT) != 0u) colour.r = 1.0; else if ((s.y & LIT) == 0u && dot(direction(s.y), vec3(pc.a, pc.b, pc.c)) > 0.0) colour.b = 1.0; if ((s.y & LENT) != 0u) colour.g = 1.0; }
+    imageStore(picture, pixel, vec4(colour, 1.0));
 }

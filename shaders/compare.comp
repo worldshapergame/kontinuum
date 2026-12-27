@@ -25,8 +25,8 @@ void main() {
     if (me == 0u) bright = right = 0u;
     barrier();
     // Blotches: is this whole patch of 8 x 8 pixels too bright or too dark? Single pixels may differ a little, that is only the grain of the stone.
-    atomicAdd(bright, uint(colour_of(seen[pc.at_now + i].y).y * 255.0 + 0.5));
-    atomicAdd(right, uint(colour_of(seen[pc.at_before + i].y).y * 255.0 + 0.5));
+    atomicAdd(bright, uint(colour_of(seen[pc.at_now + i].y, seen[pc.at_now + i].x).y * 255.0 + 0.5));
+    atomicAdd(right, uint(colour_of(seen[pc.at_before + i].y, seen[pc.at_before + i].x).y * 255.0 + 0.5));
     barrier();
     if (me == 0u && (pc.flags & 32) == 0 && abs(float(bright) - float(right)) > 64.0 * 8.0) atomicAdd(told[30], 1u);
     uvec2 r = seen[pc.at_before + i], s = seen[pc.at_now + i];
@@ -46,7 +46,7 @@ void main() {
     }
     if (!shape) atomicAdd(told[18], 1u);
     if (!light) atomicAdd(told[19], 1u);
-    vec3 a = colour_of(s.y), b = colour_of(r.y);
+    vec3 a = colour_of(s.y, s.x), b = colour_of(r.y, r.x);
     atomicAdd(told[20], uint(abs(a.y - b.y) * 255.0 + 0.5));
     if ((s.y & GUESS) != 0u) atomicAdd(told[21], 1u);
     if ((s.y & EMPTY) != 0u) atomicAdd(told[22], 1u);
@@ -55,9 +55,9 @@ void main() {
     float off = 9.0;
     bool known = false;
     for (int k = 0; k < 9; k++) {
-        uint y = seen[pc.at_before + place(clamp(pixel + ivec2(k % 3, k / 3) - 1, ivec2(0), ivec2(pc.width, pc.height) - 1))].y;
-        off = min(off, abs(colour_of(y).y - a.y));
-        known = known || ((y ^ s.y) & LIT) == 0u;
+        uvec2 y = seen[pc.at_before + place(clamp(pixel + ivec2(k % 3, k / 3) - 1, ivec2(0), ivec2(pc.width, pc.height) - 1))];
+        off = min(off, abs(colour_of(y.y, y.x).y - a.y));
+        known = known || ((y.y ^ s.y) & LIT) == 0u;
     }
     if (off > 12.0 / 255.0) {
         atomicAdd(told[25], 1u);

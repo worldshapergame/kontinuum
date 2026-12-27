@@ -1,5 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
+// REMAKE: the hand has changed the stone, and this node knows the old one. pc.shift_y: which level of the way down this is. pc.a: how far from its middle something may have changed. See edit.comp.
 // Makes one node that a ray asked for, or gives children to one that was fine enough until now. Which of its 64 cells touch the ground?
 // The land is  f = height above the ball - all waves,  and strokes of the hand change it one after the other. Where f is 0 is the ground.
 // f is never worked out from zero: that would need numbers of a thousand bits. native/deep.cpp knows it exactly at the eye, and here only the way from the eye to the cell is added.
@@ -8,6 +9,10 @@
 #define NODES_W
 #define CONTROL_W
 #define OWNER_W
+#ifdef REMAKE
+#define WISH_W
+#define TOPS_W
+#endif
 #include "common.glsl"
 #include "relief.glsl"
 layout(local_size_x = 64) in;
@@ -18,6 +23,11 @@ shared vec4 whole, longer[MANY + 1];         // longer[n]: the n longest waves o
 shared float heights[64];
 shared uint picked[128];                     // which strokes of the hand reach this node, one bit each
 shared bool strokes_here;
+#ifdef REMAKE
+shared uvec4 before;
+shared uint first_child;
+#define LEVELS 12
+#endif
 
 float between(vec4 low, vec4 high, vec3 u) {                                     // the corners of a cube, and a place in it
     vec4 v = mix(low, high, u.z);
@@ -42,20 +52,22 @@ float grown(vec3 u, float bend, vec3 x) {
     float b = bend * m, a = 2.0 * dot(u, y) + b * dot(y, y);
     return m * a / (1.0 + sqrt(max(1.0 + b * a, 0.0)));
 }
-// The land without strokes, r units from the eye. `ground`: the waves there, from the shortest that counts to wave `longest`.
-float land_at(int band, int longest, vec3 r, float ground) {
+// The land without strokes, r units from the eye: how much higher than at the eye? `ground`: the waves there, from the shortest that counts to wave `longest`.
+float land_change(int band, int longest, vec3 r, float ground) {
     vec4 beyond = WAVES_IN(16 * band + longest);
-    return uintBitsToFloat(LIFT_IN(band).w) + grown(normalize(cameras[pc.now].ball.xyz), uintBitsToFloat(OVER_LOW(band).w), r) + beyond.w * exp2(float(longest)) - dot(beyond.xyz, r) - ground;
+    return grown(normalize(cameras[pc.now].ball.xyz), uintBitsToFloat(OVER_LOW(band).w), r) + beyond.w * exp2(float(longest)) - dot(beyond.xyz, r) - ground;
 }
-// The strokes, as the eye knows them: native/deep.cpp, struct Shape. Lengths are in 2^e of the smallest steps, f in units of the picture.
+// The strokes, as the eye knows them: native/deep.cpp, struct Shape. Lengths are in 2^e of the smallest steps, f and `before` in units of the picture. At the eye: f: its own land,
+// before: the land without it and all later ones, gap: f - before, but with all digits. soft: how wide the rounded edge is, below 0: it carves. shows: it is a part of the surface there.
 layout(std430, binding = 14) readonly buffer Shapes { uvec4 shapes[]; };
-struct Shape { vec3 u; float bend; vec3 along; float f, t0, low, high, r; int e, top; float add, soft; };
+struct Shape { vec3 u; float bend; vec3 along; float f, t0, low, high, gap; int e, top; bool shows; float before, soft, add; };
 Shape shape(uint i) {
     uint at = (uint(cameras[pc.now].info.w) + i) * 4u;
     uvec4 a = shapes[at], b = shapes[at + 1u], c = shapes[at + 2u], d = shapes[at + 3u];
     vec4 af = uintBitsToFloat(a), bf = uintBitsToFloat(b), cf = uintBitsToFloat(c);
-    return Shape(af.xyz, af.w, bf.xyz, bf.w, cf.x, cf.y, cf.z, cf.w, int(d.x), int(d.y), uintBitsToFloat(d.z), uintBitsToFloat(d.w));
+    return Shape(af.xyz, af.w, bf.xyz, bf.w, cf.x, cf.y, cf.z, cf.w, int(d.x), int(d.y & 0xffffu), d.y >> 16 != 0u, uintBitsToFloat(d.z), abs(uintBitsToFloat(d.w)), sign(uintBitsToFloat(d.w)));
 }
+float land_before(uint i) { return uintBitsToFloat(shapes[(uint(cameras[pc.now].info.w) + i) * 4u + 3u].z); }          // after the last one, too: i = how many there are
 float two_to(int e) { return exp2(float(clamp(e, -90, 90))); }
 // How far is r (from the eye) from this stroke, below 0 inside of it, without waves: what is added to its f at the eye.
 float to_shape(Shape s, int band, vec3 r) {
@@ -64,24 +76,30 @@ float to_shape(Shape s, int band, vec3 r) {
     return s.add * grown(s.u, s.bend, x) * two_to(s.e - 16 * band);
 }
 float in_band(float of_picture, int band) { return of_picture * cameras[pc.now].right.w * exp2(float(max(16 * (cameras[pc.now].info.x - band), -120))); }
-float join(float a, float b, float soft_) {                                     // the smaller one, with a rounded edge
-    float h = soft_ - abs(a - b);
-    return min(a, b) - (h > 0.0 ? h * h / (4.0 * soft_) : 0.0);
+// The smaller one of two lands, with a rounded edge. Near that edge the land is 0 and the two are not, and deep down they are so large against a pixel that nothing would be left between them.
+// So this only says how much the joined one changes, from the eye to here, when they change by e and g. At the eye the second is `gap` more than the first. As in native/deep.cpp.
+float joined(float gap, float e, float g, float soft_, float one) {              // gap and soft_ in the size of the stroke. one: such a step in units
+    float way = (g - e) / one, now = gap + way, h0 = soft_ - abs(gap), h = soft_ - abs(now);
+    if (h0 > 0.0 && h > 0.0) return 0.5 * (e + g) - 0.25 * (g - e) * ((2.0 * gap + way) / soft_);
+    float edge = (h0 > 0.0 ? h0 * h0 : 0.0) - (h > 0.0 ? h * h : 0.0);
+    return (now < 0.0 ? (gap < 0.0 ? g : g + gap * one) : gap < 0.0 ? e - gap * one : e) + edge / (4.0 * soft_) * one;
 }
-// f after all strokes. waves: the three shortest at this place, each alone; ground: the longer ones. off: from the middle of the node.
-float with_strokes(int band, int cell, int last, vec3 r, vec3 off, float f, vec3 waves, float ground) {
-    uint many = OVER_HIGH(band).w;
+// f after all strokes. e: how much the land without them changes from the eye to here. waves: the three shortest at this place, each alone; ground: the longer ones. off: from the middle of the node.
+float with_strokes(int band, int cell, int last, vec3 r, vec3 off, float e, vec3 waves, float ground) {
+    uint many = OVER_HIGH(band).w, next = 0u;
     for (uint word = 0u; word < (many + 31u) >> 5; word++) for (uint left = picked[word]; left != 0u; left &= left - 1u) {
-        Shape s = shape(word * 32u + uint(findLSB(left)));
+        uint at = word * 32u + uint(findLSB(left));
+        Shape s = shape(at);
+        if (at != next) e += in_band(land_before(next) - s.before, band);        // those between change something at the eye and nothing here
+        next = at + 1u;
         int top = s.top - 16 * band, cut = min(top, last);                      // it has only waves that are not longer than this
-        float g = in_band(s.f, band) + to_shape(s, band, r) + WAVES_IN(16 * band + cut).w * exp2(float(cut));
+        float g = to_shape(s, band, r) + WAVES_IN(16 * band + cut).w * exp2(float(cut));
         if (cut >= cell + 4) { vec4 more = longer[last - cut]; g -= waves.x + waves.y + waves.z + ground - more.w - dot(more.xyz, off); }
         else g -= (cut >= cell + 1 ? waves.x : 0.0) + (cut >= cell + 2 ? waves.y : 0.0) + (cut >= cell + 3 ? waves.z : 0.0);
         if (top > last) g -= dot(WAVES_IN(16 * band + last).xyz - WAVES_IN(s.top).xyz, r);
-        float edge = s.soft * two_to(s.e - 16 * band);
-        f = s.add > 0.0 ? join(f, g, edge) : -join(-f, -g, edge);
+        e = s.add * joined(s.add * s.gap, s.add * e, s.add * g, s.soft, two_to(s.e - 16 * band));
     }
-    return f;
+    return in_band(land_before(next), band) + e;
 }
 
 #include "room.glsl"
@@ -94,10 +112,16 @@ uint give_room(uint node, uint many) {                                          
 
 void main() {
     uint job = gl_WorkGroupID.y * 1024u + gl_WorkGroupID.x, i = gl_LocalInvocationIndex;
+#ifdef REMAKE
+    int level = EDIT_AT + pc.shift_y * 4;
+    uvec4 w = wish[tops[level + 3] + gl_WorkGroupID.x];
+    uint node = node_of(w.w);
+#else
     if (job >= control.make_count) return;
     uvec4 w = wish[job < control.make_first ? job : WISH_PART + job - control.make_first];
     uint node = node_of(w.w);
     if (job >= control.make_most) { if (i == 0u) nodes[node].z -= 1u; return; }  // no time for it now: ASKED is NEW again, SPLIT is LAST again
+#endif
     int size = shift_of(w.w), cell = size - 2;                                   // 2^size units wide, its cells 2^cell
     int band = int(w.x & 3u | (w.y & 3u) << 2 | (w.z & 3u) << 4);
     uvec3 corner = w.xyz >> size << size, middle = corner + (1u << (size - 1));
@@ -128,7 +152,7 @@ void main() {
     for (uint k = i; k < strokes; k += 64u) {                                    // which strokes come near this node?
         Shape s = shape(k);
         float far_off = s.add * (in_band(s.f, band) + WAVES_IN(s.top).w * two_to(s.top - 16 * band) + to_shape(s, band, to)), one = two_to(s.e - 16 * band);
-        if (far_off < 4.5 * c + (s.soft + 0.1 * s.r) * one) atomicOr(picked[k >> 5], 1u << (k & 31u));
+        if (s.shows || far_off < 4.5 * c + 1.8 * s.soft * one) atomicOr(picked[k >> 5], 1u << (k & 31u));
     }
     barrier();
     if (i == 0u) {
@@ -155,12 +179,12 @@ void main() {
     }
     waves.y = between(corners[0], corners[1], soft((vec3(which) + 0.5) * 0.25));
     if (cell + 3 <= longest) waves.z = between(corners[2], corners[3], soft(base.f + (vec3(which) + 0.5) * 0.125));
-    float f = land_at(band, last, r, ground + waves.x + waves.y + waves.z);
+    float change = land_change(band, last, r, ground + waves.x + waves.y + waves.z), f = uintBitsToFloat(LIFT_IN(band).w) + change;
     // Shorter waves, the corners of the cell, and what the numbers cannot tell apart.
     float left = (2.0 * height_left(16 * band + cell + 1) + 1.25) * c;
     if (touched) {
-        f = with_strokes(band, cell, last, r, off, f, waves, ground);
-        heights[i] = with_strokes(band, cell, last, r, off, land_at(band, last, r, ground), vec3(0.0), ground);      // for the slope: only waves that are long here. ray.comp adds the others
+        f = with_strokes(band, cell, last, r, off, change, waves, ground);
+        heights[i] = with_strokes(band, cell, last, r, off, land_change(band, last, r, ground), vec3(0.0), ground);      // for the slope: only waves that are long here. ray.comp adds the others
     }
     if (abs(f) < left) atomicOr(mask[i >> 5], 1u << (i & 31u));
     barrier();
@@ -175,8 +199,36 @@ void main() {
         }
         float nearest = max(length(to) - 4.0 * c - pc.reach, 0.0);
         uint many = uint(bitCount(mask[0]) + bitCount(mask[1])), state = LAST;
-        if (many > 0u && cell > 0 && c - 1.0 >= cameras[pc.now].ahead.w * pc.fine * nearest) state = give_room(node, many);
+        bool splits = many > 0u && cell > 0 && c - 1.0 >= cameras[pc.now].ahead.w * pc.fine * nearest;
+#ifdef REMAKE
+        before = nodes[node];                                                    // children that are still right are kept. If others come or go, all of them move to a new block
+        if (splits && before.z >= FIRST_CHILD && before.x == mask[0] && before.y == mask[1]) { state = before.z; before.z = 0u; }
+        else
+#endif
+        if (splits) state = give_room(node, many);
+#ifdef REMAKE
+        first_child = state;
+#endif
         nodes[node] = uvec4(mask[0], mask[1], state, pack_ground(up) | (touched ? TOUCHED : 0u));
         atomicAdd(control.made, 1u);
     }
+#ifdef REMAKE
+    barrier();
+    bool high = i >= 32u;
+    uint bit = i & 31u;
+    if (first_child < FIRST_CHILD || ((high ? mask[1] : mask[0]) >> bit & 1u) == 0u) return;
+    uint now = child(uvec4(mask[0], mask[1], first_child, 0u), high, bit);
+    if (before.z >= FIRST_CHILD && ((high ? before.y : before.x) >> bit & 1u) != 0u) {
+        uvec4 n = nodes[child(before, high, bit)];
+        nodes[now] = n;
+        if (n.z >= FIRST_CHILD) for (uint k = 0u; k < uint(bitCount(n.x) + bitCount(n.y) + 3) >> 2; k++) owner[(n.z >> 2) + k] = now | STAMP << 23;
+    }
+    // On to those that may know the old stone, too.
+    vec3 beside = abs(r - CHANGED.xyz);
+    if (nodes[now].z < LAST || pc.shift_y + 1 >= LEVELS || any(greaterThan(beside, vec3(CHANGED.w + 1.3 * c))) || length(beside) > pc.a + 1.5 * c) return;
+    uint begin = tops[level + 3] + tops[level], k = atomicAdd(tops[level + 4], 1u);
+    tops[level + 7] = begin;
+    if (begin + k < uint(pc.wishes)) wish[begin + k] = uvec4(corner + (which << cell) & ~3u | w.xyz & 3u, pack_node(now, cell));
+    else { nodes[now].z = NEW; atomicAdd(tops[level + 4], 0xffffffffu); }        // too many for one picture (src/hold.goose says how many): made anew when somebody looks. The coarse ones came first
+#endif
 }

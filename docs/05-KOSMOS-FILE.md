@@ -19,6 +19,26 @@ The file does not store what the world looks like. It stores **what your hands d
 
 A new kosmos is **under 1 KB**.
 
+## What Stage 1 writes
+
+Built in 0.2.0. All numbers are from the test here, with fingers made by a program.
+
+| What | Bytes |
+| --- | --- |
+| An untouched kosmos | 50 |
+| One straight piece of a stroke | about 5 |
+| A whole stroke of a finger, long and curved | 100 to 160 |
+| 60 long strokes at six sizes, from 10^-40 metres to 1,000 km | 8,056 |
+
+- In the file: where your eye is, how it looks, and the pieces of all strokes in their order. No picture, no tree, no land.
+- A finger gives a new place in each picture. They become few straight pieces: a piece goes on as long as all places lie within a tenth of the thickness.
+- Every place is counted in eighths of the thickness, from the end of the last piece. So a stroke in a grain of dust takes as few bytes as one across the moon.
+- **What you see is always made from these bytes**, also at the moment when you draw. So what you see and what is saved cannot differ. The test opens the file again and compares every bit.
+- It is saved 0.3 seconds after a stroke and every 5 seconds while you move. Writing happens beside the game and never holds a picture up.
+- The new file is written completely, then it takes the place of the old one. If a file is broken, it is put aside and not deleted, and a new kosmos begins.
+
+Not built yet: the journal, finding what repeats, folding, forgetting what is gone, and several kosmoses side by side. There is one kosmos in Stage 1.
+
 ## Does it fit? I measured it
 
 I made artificial strokes, like a trembling hand, and packed them (`evidence/strokes.py`):

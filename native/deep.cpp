@@ -10,85 +10,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef unsigned __int128 u128;
-typedef uint64_t u64;
-enum { LIMBS = 16, UNIT = 884, LONGEST = UNIT + 27, CUBE = UNIT + 32, BAND = 16, BANDS = 64, STATIC_BAND = 56, SLOTS = 64 };
-static const double RADIUS = 1945600000.0;                          // of the moon, in units of 2^-11 m
-static const double TOO_FAR = 2400;                                 // radii: from here the moon is smaller than a pixel, and shade.comp draws a point of light
-static const double SUN_RADIUS = 1.4336e12, SUN_FAR = 3.0720e14;    // 700,000 km and 150 million km
-
-struct Big { u64 w[LIMBS]; };                                       // two's complement
-struct Vec { double x[3]; };
-
-static inline double dot(const double *a, const double *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-static inline double most(const double *a) { double m = fabs(a[0]); if (fabs(a[1]) > m) m = fabs(a[1]); return fabs(a[2]) > m ? fabs(a[2]) : m; }
-static inline double length(const double *a) {                      // squares of these numbers do not fit into a double
-    double m = most(a);
-    if (m == 0) return 0;
-    double x = a[0] / m, y = a[1] / m, z = a[2] / m;
-    return m * sqrt(x * x + y * y + z * z);
-}
-
-// ── Long numbers ────────────────────────────────────────────────────────────────────────
-
-static void add(Big &a, const Big &b) { u128 c = 0; for (int i = 0; i < LIMBS; i++) { c += (u128)a.w[i] + b.w[i]; a.w[i] = (u64)c; c >>= 64; } }
-static void negate(Big &a) { u128 c = 1; for (int i = 0; i < LIMBS; i++) { c += (u64)~a.w[i]; a.w[i] = (u64)c; c >>= 64; } }
-static void sub(Big &a, const Big &b) { u128 c = 1; for (int i = 0; i < LIMBS; i++) { c += (u128)a.w[i] + (u64)~b.w[i]; a.w[i] = (u64)c; c >>= 64; } }
-static bool below_zero(const Big &a) { return a.w[LIMBS - 1] >> 63; }
-static u64 bits64(const Big &a, int bit) {                          // 64 bits from this one on. Outside of the number: 0
-    if (bit <= -64 || bit >= LIMBS * 64) return 0;
-    if (bit < 0) return a.w[0] << -bit;
-    int i = bit >> 6, s = bit & 63;
-    u64 v = a.w[i] >> s;
-    if (s && i + 1 < LIMBS) v |= a.w[i + 1] << (64 - s);
-    return v;
-}
-static uint32_t bits32(const Big &a, int bit) { return (uint32_t)bits64(a, bit); }
-static Big power(int bit) { Big a = {}; if (bit >= 0 && bit < LIMBS * 64) a.w[bit >> 6] = 1ull << (bit & 63); return a; }
-static Big whole(double v) {                                        // the nearest whole number towards 0
-    Big a = {};
-    int e;
-    double m = frexp(fabs(v), &e);                                  // v = m * 2^e
-    if (m == 0 || !(fabs(v) < INFINITY)) return a;
-    u64 n = (u64)ldexp(m, 63);                                      // v = n * 2^(e - 63)
-    int s = e - 63;
-    if (s <= -64) return a;
-    if (s < 0) a.w[0] = n >> -s;
-    else {
-        int i = s >> 6, r = s & 63;
-        if (i < LIMBS) a.w[i] = n << r;
-        if (r && i + 1 < LIMBS) a.w[i + 1] = n >> (64 - r);
-    }
-    if (v < 0) negate(a);
-    return a;
-}
-static double number(Big a) {
-    bool minus = below_zero(a);
-    if (minus) negate(a);
-    int i = LIMBS - 1;
-    while (i > 0 && !a.w[i]) i--;
-    double v = i > 0 ? ldexp((double)a.w[i], 64 * i) + ldexp((double)a.w[i - 1], 64 * (i - 1)) : (double)a.w[0];
-    return minus ? -v : v;
-}
-static double between(const Big &a, const Big &b) { Big d = a; sub(d, b); return number(d); }
-static void cut_below(Big &a, int bit) {                            // a whole number of 2^bit
-    for (int i = 0; i < LIMBS && i * 64 < bit; i++) a.w[i] = bit >= (i + 1) * 64 ? 0 : a.w[i] & ~0ull << (bit - i * 64);
-}
-static Big shifted_down(const Big &a, int bit) {                    // keeps the sign
-    Big r;
-    u64 fill = below_zero(a) ? ~0ull : 0;
-    for (int i = 0; i < LIMBS; i++) {
-        int at = bit + i * 64;
-        r.w[i] = at >= LIMBS * 64 ? fill : bits64(a, at) | (at > (LIMBS - 1) * 64 && fill ? ~0ull << (LIMBS * 64 - at) : 0);
-    }
-    return r;
-}
+#include "long.h"
 
 // ── The state ───────────────────────────────────────────────────────────────────────────
 
 struct Stroke { Big a[3]; int64_t w[3]; double along[3], far, r; int sign, top; };     // a ball of radius r that went from a along w (2^62 long) for `far` steps. sign: 1 adds, -1 carves. top: its longest wave
 enum { MOST_STROKES = 16384, SHAPES = 4096, SHAPE_SLOTS = 16 };
-struct Shape { float u[3], bend; float w[3], f; float t0, low, high, r; int32_t e, top; float sign, soft; };
+struct Shape { float u[3], bend; float w[3], f; float t0, low, high, gap; int32_t e, top; float before, soft; };        // see shaders/make.comp
 struct Seen {                                                       // what was given to the chip for one camera
     Big at[3];
     int band, last, scale;
@@ -109,175 +37,56 @@ static struct {
     double ball_f;                                                  // the untouched land at the eye
     Stroke strokes[MOST_STROKES];
     int count;
-    struct Near { int i; double q[3], along, f, far; } near[SHAPES];     // the strokes that matter here. q: from the nearest point of its line to the eye
+    struct Near { int i; double q[3], along, f, far, before, after, gap; bool shows; } near[SHAPES];         // the strokes that matter here. q: from the nearest point of its line to the eye.
+                                                                    // before, after: the land at the eye without and with it. gap: f - before. shows: it is a part of the surface around the eye
     int nears;
     bool near_full;
+    int list[SHAPES], many, looked;                                 // the strokes that were near when all of them were looked through, how many there were then,
+    Big looked_at[3];                                               // where that was,
+    double room;                                                    // and how far the eye may go from there before another one can matter
+    uint8_t met[MOST_STROKES];                                      // does the tree on the chip know this stroke? 0: it is far too small to be seen, 1: it matters since a moment ago, 2: yes
+    bool meets;                                                     // some are at 1
+    double reach;                                                   // how far from the middle there may be stone, in radii of the moon
+    int until;                                                      // `land` and `k_pick` know only the strokes before this one: while a stroke is drawn, the finger feels the stone as it was before
     struct { int level, slot; Big corner[3]; } still[256];          // the nodes from the whole cosmos down to the moon and the sun
     int stills;
     uint32_t still_nodes[1024][4];
     int still_used;
 } d;
 
-// ── The waves ───────────────────────────────────────────────────────────────────────────
-
-static inline uint32_t dice(uint32_t x, uint32_t y, uint32_t z, uint32_t k) {           // chance() in shaders/relief.glsl, before it becomes a fraction
-    uint32_t h = x * 0x8da6b343u ^ y * 0xd8163841u ^ z * 0xcb1ab31fu ^ k * 0x9e3779b9u;
-    h ^= h >> 15; h *= 0x2c1b3c6du; h ^= h >> 13;
-    return h & 0xffffu;
-}
-static float size_of(int bit) {                                     // height of a wave / its length
-    int k = bit - UNIT;
-    if (k >= 22) return 0.012f;                                     // longer than 2 km: flatter
-    if (k >= 1) return 0.05f;
-    // Below a millimetre the same land goes on for ever, wave after wave. If each were as steep as the ones above, their slopes would add up without a limit and the ground
-    // would stand on its head some hundred steps deeper. So they get gentler, very slowly. And some sizes are rough and some are calm, so that no depth looks like the last one.
-    auto rough = [](int at) { return dice((uint32_t)at, 5u, 9u, 1234u) / 65535.0; };
-    double x = -k / 5.0, i = floor(x), f = x - i, mood = rough((int)i) * (1 - f) + rough((int)i + 1) * f;
-    return (float)(0.044 / sqrt(1 - k / 100.0) * (0.35 + 1.3 * mood));
-}
-struct Wave { double slope[3], height; };                           // height / 2^k
-static inline Wave wave(const uint32_t *c, const double *f, int bit) {
-    uint32_t k = (uint32_t)(bit - UNIT);
-    double v[8], u[3], du[3];
-    for (int i = 0; i < 8; i++) v[i] = dice(c[0] + (i & 1), c[1] + (i >> 1 & 1), c[2] + (i >> 2), k) * (2.0 / 65535) - 1;
-    for (int i = 0; i < 3; i++) { u[i] = f[i] * f[i] * (3 - 2 * f[i]); du[i] = 6 * f[i] * (1 - f[i]); }
-    double k1 = v[1] - v[0], k2 = v[2] - v[0], k3 = v[4] - v[0], k4 = v[0] - v[1] - v[2] + v[3], k5 = v[0] - v[2] - v[4] + v[6], k6 = v[0] - v[1] - v[4] + v[5],
-           k7 = -v[0] + v[1] + v[2] - v[3] + v[4] - v[5] - v[6] + v[7], s = d.size[bit];
-    return { { du[0] * (k1 + k4 * u[1] + k6 * u[2] + k7 * u[1] * u[2]) * s, du[1] * (k2 + k5 * u[2] + k4 * u[0] + k7 * u[2] * u[0]) * s, du[2] * (k3 + k6 * u[0] + k5 * u[1] + k7 * u[0] * u[1]) * s },
-             (v[0] + k1 * u[0] + k2 * u[1] + k3 * u[2] + k4 * u[0] * u[1] + k5 * u[1] * u[2] + k6 * u[2] * u[0] + k7 * u[0] * u[1] * u[2]) * s };
-}
-
-// The same height with as many digits as somebody deep below needs. A fraction is n words long, the highest first at [n - 1]. All of them are from 0 to 1.
-static void times(int n, const u64 *a, const u64 *b, u64 *out) {
-    u64 all[2 * LIMBS] = {};
-    for (int i = 0; i < n; i++) {
-        u128 c = 0;
-        for (int j = 0; j < n; j++) { c += (u128)a[i] * b[j] + all[i + j]; all[i + j] = (u64)c; c >>= 64; }
-        all[i + n] = (u64)c;
-    }
-    memcpy(out, all + n, (size_t)n * 8);
-}
-static int compare(int n, const u64 *a, const u64 *b) { for (int i = n - 1; i >= 0; i--) if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1; return 0; }
-static void plus(int n, u64 *a, const u64 *b) { u128 c = 0; for (int i = 0; i < n; i++) { c += (u128)a[i] + b[i]; a[i] = (u64)c; c >>= 64; } }
-static void minus(int n, u64 *a, const u64 *b) { u128 c = 1; for (int i = 0; i < n; i++) { c += (u128)a[i] + (u64)~b[i]; a[i] = (u64)c; c >>= 64; } }
-static void mix(int n, u64 *a, const u64 *b, const u64 *t) {        // a + (b - a) t
-    u64 gap[LIMBS];
-    bool up = compare(n, a, b) <= 0;
-    memcpy(gap, up ? b : a, (size_t)n * 8);
-    minus(n, gap, up ? a : b);
-    times(n, gap, t, gap);
-    if (up) plus(n, a, gap); else minus(n, a, gap);
-}
-// Adds wave `bit` at place p to `sum`, which counts in 2^unit steps.
-static void add_height(Big &sum, const Big *p, int bit, int unit) {
-    int n = (bit - unit + 24 + 63) / 64;
-    if (n > LIMBS) n = LIMBS;
-    if (n < 1) n = 1;
-    u64 u[3][LIMBS];
-    uint32_t c[3];
-    for (int i = 0; i < 3; i++) {
-        u64 f[LIMBS], g[LIMBS];
-        for (int j = 0; j < n; j++) f[j] = bits64(p[i], bit - 64 * (n - j));
-        c[i] = bits32(p[i], bit);
-        times(n, f, f, u[i]);
-        for (int j = 0; j < n; j++) g[j] = ~(f[j] >> 1 | (j + 1 < n ? f[j + 1] << 63 : 0));             // 3/4 - f/2: a quarter of 3 - 2f
-        g[n - 1] -= 1ull << 62;
-        times(n, u[i], g, u[i]);
-        for (int j = n - 1; j >= 0; j--) u[i][j] = u[i][j] << 2 | (j ? u[i][j - 1] >> 62 : 0);
-    }
-    u64 v[4][LIMBS] = {};
-    for (int i = 0; i < 4; i++) {                                   // corners are 16 bits long, so the first step needs no long product
-        uint32_t a = dice(c[0], c[1] + (i & 1), c[2] + (i >> 1), (uint32_t)(bit - UNIT)), b = dice(c[0] + 1, c[1] + (i & 1), c[2] + (i >> 1), (uint32_t)(bit - UNIT));
-        u64 gap = a < b ? b - a : a - b, step[LIMBS];
-        u128 carry = 0;
-        for (int j = 0; j < n; j++) { carry += (u128)u[0][j] * gap; step[j] = (u64)carry; carry >>= 64; }
-        for (int j = 0; j < n; j++) step[j] = step[j] >> 16 | (j + 1 < n ? step[j + 1] : (u64)carry) << 48;
-        v[i][n - 1] = (u64)a << 48;
-        if (a < b) plus(n, v[i], step); else minus(n, v[i], step);
-    }
-    mix(n, v[0], v[1], u[1]); mix(n, v[2], v[3], u[1]); mix(n, v[0], v[2], u[2]);
-    // v is (height / size + 1) / 2 * 65535 / 65536
-    u64 half[LIMBS] = {};
-    half[n - 1] = 0x7fff800000000000ull;
-    bool low = compare(n, v[0], half) < 0;
-    u64 m[LIMBS];
-    memcpy(m, low ? half : v[0], (size_t)n * 8);
-    minus(n, m, low ? v[0] : half);
-    u64 size = (u64)ldexp(2.0 * (double)d.size[bit] * (65536.0 / 65535.0), 64);
-    u128 carry = 0;
-    for (int j = 0; j < n; j++) { carry += (u128)m[j] * size; if (j) m[j - 1] = (u64)carry; else {} carry >>= 64; if (j == n - 1) m[j] = (u64)carry; }
-    // m is now one word too low: it was divided by 2^64 while it was multiplied
-    Big r = {};
-    int down = 64 * n - (bit - unit);                               // of the n words, so many bits are behind the point
-    for (int j = 0; j < LIMBS; j++) {
-        int at = down + 64 * j;
-        u64 x = 0;
-        int i = at >> 6, s = at & 63;
-        if (i < n) x = m[i] >> s | (s && i + 1 < n ? m[i + 1] << (64 - s) : 0);
-        r.w[j] = x;
-    }
-    if (low) negate(r);
-    add(sum, r);
-}
-
-// |q| - r, exact to 2^unit steps. q and r are whole numbers of that size.
-static Big ball_height(const Big *q, const Big &r) {
-    Big y;
-    double guess;
-    u64 square[2 * LIMBS] = {};
-    double v[3];
-    for (int i = 0; i < 3; i++) {
-        Big a = q[i];
-        v[i] = number(a);
-        if (below_zero(a)) negate(a);
-        u128 over = 0;
-        u64 one[2 * LIMBS] = {};
-        for (int j = 0; j < LIMBS; j++) {
-            if (!a.w[j]) continue;
-            u128 c = 0;
-            for (int k = 0; k < LIMBS; k++) { c += (u128)a.w[j] * a.w[k] + one[j + k]; one[j + k] = (u64)c; c >>= 64; }
-            one[j + LIMBS] = (u64)c;
-        }
-        for (int j = 0; j < 2 * LIMBS; j++) { over += (u128)square[j] + one[j]; square[j] = (u64)over; over >>= 64; }
-    }
-    guess = length(v);
-    y = whole(guess);
-    for (int go = 0; go < 60; go++) {                               // each round brings 50 more bits
-        u64 mine[2 * LIMBS] = {};
-        for (int j = 0; j < LIMBS; j++) {
-            if (!y.w[j]) continue;
-            u128 c = 0;
-            for (int k = 0; k < LIMBS; k++) { c += (u128)y.w[j] * y.w[k] + mine[j + k]; mine[j + k] = (u64)c; c >>= 64; }
-            mine[j + LIMBS] = (u64)c;
-        }
-        bool more = compare(2 * LIMBS, square, mine) >= 0;
-        u64 rest[2 * LIMBS];
-        memcpy(rest, more ? square : mine, sizeof rest);
-        minus(2 * LIMBS, rest, more ? mine : square);
-        int i = 2 * LIMBS - 1;
-        while (i > 0 && !rest[i]) i--;
-        // rest / (2 guess), without a number that is too large for a double
-        int e;
-        double g = frexp(guess, &e), top = (double)rest[i] + (i ? ldexp((double)rest[i - 1], -64) : 0), step = ldexp(top / (2 * g), 64 * i - e);
-        if (step < 0.75) break;
-        Big s = whole(step < 1 ? 1 : step);
-        if (more) add(y, s); else sub(y, s);
-    }
-    sub(y, r);
-    return y;
-}
+#include "waves.h"
 
 // ── What the chip gets ──────────────────────────────────────────────────────────────────
 
 static void put(int64_t offset, const void *from, int64_t n) { k_write(DEEP, offset, (Bytes){ (uint8_t *)from, n }); }
 
+enum { SHOWN = 64 };                                                // so many strokes can meet in one place, and each of them is exact
 static double soft_of(double r) { return 0.12 * r; }                // so wide is the rounded edge where a stroke meets the rest
 static double join(double a, double b, double soft) {               // the smaller one, with a rounded edge
     double h = soft - fabs(a - b);
     double m = a < b ? a : b;
-    return h > 0 ? m - h * h / (4 * soft) : m;
+    return h > 0 ? m - h * (h / (4 * soft)) : m;                    // in this order: the square would not fit into a double
 }
 
+// The same for places near the eye, where the numbers of the two would only differ behind the last digit: near a rounded edge of a groove, the land is 0 and they are not. At the eye the
+// second is `gap` more than the first. How much does the joined one change on a way on which they change by e and g?
+static double joined(double gap, double e, double g, double soft) {
+    double way = g - e, now = gap + way, h0 = soft - fabs(gap), h = soft - fabs(now);
+    if (h0 > 0 && h > 0) return 0.5 * (e + g) - 0.25 * way * ((2 * gap + way) / soft);
+    double m = now < 0 ? (gap < 0 ? g : g + gap) : gap < 0 ? e - gap : e;
+    if (h0 > 0) m += h0 * (h0 / (4 * soft));
+    if (h > 0) m -= h * (h / (4 * soft));
+    return m;
+}
+static double joined_land(const Stroke &s, double land, double own) { return s.sign > 0 ? join(land, own, soft_of(s.r)) : -join(-land, -own, soft_of(s.r)); }
+static double joined(const Stroke &s, double gap, double e, double g) { return s.sign > 0 ? joined(gap, e, g, soft_of(s.r)) : -joined(-gap, -e, -g, soft_of(s.r)); }
+
+static inline double grown(const double *u, double bend, const double *x) {             // |q + x| - |q|, for u = q / |q| and bend = 1 / |q|
+    double m = most(x);
+    if (m == 0) return 0;
+    double y[3] = { x[0] / m, x[1] / m, x[2] / m }, b = bend * m, a = 2 * dot(u, y) + b * dot(y, y), in = 1 + b * a;
+    return m * a / (1 + sqrt(in > 0 ? in : 0));
+}
 // The stroke seen from the eye at p: q, how far along its line, and its own land there, without the waves.
 static double from_stroke(const Stroke &s, const Big *p, double *q, double *along, double *beyond) {
     double v[3];
@@ -288,7 +97,7 @@ static double from_stroke(const Stroke &s, const Big *p, double *q, double *alon
     *beyond = h - on;
     return length(q) - s.r;
 }
-static double exact_stroke(const Stroke &s, const Big *p, int unit, const Big &waves) {         // the same with waves, however little is left
+static Big exact_stroke(const Stroke &s, const Big *p, int unit, const Big &waves) {            // the same with waves, however little is left, in 2^unit steps
     Big v[3], h = {};
     for (int i = 0; i < 3; i++) { v[i] = p[i]; sub(v[i], s.a[i]); }
     if (s.far > 0) {
@@ -319,11 +128,119 @@ static double exact_stroke(const Stroke &s, const Big *p, int unit, const Big &w
     Big out = ball_height(v, shifted_down(whole(s.r), unit));
     if (s.sign < 0) negate(out);
     sub(out, waves);
-    return ldexp(number(out), unit);
+    return out;
+}
+static Big exact_join(const Stroke &s, Big a, Big b, int unit) {    // `join` in whole numbers. Near the edge it is (a + b) / 2 - soft / 4 - (a - b)^2 / (4 soft)
+    double soft = ldexp(soft_of(s.r), -unit);
+    if (s.sign < 0) { negate(a); negate(b); }
+    Big gap = b;
+    sub(gap, a);
+    double g = number(gap);
+    if (fabs(g) >= soft) a = g < 0 ? b : a;
+    else {
+        if (g < 0) negate(gap);
+        int e;
+        u64 m = (u64)ldexp(frexp(soft, &e), 64), rest = 0, all[2 * LIMBS + 1] = {};      // soft = m 2^(e - 64)
+        for (int i = 0; i < LIMBS; i++) {
+            u128 c = 0;
+            for (int j = 0; j < LIMBS; j++) { c += (u128)gap.w[i] * gap.w[j] + all[1 + i + j]; all[1 + i + j] = (u64)c; c >>= 64; }
+            all[1 + i + LIMBS] = (u64)c;
+        }
+        for (int i = 2 * LIMBS; i >= 0; i--) { u128 v = (u128)rest << 64 | all[i]; all[i] = (u64)(v / m); rest = (u64)(v % m); }
+        Big square;
+        int down = e + 2;                                           // gap^2 2^64 / m, and what is left of 4 soft
+        for (int i = 0; i < LIMBS; i++) {
+            int at = down + 64 * i, k = at >> 6, r = at & 63;
+            square.w[i] = k > 2 * LIMBS ? 0 : all[k] >> r | (r && k < 2 * LIMBS ? all[k + 1] << (64 - r) : 0);
+        }
+        add(a, b);
+        a = shifted_down(a, 1);
+        sub(a, whole(soft / 4));
+        sub(a, square);
+    }
+    if (s.sign < 0) negate(a);
+    return a;
 }
 
-// Everything about the land at place p. `unit`: exact to 2^unit steps.
-static double look(const Big *p, int unit) {
+// Long numbers take long: 2 milliseconds at the very bottom. But the eye moves in small steps. So what was worked out with them at one place serves for the places around it:
+// from there on, the ball and the short waves are worked out with plain numbers, and waves that are very long on that way are straight. The nearer the stone comes, the more digits
+// are missing, and then, some hundred times nearer, the long numbers are asked again. Nothing adds up: it always counts from the place where all was exact.
+static struct {
+    bool fine, land;
+    Big at[3];
+    int unit, least;
+    double f, q[3], total[3], height[LONGEST + 1], lean[LONGEST + 1][3];             // total: the slope of all waves together
+    struct { int i; double f, q[3], beyond, before, gap, after; } stroke[SHOWN];      // in their order
+    int strokes;
+} known;
+static double heights[LONGEST + 1];                                 // of each wave, where `look` is now
+// The land and these strokes at p, exact to 2^need steps. False: too far from the known place.
+struct Told { double f, gap, after; };
+static bool from_known(const Big *p, int need, bool land, const int *exact, int exacts, Told *told) {
+    if (!known.fine || known.unit > need - 2 || (land && !known.land)) return false;
+    double v[3];
+    for (int i = 0; i < 3; i++) v[i] = between(p[i], known.at[i]);
+    double way = length(v);
+    int e = 0;
+    frexp(way, &e);
+    int from = way > 0 ? e + 26 : 0;                                // from this wave on they are straight. In the middle between two mistakes: a bend that is left out, and too few digits
+    if (from > LONGEST + 1) from = LONGEST + 1;
+    if (from - 56 > need) return false;
+    if (from < d.least) from = d.least;
+    if (from < known.least) from = known.least;
+    auto change = [&](int top) {                                    // of all waves up to this one together
+        double all = 0;
+        for (int k = d.least; k < from && k <= top; k++) all += k < known.least ? heights[k] : heights[k] - known.height[k];
+        for (int k = known.least; k < d.least && k <= top; k++) all -= known.height[k];
+        if (top >= from) { const double *a = from > known.least ? known.lean[from - 1] : known.total; for (int i = 0; i < 3; i++) all += (a[i] - known.lean[top][i]) * v[i]; }
+        return all;
+    };
+    auto farther = [](const double *q, const double *x) { double l = length(q), u[3] = { q[0] / l, q[1] / l, q[2] / l }; return grown(u, 1 / l, x); };
+    // One after the other, as in `look`. at: the land there, now: here, changed: now - at, but with all digits
+    double changed = land ? farther(known.q, v) - change(LONGEST) : 0, at = known.f, now = land ? at + changed : d.ball_f, ball = now;
+    bool all_digits = land;
+    for (int i = 0, j = 0, e2 = 0; e2 < exacts; i++) {
+        const auto &n = d.near[i];
+        const Stroke &s = d.strokes[n.i];
+        if (exact[e2] != i) {
+            double with = joined_land(s, now, n.f);
+            if (with != now) { now = with; all_digits = false; }
+            continue;
+        }
+        while (j < known.strokes && known.stroke[j].i != n.i) j++;
+        if (j == known.strokes) return false;
+        const auto &o = known.stroke[j];
+        if ((o.beyond > 0) != (n.far > 0) || (o.beyond < 0) != (n.far < 0)) return false;      // it was beside the line, now it is beyond its end
+        double x[3], on = n.far == 0 ? dot(v, s.along) : 0;
+        for (int k = 0; k < 3; k++) x[k] = v[k] - s.along[k] * on;
+        double own = s.sign * farther(o.q, x) - change(s.top > LONGEST ? LONGEST : s.top);
+        if (!all_digits || at != o.before) changed = now - o.before;
+        told[e2].f = o.f + own;
+        told[e2].gap = o.gap + (own - changed);
+        changed = joined(s, o.gap, changed, own);
+        told[e2].after = now = o.after + changed;
+        at = o.after; all_digits = true; e2++;
+    }
+    if (land) d.ball_f = ball;
+    return true;
+}
+static double smallest(double a, double b) { return a < b ? a : b; }
+// Which strokes may matter at p? All of them are only looked through again when the eye has gone so far that another one may have come near.
+static void look_around(const Big *p) {
+    double v[3], q[3], along, beyond;
+    for (int i = 0; i < 3; i++) v[i] = between(p[i], d.looked_at[i]);
+    if (d.looked < 0 || length(v) > 0.99 * d.room) { d.looked = 0; d.many = 0; d.room = INFINITY; d.near_full = false; for (int i = 0; i < 3; i++) d.looked_at[i] = p[i]; }
+    for (; d.looked < d.count; d.looked++) {                        // also: the new ones
+        const Stroke &s = d.strokes[d.looked];
+        double f = from_stroke(s, d.looked_at, q, &along, &beyond);
+        if (f > s.r * 4000) { d.room = smallest(d.room, f - s.r * 4000); d.met[d.looked] = 0; }
+        else if (d.many < SHAPES - 1) d.list[d.many++] = d.looked;
+        else d.near_full = true;
+    }
+}
+
+// Everything about the land at place p: all waves from 2^(unit + 4) steps on, and how high p is above it, exact to 2^need steps.
+static double look(const Big *p, int unit, int need) {
     d.least = unit + 4 < 1 ? 1 : unit + 4;
     double q[3];
     for (int i = 0; i < 3; i++) q[i] = between(p[i], d.middle[i]);
@@ -333,7 +250,7 @@ static double look(const Big *p, int unit) {
     for (int k = d.least; k <= LONGEST; k++) {
         for (int i = 0; i < 3; i++) { d.cell[k][i] = bits32(p[i], k); d.part[k][i] = (double)bits64(p[i], k - 64) * 0x1p-64; if (d.part[k][i] >= 1) d.part[k][i] = 1 - 0x1p-53; }
         Wave w = wave(d.cell[k], d.part[k], k);
-        all += ldexp(w.height, k);
+        all += heights[k] = ldexp(w.height, k);
         d.sum[k] = all;
         for (int i = 0; i < 3; i++) d.lean[k][i] = w.slope[i];
     }
@@ -341,44 +258,93 @@ static double look(const Big *p, int unit) {
     for (int k = LONGEST; k >= d.least; k--) for (int i = 0; i < 3; i++) { double own = d.lean[k][i]; d.lean[k][i] = lean[i]; lean[i] += own; }
 
     // Which strokes matter? Those that are not far smaller than a pixel. For some of them, and for the land, a double has too few digits.
+    look_around(p);
     d.nears = 0;
-    d.near_full = false;
-    bool exact_land = fabs(high) < r * 0.5 && fabs(high - all) < r * 0x1p-20;
-    int exact[64], exacts = 0;
-    for (int i = 0; i < d.count; i++) {
+    for (int j = 0; j < d.many; j++) {
+        int i = d.list[j];
         const Stroke &s = d.strokes[i];
         double v[3], along, beyond, f = from_stroke(s, p, v, &along, &beyond);
-        if (f > s.r * 4000) continue;                               // smaller than half a pixel
-        if (d.nears == SHAPES) { d.near_full = true; break; }
+        if (f > s.r * 4000) { d.met[i] = 0; continue; }             // smaller than half a pixel
+        if (!d.met[i]) { d.met[i] = 1; d.meets = true; }
         auto &n = d.near[d.nears];
         n.i = i; memcpy(n.q, v, sizeof v); n.along = along; n.far = beyond;
         n.f = s.sign * f - (s.top >= d.least ? d.sum[s.top > LONGEST ? LONGEST : s.top] : 0);
-        if (fabs(n.f) < 0x1p-24 * s.r && exacts < 64) exact[exacts++] = d.nears;
         d.nears++;
     }
     d.ball_f = high - all;
-    if (exact_land || exacts) {
-        Big sum = {};
+    // One after the other, they change the land.
+    double f = d.ball_f;
+    for (int i = 0; i < d.nears; i++) { auto &n = d.near[i]; n.before = f; n.gap = n.f - f; n.after = f = joined_land(d.strokes[n.i], f, n.f); }
+
+    // For which of them does a double have too few digits? From the last one back: which are a part of the surface around the eye? Where one hides all that was before, that only shows at
+    // the distance `from`, and has to be right only as far as one sees from there.
+    int exact[SHOWN], exacts;
+    bool exact_land;
+    auto choose = [&](double margin, double digits) {
+        double from = fabs(f);
+        exacts = 0;
+        for (int i = d.nears - 1; i >= 0; i--) {
+            auto &n = d.near[i];
+            const Stroke &s = d.strokes[n.i];
+            double gap = s.sign * n.gap, edge = margin * soft_of(s.r);
+            n.shows = gap <= edge;
+            if (!n.shows) continue;                                 // it does not reach here
+            if (from < digits * s.r && exacts < SHOWN) exact[exacts++] = i;
+            if (gap < -edge && from < -gap) from = -gap;
+        }
+        for (int i = 0; i < exacts / 2; i++) { int j = exact[i]; exact[i] = exact[exacts - 1 - i]; exact[exacts - 1 - i] = j; }
+        exact_land = fabs(high) < r * 0.5 && from < r * 16 * digits;
+    };
+    choose(1.05, 0x1p-24);
+    if (!exact_land && !exacts) return f;
+    static Told told[SHOWN];
+    if (!from_known(p, need, exact_land, exact, exacts, told)) {
+        choose(1.2, 0x1p-22);                                       // some more, so that they are known when the eye comes nearer
+        Big sum = {}, ball = {};
+        static Big own[SHOWN];
         for (int k = d.least; k <= LONGEST; k++) {
             add_height(sum, p, k, unit);
             for (int e = 0; e < exacts; e++) {
-                auto &n = d.near[exact[e]];
-                const Stroke &s = d.strokes[n.i];
-                if ((s.top < d.least ? d.least : s.top > LONGEST ? LONGEST : s.top) == k) n.f = exact_stroke(s, p, unit, s.top < d.least ? Big{} : sum);
+                const Stroke &s = d.strokes[d.near[exact[e]].i];
+                if ((s.top < d.least ? d.least : s.top > LONGEST ? LONGEST : s.top) == k) own[e] = exact_stroke(s, p, unit, s.top < d.least ? Big{} : sum);
             }
         }
         if (exact_land) {
             Big v[3];
             for (int i = 0; i < 3; i++) { v[i] = p[i]; sub(v[i], d.middle[i]); v[i] = shifted_down(v[i], unit); }
-            Big h = ball_height(v, shifted_down(whole(r), unit));
-            sub(h, sum);
-            d.ball_f = ldexp(number(h), unit);
+            ball = ball_height(v, shifted_down(whole(r), unit));
+            sub(ball, sum);
+            d.ball_f = ldexp(number(ball), unit);
+        } else ball = whole(ldexp(d.ball_f, -unit));
+        known.fine = true; known.land = exact_land; known.unit = unit; known.least = d.least; known.f = d.ball_f; known.strokes = exacts;
+        for (int i = 0; i < 3; i++) { known.at[i] = p[i]; known.q[i] = q[i]; known.total[i] = lean[i]; }
+        memcpy(known.height + d.least, heights + d.least, (size_t)(LONGEST - d.least + 1) * sizeof *heights);
+        memcpy(known.lean + d.least, d.lean + d.least, (size_t)(LONGEST - d.least + 1) * sizeof *d.lean);
+        for (int i = 0, e = 0; e < exacts; i++) {
+            const auto &n = d.near[i];
+            const Stroke &s = d.strokes[n.i];
+            double before = ldexp(number(ball), unit);
+            if (exact[e] != i) {
+                double with = joined_land(s, before, n.f);
+                if (with != before) add(ball, whole(ldexp(with - before, -unit)));
+                continue;
+            }
+            auto &o = known.stroke[e];
+            o.i = n.i; o.beyond = n.far; memcpy(o.q, n.q, sizeof o.q);
+            o.before = before; o.f = told[e].f = ldexp(number(own[e]), unit); o.gap = told[e].gap = ldexp(between(own[e], ball), unit);
+            ball = exact_join(s, ball, own[e], unit);
+            o.after = told[e].after = ldexp(number(ball), unit);
+            e++;
         }
     }
-    double f = d.ball_f;
-    for (int i = 0; i < d.nears; i++) {
-        const Stroke &s = d.strokes[d.near[i].i];
-        f = s.sign > 0 ? join(f, d.near[i].f, soft_of(s.r)) : -join(-f, -d.near[i].f, soft_of(s.r));
+    // All of them once more, around those that are exact now
+    f = d.ball_f;
+    for (int i = 0, e = 0; i < d.nears; i++) {
+        auto &n = d.near[i];
+        n.before = f;
+        if (e < exacts && exact[e] == i) { n.f = told[e].f; n.gap = told[e].gap; f = told[e++].after; }
+        else { n.gap = n.f - f; f = joined_land(d.strokes[n.i], f, n.f); }
+        n.after = f;
     }
     return f;
 }
@@ -396,7 +362,7 @@ static void refresh(void) {
     int unit = s.scale - 20;
     for (int go = 0; go < 80; go++) {
         if (unit < 0) unit = 0;
-        f = look(d.eye, unit);
+        f = look(d.eye, unit, unit + 14);
         far = fabs(f);
         if (far > ldexp(1, unit + 22) || unit == 0) break;
         unit -= 24;
@@ -408,7 +374,7 @@ static void refresh(void) {
     s.scale = floor_log2(far) - 12;
     s.far = far;
     for (int i = 0; i < 3; i++) { s.at[i] = d.eye[i]; cut_below(s.at[i], s.band * BAND); }
-    s.f = look(s.at, s.band * BAND - 24 < 0 ? 0 : s.band * BAND - 24);
+    s.f = look(s.at, s.band * BAND - 24 < 0 ? 0 : s.band * BAND - 24, s.scale - 6 < 0 ? 0 : s.scale - 6);
     for (int i = 0; i < 3; i++) { s.ball[0][i] = between(s.at[i], d.middle[i]) / ldexp(RADIUS, UNIT); s.ball[1][i] = between(s.at[i], d.sun[i]) / ldexp(SUN_RADIUS, UNIT); }
 }
 
@@ -450,8 +416,9 @@ extern "C" void k_eye_put(int32_t slot) {                           // tells the
     }
     put(DEEP_AT + (int64_t)slot * DEEP_SLOT + from * 64, out + from * 16, (to_band - from + 1) * 64);
     static float waves[LONGEST + 1][4];
+    memset(waves[d.least - 1], 0, 16);                              // a stroke whose waves are all shorter looks here
     for (int k = d.least; k <= LONGEST; k++) { for (int i = 0; i < 3; i++) waves[k][i] = (float)d.lean[k][i]; waves[k][3] = (float)ldexp(d.sum[k], -k); }
-    put(DEEP_AT + (int64_t)slot * DEEP_SLOT + BANDS * 64 + (int64_t)d.least * 16, waves[d.least], (LONGEST - d.least + 1) * 16);
+    put(DEEP_AT + (int64_t)slot * DEEP_SLOT + BANDS * 64 + (int64_t)(d.least - 1) * 16, waves[d.least - 1], (LONGEST - d.least + 2) * 16);
 
     // The bands above the moon hold only a few nodes that never change: which of them are around the eye?
     static uint32_t top[96];
@@ -489,14 +456,16 @@ extern "C" void k_eye_put(int32_t slot) {                           // tells the
         o.e = floor_log2(way > t.r ? way : t.r);
         for (int k = 0; k < 3; k++) { o.u[k] = (float)(n.q[k] / way); o.w[k] = (float)t.along[k]; }
         o.bend = (float)(ldexp(1, o.e) / way);
-        o.f = bounded(ldexp(n.f, -s.scale));
+        o.f = bounded(ldexp(n.f, -s.scale)); o.before = bounded(ldexp(n.before, -s.scale)); o.gap = bounded(ldexp(n.gap, -o.e));
         o.t0 = bounded(ldexp(n.far, -o.e)); o.low = bounded(ldexp(-n.along, -o.e)); o.high = bounded(ldexp(t.far - n.along, -o.e));
-        o.r = (float)ldexp(t.r, -o.e);
         o.top = t.top > LONGEST ? LONGEST : t.top < d.least - 1 ? d.least - 1 : t.top;
-        o.sign = (float)t.sign;
-        o.soft = (float)ldexp(soft_of(t.r), -o.e);
+        if (n.shows) o.top |= 1 << 16;
+        o.soft = (float)(t.sign * ldexp(soft_of(t.r), -o.e));
     }
-    if (d.nears) k_write(SHAPES_AT, (int64_t)s.first * (int64_t)sizeof(Shape), (Bytes){ (uint8_t *)shapes, (int64_t)d.nears * (int64_t)sizeof(Shape) });
+    if (d.nears) {                                                  // one more, for the land after the last stroke
+        shapes[d.nears].before = bounded(ldexp(d.near[d.nears - 1].after, -s.scale));
+        k_write(SHAPES_AT, (int64_t)s.first * (int64_t)sizeof(Shape), (Bytes){ (uint8_t *)shapes, (int64_t)(d.nears + 1) * (int64_t)sizeof(Shape) });
+    }
 }
 
 // What the picture needs to know about a camera. See `Eye` in src/rays.goose.
@@ -514,6 +483,12 @@ extern "C" double k_eye_info(int32_t slot, int32_t what) {       // slot -1: whe
         case 11: return s.first;
         case 12: return ldexp(s.f, -(UNIT + 11));
         case 13: return ldexp(1, s.scale - s.band * BAND);
+        case 15: {                                                  // so many strokes make a rounded edge right here
+            int n = 0;
+            for (int i = 0; i < d.nears; i++) n += d.near[i].shows && fabs(d.near[i].gap) < 0.8 * soft_of(d.strokes[d.near[i].i].r);
+            return n;
+        }
+        case 14: return d.reach > 1.003 ? d.reach : 1.003;          // no stone is farther from the middle of the moon than this, in radii
     }
     return 0;
 }
@@ -571,13 +546,8 @@ extern "C" double k_ground(double x, double y, double z, double ux, double uy, d
 
 // ── What is where ───────────────────────────────────────────────────────────────────────
 
-static inline double grown(const double *u, double bend, const double *x) {             // |q + x| - |q|, for u = q / |q| and bend = 1 / |q|
-    double m = most(x);
-    if (m == 0) return 0;
-    double y[3] = { x[0] / m, x[1] / m, x[2] / m }, b = bend * m, a = 2 * dot(u, y) + b * dot(y, y), in = 1 + b * a;
-    return m * a / (1 + sqrt(in > 0 ? in : 0));
-}
 // The land at x steps from the eye, with all waves from 2^fine steps on. The same rule as in shaders/make.comp.
+static int on_way[SHAPES], ways;                                    // the strokes near the line that is looked along, of d.near
 static double land(const double *x, int fine) {
     const Seen &s = d.here;
     double r = length(x);
@@ -596,29 +566,34 @@ static double land(const double *x, int fine) {
         height[k] = all;
     }
     double before = fine > d.least ? d.sum[fine - 1] : 0, way = length(s.ball[0]), u[3] = { s.ball[0][0] / way, s.ball[0][1] / way, s.ball[0][2] / way };
-    double f = d.ball_f + d.sum[longest] - before + grown(u, 1 / (way * ldexp(RADIUS, UNIT)), x) - dot(d.lean[longest], x) - all;
-    for (int i = 0; i < d.nears; i++) {
-        const auto &n = d.near[i];
+    // f = `at` + e: the land at the eye, and how much it changes on the way to x
+    double at = d.ball_f, e = d.sum[longest] - before + grown(u, 1 / (way * ldexp(RADIUS, UNIT)), x) - dot(d.lean[longest], x) - all;
+    for (int i = 0; i < ways; i++) {
+        const auto &n = d.near[on_way[i]];
         const Stroke &t = d.strokes[n.i];
         double h = dot(t.along, x) + n.far, low = -n.along, high = t.far - n.along, y[3], q = length(n.q);
         h = h < low ? low : h > high ? high : h;
         for (int k = 0; k < 3; k++) y[k] = x[k] - t.along[k] * h;
         double v[3] = { n.q[0], n.q[1], n.q[2] };
         if (q > 0) for (int k = 0; k < 3; k++) v[k] /= q;
-        double g = n.f + t.sign * (q > 0 ? grown(v, 1 / q, y) : length(y));
+        double g = t.sign * (q > 0 ? grown(v, 1 / q, y) : length(y));
         int top = t.top > LONGEST ? LONGEST : t.top;
         if (top >= fine) {
             int cut = top < longest ? top : longest;
             g += d.sum[cut] - before - height[cut];
             if (top > longest) for (int k = 0; k < 3; k++) g -= (d.lean[longest][k] - d.lean[top][k]) * x[k];
         } else if (top >= d.least) g += d.sum[top];
-        f = t.sign > 0 ? join(f, g, soft_of(t.r)) : -join(-f, -g, soft_of(t.r));
+        if (at != n.before) e += at - n.before;                     // strokes were left out that change something at the eye and nothing here
+        e = joined(t, n.gap, e, g);
+        at = n.after;
     }
-    return f;
+    return at + e;
 }
 extern "C" double k_land(double x, double y, double z, double fine) {                    // metres from the eye; metres above the land. fine: the shortest wave that counts
     refresh();
     double v[3] = { steps(x), steps(y), steps(z) };
+    ways = 0;
+    for (int i = 0; i < d.nears && d.near[i].i < d.until; i++) on_way[ways++] = i;
     return ldexp(land(v, floor_log2(steps(fine))), -(UNIT + 11));
 }
 // How far is the stone in this direction (a unit vector)? Metres, from the eye. Below 0: there is none. pixel: how large one is at 1 m.
@@ -627,7 +602,7 @@ extern "C" double k_pick(double x, double y, double z, double pixel) {
     const Seen &s = d.here;
     double u[3] = { x, y, z }, near = s.far, t = near * 0.05, was = 0, limit = (length(s.ball[0]) + 1.1) * ldexp(RADIUS, UNIT);
     // From space: begin where the way meets the moon
-    double b = dot(s.ball[0], u), c = dot(s.ball[0], s.ball[0]) - 1.02 * 1.02;
+    double b = dot(s.ball[0], u), out = d.reach > 1.02 ? d.reach : 1.02, c = dot(s.ball[0], s.ball[0]) - out * out;
     if (c > 0) {
         if (length(s.ball[0]) > 1e6) return -1;
         double in = b * b - c;
@@ -635,9 +610,20 @@ extern "C" double k_pick(double x, double y, double z, double pixel) {
         double first = (-b - sqrt(in)) * ldexp(RADIUS, UNIT);
         if (first > t) t = first;
     }
+    // Only strokes that the line can meet
+    ways = 0;
+    for (int i = 0; i < d.nears && d.near[i].i < d.until; i++) {
+        const auto &n = d.near[i];
+        const Stroke &q = d.strokes[n.i];
+        double c1[3], ahead, wide = 0.5 * q.far + 1.4 * q.r;
+        for (int k = 0; k < 3; k++) c1[k] = q.along[k] * (0.5 * q.far - n.along) - n.q[k];         // from the eye to its middle
+        ahead = dot(c1, u);
+        for (int k = 0; k < 3; k++) c1[k] -= u[k] * ahead;
+        if (n.shows || (ahead > -wide && length(c1) < wide)) on_way[ways++] = i;
+    }
     double v[3];
     bool inside = s.f < 0;
-    for (int i = 0; i < 400 && t < limit; i++) {
+    for (int i = 0; i < 4000 && t < limit; i++) {
         for (int k = 0; k < 3; k++) v[k] = u[k] * t;
         double f = land(v, floor_log2(pixel * t) + 1);
         if (inside && f > 0) inside = false;
@@ -657,139 +643,7 @@ extern "C" double k_pick(double x, double y, double z, double pixel) {
     return -1;
 }
 
-// ── Strokes ─────────────────────────────────────────────────────────────────────────────
-
-extern "C" int32_t k_strokes(void) { return d.count; }
-extern "C" bool k_strokes_full(void) { return d.near_full || d.count == MOST_STROKES; }
-extern "C" void k_strokes_clear(void) { d.count = 0; d.moved = true; }
-// A mark is a place that is kept: the start of the last stroke. Strokes are counted from it in eighths of their own radius, so what is saved is exactly what was made.
-static Big mark[3];
-extern "C" void k_mark_middle(void) { for (int i = 0; i < 3; i++) mark[i] = d.middle[i]; }
-extern "C" double k_mark_from_eye(int32_t axis) { return ldexp(between(mark[axis], d.eye[axis]), -(UNIT + 11)); }
-// The place x metres from the eye, in whole numbers of 2^bit steps from the mark: up to 1024 bits, as bytes (lowest first, two's complement, as few as possible).
-extern "C" int32_t k_mark_way(int32_t axis, double x, int32_t bit, uint8_t *out, int32_t room) {
-    refresh();
-    Big a = d.here.at[axis];
-    add(a, whole(steps(x)));
-    sub(a, mark[axis]);
-    if (bit > 0) add(a, power(bit - 1));                             // the nearest one
-    a = shifted_down(a, bit);
-    int n = LIMBS * 8;
-    uint8_t *b = (uint8_t *)a.w, fill = below_zero(a) ? 255 : 0;
-    while (n > 1 && b[n - 1] == fill && (b[n - 2] ^ fill) < 128) n--;
-    if (n > room) return 0;
-    memcpy(out, b, (size_t)n);
-    return n;
-}
-extern "C" void k_mark_go(int32_t axis, int32_t bit, const uint8_t *from, int32_t n) {
-    Big a;
-    uint8_t *b = (uint8_t *)a.w;
-    if (n < 1 || n > LIMBS * 8) return;
-    memset(b, from[n - 1] & 128 ? 255 : 0, sizeof a);
-    memcpy(b, from, (size_t)n);
-    Big r = {};                                                     // shifted up
-    for (int i = 0; i < LIMBS; i++) r.w[i] = bits64(a, i * 64 - bit);
-    add(mark[axis], r);
-}
-// One piece of a stroke: a ball of radius (8 + size) / 8 * 2^bit steps goes from one place to another. Both are counted from the mark, in 2^(bit - 3) steps.
-extern "C" bool k_stroke(int32_t sign, int32_t bit, int32_t size, const int32_t *from, const int32_t *to) {
-    if (d.count == MOST_STROKES || bit < 8 || bit > UNIT + 40) return false;
-    Stroke &s = d.strokes[d.count];
-    double v[3];
-    for (int i = 0; i < 3; i++) {
-        s.a[i] = mark[i];
-        add(s.a[i], whole(ldexp(from[i], bit - 3)));
-        v[i] = (double)to[i] - from[i];
-    }
-    double far = sqrt(dot(v, v));
-    s.far = trunc(ldexp(far, bit - 3));
-    for (int i = 0; i < 3; i++) { double u = far > 0 ? v[i] / far : 0; s.w[i] = (int64_t)(u * 0x1p62); s.along[i] = (double)s.w[i] * 0x1p-62; }
-    s.r = ldexp(8 + size, bit - 3);
-    s.sign = sign < 0 ? -1 : 1;
-    s.top = floor_log2(s.r) - 2;
-    d.count++;
-    d.moved = true;
-    return true;
-}
-extern "C" double k_steps_in_metre(void) { return UNIT + 11; }      // as a power of 2
-
-// What has changed since stroke `from`, for the chip: a ball around all of it, from the eye. what: 0 to 2: metres, 3: its radius with all edges.
-extern "C" double k_changed(int32_t from, int32_t what) {
-    refresh();
-    const Seen &s = d.here;
-    double low[3], high[3];
-    for (int i = from; i < d.count; i++) {
-        const Stroke &t = d.strokes[i];
-        double all = t.r * 1.2 + soft_of(t.r);
-        for (int k = 0; k < 3; k++) {
-            double a = between(t.a[k], s.at[k]), b = a + t.along[k] * t.far, l = (a < b ? a : b) - all, h = (a > b ? a : b) + all;
-            if (i == from || l < low[k]) low[k] = l;
-            if (i == from || h > high[k]) high[k] = h;
-        }
-    }
-    if (from >= d.count) return 0;
-    if (what < 3) return ldexp(0.5 * (low[what] + high[what]), -(UNIT + 11));
-    double half[3] = { 0.5 * (high[0] - low[0]), 0.5 * (high[1] - low[1]), 0.5 * (high[2] - low[2]) };
-    return ldexp(most(half), -(UNIT + 11));                         // half the side of a cube that holds it
-}
-// The same cube for the chip: written into the slot of the newest camera. Gives back the band it lies in, or -1.
-extern "C" int32_t k_changed_put(int32_t from) {
-    const Seen &s = d.seen[d.newest];
-    if (from >= d.count) return -1;
-    double half = steps(k_changed(from, 3)), at[3];
-    for (int i = 0; i < 3; i++) at[i] = steps(k_changed(from, i));
-    double far = most(at) + half;
-    int band = s.band;
-    while (band < BANDS - 1 && ldexp(1, band * BAND + 27) < far) band++;
-    if (band > s.last) return -1;
-    float out[4];
-    for (int i = 0; i < 3; i++) out[i] = (float)ldexp(at[i], -band * BAND);
-    out[3] = (float)ldexp(half, -band * BAND) + 1;
-    put(DEEP_AT + (int64_t)d.newest * DEEP_SLOT + DEEP_CHANGED, out, sizeof out);
-    return band;
-}
-
-// ── A place in a file ───────────────────────────────────────────────────────────────────
-
-extern "C" int32_t k_eye_save(uint8_t *out, int32_t room) {          // from the middle of the moon, only as many digits as the view needs: 2^-12 of the way to the stone
-    refresh();
-    int cut = d.here.scale, n = 0;
-    if (room < 3) return 0;
-    out[n++] = (uint8_t)cut; out[n++] = (uint8_t)(cut >> 8);
-    for (int i = 0; i < 3; i++) {
-        Big a = d.eye[i];
-        sub(a, d.middle[i]);
-        a = shifted_down(a, cut);
-        uint8_t *b = (uint8_t *)a.w, fill = below_zero(a) ? 255 : 0;
-        int m = LIMBS * 8;
-        while (m > 1 && b[m - 1] == fill && (b[m - 2] ^ fill) < 128) m--;
-        if (n + m + 1 > room) return 0;
-        out[n++] = (uint8_t)m;
-        memcpy(out + n, b, (size_t)m);
-        n += m;
-    }
-    return n;
-}
-extern "C" bool k_eye_load(const uint8_t *from, int32_t n) {
-    if (n < 5) return false;
-    int cut = from[0] | from[1] << 8, at = 2;
-    if (cut > 1000) return false;
-    Big eye[3];
-    for (int i = 0; i < 3; i++) {
-        if (at >= n) return false;
-        int m = from[at++];
-        if (m < 1 || m > LIMBS * 8 || at + m > n) return false;
-        Big a;
-        memset(a.w, from[at + m - 1] & 128 ? 255 : 0, sizeof a);
-        memcpy(a.w, from + at, (size_t)m);
-        at += m;
-        for (int k = 0; k < LIMBS; k++) eye[i].w[k] = bits64(a, k * 64 - cut);
-        add(eye[i], d.middle[i]);
-    }
-    memcpy(d.eye, eye, sizeof eye);
-    d.moved = true;
-    return true;
-}
+#include "hand.h"
 
 // ── The beginning ───────────────────────────────────────────────────────────────────────
 
@@ -844,6 +698,8 @@ extern "C" bool k_deep_open(void) {                                  // once, af
     put(0, d.size, sizeof d.size);
     put(DEEP_STILL, d.still_nodes, sizeof d.still_nodes);
     d.here.scale = 600;
+    d.until = MOST_STROKES;
+    d.looked = -1; d.reach = 0; d.meets = false; known.fine = false;
     d.moved = true;
     k_mark_middle();
     return true;

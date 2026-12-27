@@ -5,6 +5,13 @@
 #include "common.glsl"
 layout(local_size_x = 1) in;
 void main() {
+    if ((pc.flags & 1024) != 0) {                                               // how deep are 16 x 32 pixels of the newest picture? In log2 of units, 2^24 for each. 0: no stone
+        for (int i = 0; i < 512; i++) {
+            uvec2 s = seen[pc.at_now + place(ivec2((i % 16) * pc.width / 16 + pc.width / 32, (i / 16) * pc.height / 32 + pc.height / 64))];
+            told[32 + i] = (s.y & (EMPTY | GUESS)) == 0u ? uint(max(log2(deep_of(s.x)), 0.0) * 16777216.0) : 0u;
+        }
+        return;
+    }
     for (uint i = 0u; i < 65u; i++) for (uint k = 0u; k < 4u; k++) told[32u + i * 4u + k] = nodes[i == 0u ? 0u : 15u + i][k];
     for (uint i = 0u; i < 4u; i++) for (uint k = 0u; k < 4u; k++) told[292u + i * 4u + k] = wish[i][k];
 }
