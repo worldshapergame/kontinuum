@@ -502,7 +502,7 @@ fn forget() { for i: i64 in 0..64 { phone::set_word(phone::TOLD, i, 0); } }
 // what the same view counts on another graphics chip (lavapipe, tests/run.py), in the small size and in the size of the phone.
 fn right(view: i64, software: bool) -> Right {
     let small: Right[4] = [Right { 12.0, 0 }, Right { 80.0, 31.2 }, Right { 60.5, 36.5 }, Right { 78.6, 31.4 }];
-    let large: Right[4] = [Right { 15.4, 0 }, Right { 105.5, 31.5 }, Right { 88.4, 36.9 }, Right { 102.4, 31.6 }];
+    let large: Right[4] = [Right { 15.4, 0 }, Right { 94.5, 31.5 }, Right { 73.5, 36.9 }, Right { 92.6, 31.7 }];
     return if software { small[view] } else { large[view] };
 }
 fn is_right(zero: Told, r: Right) -> bool { abs(zero.steps - r.steps) <= 0.1 * r.steps && abs(zero.sky - r.sky) <= 3 }

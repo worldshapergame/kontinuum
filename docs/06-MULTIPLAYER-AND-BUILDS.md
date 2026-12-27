@@ -44,8 +44,12 @@ python3 scripts/build.py          the app for the phone
 python3 tests/run.py              the ray tests, on a graphics chip made of software
 python3 tests/run.py swift        the same with another compiler (also: newer, checked, large)
 python3 tests/run.py replay       the moving parts, with the times that your phone reported
+python3 tests/run.py numbers      only the processor: places, strokes, the file. Some seconds
+python3 tests/run.py kosmos       the endless stone: zooming, stone at every size, strokes
+python3 tests/run.py minutes      ten minutes of play. Does it hold, does the memory stay small?
 python3 tests/phone.py on         a virtual phone with Android 16
 python3 tests/phone.py check      the whole check on it
+python3 tests/phone.py kosmos     the endless stone on it: zoom, carve, close, open again
 ```
 
 - The scripts fetch every tool in one fixed version (`tools/pins.json`).

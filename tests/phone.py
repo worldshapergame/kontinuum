@@ -3,6 +3,7 @@
 
   phone.py on                 starts the phone (needs Linux with /dev/kvm, 3 GB of memory, 3 GB in the temporary folder). It ends by itself 20 minutes after its last use
   phone.py check [folder]     installs build/kontinuum-check-emulator.apk, runs the whole check, takes pictures on the way and saves the report
+  phone.py kosmos [folder]    the endless stone: opens it, zooms with two fingers, carves, adds, kills the app, opens it again. Is everything still there? Takes pictures on the way
   phone.py leave              starts the check, goes to the home screen in the middle, comes back, and starts it again
   phone.py off                ends the phone and deletes everything about it
 
@@ -242,6 +243,56 @@ def check(folder):
     print(text)
 
 
+def fingers(phone, *moves):
+    """Two fingers, or one: (seconds, x0, y0, x1, y1[, X0, Y0, X1, Y1]) in parts of the screen (tests/fingers.c)."""
+    phone.shell("printf '" + ''.join(' '.join(map(str, m)) + '\\n' for m in moves) + "' | /data/local/tmp/fingers")
+
+
+def kosmos(folder):
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+    tool = folder / 'fingers'
+    build.run([build.part('ndk') / 'toolchains/llvm/prebuilt/linux-x86_64/bin/clang', '--target=x86_64-linux-android29', '-O1', '-fPIC', '-pie', '-o', tool, build.ROOT / 'tests/fingers.c'], 'the fingers')
+    phone.adb('root')
+    time.sleep(3)
+    phone.adb('push', tool, '/data/local/tmp/fingers')
+    phone.shell('chmod 755 /data/local/tmp/fingers')
+    phone.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
+    files = f'/data/data/{APP}/files/kosmos'
+    start = f'am start -W -n {APP}/.KosmosActivity'
+
+    def shot(name, seconds):
+        time.sleep(seconds)                                                     # the chip is made of software: it needs some time to become sharp
+        phone.shot(folder / f'{name}.png')
+        dead = re.search(r'Fatal signal.*kontinuum\)|FATAL EXCEPTION[\s\S]{0,300}kontinuum', phone.log())
+        if dead or not phone.shell(f'pidof {APP}', check=False).strip():
+            raise RuntimeError(phone.log()[-4000:])
+        print(name, '| the file:', phone.shell(f'ls -l {files}', check=False).split('\n')[-2:], flush=True)
+    phone.shell(f'pm clear {APP}; logcat -c; {start}')
+    shot('1-opened', 12)
+    fingers(phone, (0.1, 0.5, 0.45, 0.5, 0.45))                                 # the words go away
+    fingers(phone, *[(2.5, 0.45, 0.6, 0.2, 0.45, 0.55, 0.65, 0.8, 0.8)] * 2)
+    shot('2-nearer', 10)
+    phone.tap('Carve')
+    fingers(phone, (4, 0.2, 0.55, 0.75, 0.62))
+    shot('3-carved', 8)
+    phone.tap('Add')
+    fingers(phone, (4, 0.25, 0.75, 0.7, 0.7))
+    shot('4-added', 10)
+    phone.shell('input keyevent HOME')
+    time.sleep(3)
+    phone.shell(f'am force-stop {APP}')
+    phone.shell(start)
+    shot('5-opened-again', 14)
+    phone.tap('Add')                                                            # puts the tool away
+    phone.tap('Add')
+    fingers(phone, *[(2.5, 0.2, 0.3, 0.45, 0.55, 0.8, 0.8, 0.55, 0.6)] * 6)
+    shot('6-farther', 8)
+    phone.tap('1:1')
+    shot('7-home', 10)
+    phone.shell(f'am force-stop {APP}')
+
+
 def leave():
     phone = device()
     phone.begin()
@@ -268,6 +319,8 @@ if __name__ == '__main__':
         switch_off()
     elif args[:1] == ['check']:
         check(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
+    elif args[:1] == ['kosmos']:
+        kosmos(Path(args[1] if len(args) > 1 else build.BUILD / 'phone-kosmos'))
     elif args == ['leave']:
         leave()
     else:

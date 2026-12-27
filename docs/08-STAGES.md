@@ -111,13 +111,24 @@ These lines in the report are the answers:
 
 ## Stage 1: The endless stone
 
-It starts when the speed is solved on your phone and you say so.
-
 The smallest thing that proves the engine.
 
 - **In it:** one bare planet with a sun. Zoom from a grain of its ground out to galaxy distance. Our path tracer. Carve and add. Save as a tiny kosmos. The detail control.
 - **You test:** zoom in until you are tired of it. Zoom out to space. Carve something, close the game, open it again. Look at the file size.
 - **Good when:** 120 FPS after ten minutes, no end to the zoom, no loading, a file of a few KB.
+
+**State: built as version 0.2.0 on the branch `stage1/w6`. It waits for your phone.** Several chats build this stage at the same time, and you choose the best one. [How it works, what to test, all numbers](13-ENDLESS-STONE.md).
+
+| Part | State |
+| --- | --- |
+| One bare planet with a sun | Built: a ball of 1,900 km. From space you see its day and its night |
+| Zoom | Built: from about 10^-300 to 10^48 metres, tested at both ends |
+| Our path tracer | Built: true shadows from the sun, and light that bounces from stone to stone |
+| Carve and add | Built: with a finger, in three widths, at every size |
+| Save as a tiny kosmos | Built: 42 bytes for a stroke with 40 points. Saved after each stroke, opened where you were |
+| The detail control | Built. Calculated, it holds 120 for ten minutes of mixed play. **Only your phone can show it, and the heat** |
+
+Not in it, because it belongs to Stage 2: undo, copying, materials, lamps.
 
 ## Stage 2: Building
 

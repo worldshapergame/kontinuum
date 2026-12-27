@@ -38,16 +38,21 @@ In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On you
 
 **In 0.1.2 new pixels borrowed light from the pixel beside them. That was a mistake:** on your phone it [pulled shadows along](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches) when you turned. **Since 0.1.4 nothing borrows light.** Each new place asks the sun itself, and once more when its stone has become fine.
 
-This is still only the direct light of one sun. Bounced light comes in Stage 1.
+**Bounced light, since 0.2.0,** in the endless stone (walk mode and the check still have only the sun):
+
+- Every block of 8 x 8 pixels remembers the light that comes from the stone around it, and from which side. When the picture moves, the memory moves along with the stone.
+- In each picture some blocks send one ray in a chance direction: those that know least first. Where it lands, it reads how bright that stone is **with the light that bounced to it before**. So light goes on from stone to stone, over several pictures, without extra rays. Only when that place is not on the screen, the ray asks the sun.
+- Blocks side by side that lie on the same ground share a part of what they know. That takes the noise out.
+- The light on a block needs about a second to settle where a place is seen for the first time.
 
 - Some go to the sun or a lamp. That gives real shadows.
 - Some bounce. Where they land, they read the remembered light. So light bounces on and on, over several pictures, without extra rays.
 - They go first where the light is least certain.
 
-**4. It splits like everything else.**
+**4. It splits like everything else.** This is the plan. In 0.2.0 the sun is asked for each place, and bounced light stays in blocks of 8 x 8 pixels.
 Light starts in blocks of 8 x 8 pixels. A block splits only where the light changes: at edges and shadow borders. An even wall stays in large blocks.
 
-**5. Clean and enlarge.**
+**5. Clean and enlarge.** Not built yet: the screen stretches the picture.
 A small filter and an upscaler make the final picture. Qualcomm gives one away as open source (Game Super Resolution 2, BSD licence).
 
 ## From a hand's length to a galaxy

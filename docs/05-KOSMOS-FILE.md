@@ -33,6 +33,19 @@ I made artificial strokes, like a trembling hand, and packed them (`evidence/str
 
 Real hands may do better than my artificial ones. Stage 1 measures yours.
 
+### The real file, since 0.2.0
+
+| What | Bytes |
+| --- | --- |
+| A new kosmos with one stroke | 107 |
+| Four short strokes | 212 |
+| 108 strokes with 40 points each | 4,581, so 42 for each stroke |
+
+- **42 bytes instead of 19:** these strokes have more points than those of the first test, and each has a size of its own, from a grain to a mountain.
+- So 4 busy hours, 4,800 strokes, would be about 200 KB, and 10 MB about 50 such days.
+- Steps 2 to 5 below are not built yet. Step 1 is.
+- What is inside: a start number and version, the place of your eye, the place where you stand in your own size, then the strokes. A check sum at the end finds damage. Packed with the same method as in `evidence/strokes.py` (a range coder that learns), in `native/file.cpp`.
+
 ## At 10 MB it keeps growing
 
 You decided: **keep growing**. 10 MB is a goal and not a wall.
@@ -60,5 +73,5 @@ No method can keep endless, all-different detail in 10 MB. That is a law of math
 ## Safety
 
 - A new file is written completely before the old one is replaced. A crash or an empty battery cannot destroy a kosmos.
-- Every change is added at once in a small journal, so at most the last moment is lost.
+- Every change is added at once in a small journal, so at most the last moment is lost. **In 0.2.0 there is no journal yet:** a few KB are so little that the whole file is written anew after each stroke, by a thread of its own, and no picture waits for it. When files get large, the journal comes.
 - Old rule versions stay in the game. So an old kosmos looks the same after an update.

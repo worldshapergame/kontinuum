@@ -58,9 +58,16 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 - **Since 0.1.8 the ground's own rule fills the pixels that open while you walk.** That costs about a fifth of a ray, by my count. So rays are left for what is truly new.
 - If a picture would come too late for the screen, a few of the newest pixels at the edge wait for the next one.
 
+**New in 0.2.0, for the endless stone:**
+
+- **Bounced light** gets an eighth of the work for rays, and less when much is new.
+- **Being in time goes before everything.** When you zoom, all four edges are new at once, and when you race over the ground, the whole picture is. Then only a part of the new pixels gets a ray, the others show what is beside them. Until this rule, a mixed minute of play had 91 of 100 pictures in time, now more than 99 (calculated).
+- **Coarse stone sends one ray ahead.** Where finer stone is still missing, one pixel of 4 x 4 asks for it, and the others wait. So all rays go into the depth instead of asking for the same thing 16 times. A view that begins from nothing is sharp in less than half the time.
+- **Zooming has a highest speed**, 100 times nearer or 35 times farther in a second.
+
 **3. Least noticed first.** Fast-moving areas, dark areas, far things and the edge of the screen lose detail first. What you hold or look at loses it last.
 
-**4. Watches the heat.** Android can say how close the phone is to slowing down. We lower detail gently before that happens.
+**4. Watches the heat.** Android can say how close the phone is to slowing down. We lower detail gently before that happens. **Built in 0.2.0:** from 80 of 100 on the way to slowing down, a picture may take less and less time, 5.2 instead of 7.0 ms at the end. So a warm phone gets a quarter less work before it has to brake. If that is right, only ten minutes on your phone can show.
 
 ## What it may lower
 

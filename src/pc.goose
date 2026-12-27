@@ -358,11 +358,12 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
             for i: i64 in 0..7200 {
                 let t = i / 120.0;
                 var h = kosmos::Hands { .. };
-                if t < 8 || (t > 52 && t < 57) { h.turn_x = 0.012 * sin(t * 1.3); h.turn_y = 0.002 * cos(t * 0.9); }
+                if t < 8 || (t > 52 && t < 56.5) { h.turn_x = 0.012 * sin(t * 1.3); h.turn_y = 0.002 * cos(t * 0.9); }
                 else if t < 20 || (t > 35 && t < 43) { h.ahead = if t < 14 { 0.5 } else { 1.0 }; h.right = 0.3 * sin(t); h.turn_x = 0.004 * sin(t * 0.7); }
                 else if t < 28 { h.pinch = true; h.x = 0.5; h.y = 0.7; h.grow = grow; }
                 else if t > 29 && t < 34.5 && t - floor(t) < 0.9 { h.tool = if t < 32 { 1 } else { 2 }; h.down = true; h.brush = 0.05; h.touch = (minute * 100 + floor(t) as i64) as! i32; h.at_x = 0.2 + 0.6 * (t - floor(t)); h.at_y = 0.55 + 0.05 * (floor(t) - 28) + 0.03 * sin(t * 9); }
                 else if t > 43 && t < 51 { h.pinch = true; h.x = 0.5; h.y = 0.7; h.grow = 1 / grow; }
+                h.home = i == 6840;     // back to one's own size, as with the button 1:1
                 p.play(h, 1);
                 // the lists would grow for ever
                 if p.counts.len > 20000 { let n = p.ms.len; let from = p.counts.len - n;
