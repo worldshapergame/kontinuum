@@ -139,7 +139,9 @@ fn choose(h: Hold&) -> rays::Share {
     h.fine = finer(h.fine, h.asked, nodes);
 
     let n = rays::world.pixels as f64;
-    let others = h.last + extra + h.node * min(h.asked, nodes) + n * h.pixel;             // ms for everything but rays
+    // While you zoom in a kosmos, a whole new level of cells is asked for now and then, all in one picture. So some time for that is kept even when nothing was asked for.
+    let asked = if smallest < 12 { max(h.asked, 0.4 * nodes) } else { h.asked };
+    let others = h.last + extra + h.node * min(asked, nodes) + n * h.pixel;               // ms for everything but rays
     let good = least_work(h) * n;
     var can = max((goal - others) / h.ray, good);                                 // work for rays
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
