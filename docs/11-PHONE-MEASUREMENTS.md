@@ -2,7 +2,85 @@
 
 Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). Newest first. Each run says what counts and what does not.
 
-## Version 0.1.4, waiting for your phone
+## Version 0.1.8, blotches while walking
+
+You wrote about 0.1.6: *"there still are blotchy artifacts but more related to movement than camera rotation."* You were right, and my check had not seen it.
+
+Version 0.1.7 changed only the speed of the stick. Its picture was that of 0.1.6.
+
+**No number in this part is from your phone.** They come from two tests here, on a computer without a graphics chip:
+
+- **Replay:** pictures of the size on your phone, 384 x 840, 120 steps a second. Each picture may do as much work as your phone had time for in run 3.
+- **Virtual phone:** the app itself on an Android 16 in a computer, with the same rule for the work. Its picture is tiny, 96 x 216, so its numbers are worse than those of the replay.
+
+### In short
+
+Small blotches: patches of 4 x 4 pixels that are too bright or too dark, per cent of the picture, after one second.
+
+| | Replay 0.1.6 | Replay 0.1.8 | Virtual phone 0.1.6 | Virtual phone 0.1.8 |
+| --- | --- | --- | --- | --- |
+| Slow, 0.9 m/s | 2.5 % | **2.1 %** | 15.4 % | **2.5 %** |
+| Jog, 2.5 m/s | 4.3 % | **2.8 %** | 20.3 % | **3.4 %** |
+| Sprint, 8 m/s | 12.0 % | **2.8 %** | 22.8 % | **4.0 %** |
+| Sprint, after 2 s | 21.4 % | **3.8 %** | | |
+| Standing still | 0.5 % | 0.5 % | 13.1 % | **1.7 %** |
+| Looking around, after 2 s | 11.1 % | **4.9 %** | 31.3 % | **8.2 %** |
+| Turning fast | 26.4 % | **5.6 %** | 36.0 % | **16.6 %** |
+| The first 0.2 s of a sudden turn | 30.3 % | **11.6 %** | | |
+
+**It never gets to 0, and that is right.** The grain of the stone is finer than a pixel. Two correct pictures that look at slightly different places inside each pixel already differ by 1.3 % (sprint) to 1.9 % (slow). So the slow walk was already close to that in the replay, and it gained little there.
+
+**Why 0.1.6 had 13.1 % while standing still on the virtual phone:** there was time only for voxels of up to 1.6 pixels, and the old way put the ground at another place for each voxel size. On your phone's picture size voxels are finer, so the replay shows 0.5 %. The virtual phone is not exact: two runs of 0.1.6 differed by up to 3 points.
+
+**Turning is not worse.** I also made the same turn by finger in walk mode, three times with each version. 0.1.8 showed less false stone in the sky each time.
+
+### Why it happened
+
+**1. The place that a pixel remembers was wrong.** A ray stopped at the front of a voxel. That is up to one and a half voxels in front of the true ground. You look at the ground at a flat angle, so on the ground this small step is many pixels long. While you only turn, all distances stay the same, and nobody can see it. When you walk, a point at the wrong distance slides over the ground. Neighbours of different age slid differently, and that tore the grain into soft spots.
+
+**2. Copies.** When you walk, the ground spreads and new pixels open between the old ones: 3 to 4 of 100 in every picture. They showed a copy of their neighbour until a ray came. But there was time for only about 3.5 rays for 100 pixels, for everything. In the sprint 20.2 % of the picture were such copies. Now it is 0.2 %.
+
+I tested each cause by itself first. Old colours were **not** the cause: working out all colours anew for the new distance changed almost nothing (12.0 to 11.6 % in the sprint). With the right distance as well, it fell to 0.8 %.
+
+### What I changed
+
+- **A ray goes on to the true ground.** It asks the rule that makes the ground, not the voxel. So the point is the same, however large the voxel was.
+- **New pixels between two old ones ask the same rule.** They get their true place and colour at once, without a ray. By my count that costs about a fifth of a ray.
+- **At the edge of a turning picture** every second new pixel gets a ray, and the others are filled the same way. But only while the stone there is ready.
+
+Nothing in the steering was touched: stick, buttons and speeds are those of 0.1.7.
+
+### What did not work
+
+- **Every second pixel without a ray, always.** It saved time, but missing stone was asked for later. In a sudden turn a coarse, ragged hill stood on the skyline: 4,205 wrong pixels in the sky, 2,944 in 0.1.6. Now the app does it only when fewer than 12 of 100 rays miss their stone. That leaves 2,991 wrong pixels, nearly as in 0.1.6.
+- **Asking the rule where the stone is still very coarse.** It found ground that is not there. So stone coarser than 8 pixels is drawn as in 0.1.6, until it gets finer.
+- **Letting the rule decide between coarse stone and sky.** It tore black gaps into the stone. Taken out.
+
+### The time for a picture, calculated
+
+| | 0.1.6 | 0.1.8 | Slowest of 100, 0.1.8 |
+| --- | --- | --- | --- |
+| Slow | 6.55 ms | 6.78 ms | 7.44 ms |
+| Jog | 6.50 ms | 6.57 ms | 7.78 ms |
+| Sprint | 6.50 ms | 6.90 ms | 7.64 ms |
+| Turning fast | 7.23 ms | 7.11 ms | 7.96 ms |
+
+There are 8.33 ms for each picture. None was late in the replay. **What I do not know:** the price of the new step. I counted its sums (35 to 50 billionths of a second for each pixel), but your phone never ran it. If it is dearer, the app sends fewer rays by itself.
+
+### My check was blind here
+
+It looked at patches of 8 x 8 pixels. The soft spots were 2 to 6 pixels large, so it said 3.0 % for a sprint that had 12.0 %. Now it also counts patches of 4 x 4. And it has a new part: standing, 0.9, 2.5 and 8 m/s straight ahead, one second each. The new answer is **"Is it clean while it walks?"** YES means up to 4 %, ALMOST up to 8 %. These limits are my guess: your eyes decide.
+
+On the virtual phone the first try showed no difference at all: at worst 2.6 % in both versions. Its picture is so small, and it got so much time, that every new pixel had its ray at once. So on such chips the check now holds the work to what your phone has time for.
+
+### What you may still see
+
+- Single pixels of grain that change while you walk.
+- Coarse stone in the first moments of a fast turn. On the virtual phone 16.6 % of the picture was still in small blotches there.
+- A low, coarse hill on the skyline for a moment when you turn suddenly. It was there in 0.1.6, too.
+- Edges of shadows that are off by a pixel or two.
+
+## Version 0.1.4, the clean picture
 
 **No number in this part is from your phone.** They are from the test chip here, which is made of software.
 
