@@ -297,7 +297,7 @@ fn picture(share: Share, fresh: bool, tell: bool) {
         world.scout_at = (world.scout_at + ahead.groups_x + ahead.groups_y) & 1048575;
     }
     phone::run_counted(if tell { q.thick_tell } else { q.thick }, p, phone::CONTROL, 160); phone::then();
-    phone::run_counted(if hands { if tell { q.ray_hands_tell } else { q.ray_hands } } else if world.sun_there { if tell { q.ray_on_tell } else { q.ray_on } } else if tell { q.ray_tell } else { q.ray }, p, phone::CONTROL, 32);      // Stage 1: a ray that meets missing stone goes on behind it and asks there, too phone::then();
+    phone::run_counted(if hands { if tell { q.ray_hands_tell } else { q.ray_hands } } else if world.sun_there { if tell { q.ray_on_tell } else { q.ray_on } } else if tell { q.ray_tell } else { q.ray }, p, phone::CONTROL, 32); phone::then();      // Stage 1: a ray that meets missing stone goes on behind it and asks there, too
     phone::run_counted(if hands { q.fill_hands } else { q.fill }, p, phone::CONTROL, FILL_AT); phone::then(); phone::stamp();
     if !share.dark { phone::run_counted(if tell { q.sun_tell } else { q.sun }, p, phone::CONTROL, 48); phone::then(); }
     if world.sun_there && !share.all {
@@ -308,7 +308,7 @@ fn picture(share: Share, fresh: bool, tell: bool) {
     }
     phone::stamp();
     var m = p;
-    m.reach = 1; m.flags = 4;
+    m.reach = 1; m.flags = 4 + (p.flags & 1024);
     phone::run(q.plan, m, 1, 1); phone::then();
     phone::run_counted(q.make, m, phone::CONTROL, 16);
     if place::count() > 0 { phone::run_counted(q.make_hands, m, phone::CONTROL, 16); }      // the nodes near strokes
@@ -344,13 +344,13 @@ let REDOS = 8;
 let SWEEP_AT = 228; let REDO_AT = 240;      // where sweep_x and redo_x are in CONTROL
 let LAMPS: i64 = 65536;
 fn live() -> i64 { phone::word(phone::CONTROL, 54) }       // places for nodes that are in use
-struct Count { rays: i64 = 0, suns: i64 = 0, holes: i64 = 0, poor: i64 = 0, cracks: i64 = 0, checks: i64 = 0, wishes: i64 = 0, missing: i64 = 0, load: i64 = 0, lent: i64 = 0, scouts: i64 = 0, unready: i64 = 0, fills: i64 = 0, glows: i64 = 0, bright: i64 = 0 }
-// pixels of one picture; wishes: nodes; missing: rays that met missing detail; load: work for rays; lent: pixels with the light of a neighbour; scouts: rays that looked ahead; unready: how many of them met missing detail; glows: rays from stone to stone
+struct Count { rays: i64 = 0, suns: i64 = 0, holes: i64 = 0, poor: i64 = 0, cracks: i64 = 0, checks: i64 = 0, wishes: i64 = 0, missing: i64 = 0, load: i64 = 0, lent: i64 = 0, scouts: i64 = 0, unready: i64 = 0, fills: i64 = 0, glows: i64 = 0, bright: i64 = 0, thicks: i64 = 0, redone: i64 = 0 }
+// pixels of one picture; wishes: nodes; missing: rays that met missing detail; load: work for rays; lent: pixels with the light of a neighbour; scouts: rays that looked ahead; unready: how many of them met missing detail; glows: rays from stone to stone; thicks: tiles with four thick rays; redone: nodes that strokes changed
 fn add(c: Count&, d: Count) { c.rays += d.rays; c.suns += d.suns; c.holes += d.holes; c.poor += d.poor; c.cracks += d.cracks; c.checks += d.checks; c.wishes += d.wishes; c.missing += d.missing; c.load += d.load; c.lent += d.lent; c.scouts += d.scouts; c.unready += d.unready; c.fills += d.fills; c.glows += d.glows; }
 fn count_of(turn: i32) -> Count {           // of a finished picture, at most seven ago
     let at = 512 + (turn & 7) as i64 * 16;
     let w = phone::TOLD;
-    return Count { phone::word(w, at), phone::word(w, at + 1), phone::word(w, at + 2), phone::word(w, at + 3), phone::word(w, at + 4), phone::word(w, at + 5), phone::word(w, at + 6), phone::word(w, at + 7), phone::word(w, at + 8), phone::word(w, at + 9), phone::word(w, at + 10), phone::word(w, at + 11), phone::word(w, at + 12), phone::word(w, at + 14), phone::word(w, at + 13) };
+    return Count { phone::word(w, at), phone::word(w, at + 1), phone::word(w, at + 2), phone::word(w, at + 3), phone::word(w, at + 4), phone::word(w, at + 5), phone::word(w, at + 6), phone::word(w, at + 7), phone::word(w, at + 8), phone::word(w, at + 9), phone::word(w, at + 10), phone::word(w, at + 11), phone::word(w, at + 12), phone::word(w, at + 14), phone::word(w, at + 13), phone::word(w, at + 15) >> 16, phone::word(w, at + 15) & 65535 };
 }
 // The eye opens in the shade and closes in the sun, as real ones do: in one or two seconds. bright: how bright the stone in the picture is, in thousandths. 550 is a place in the sun.
 fn open_up(c: Count, dt: f64) {
@@ -623,6 +623,7 @@ fn depths(fine: f64) -> f64[3] {
     if !phone::end() { return [100, 0, 0]; }
     let e = eyes[world.eye];
     let near = log(max(place::high(e.at, e.unit, e.unit), 1)) / log(2.0);
+    place::patient(20000);
     var wrong = 0.0; var stone = 0.0; var many = 0.0; var worst = 0.0;
     for y: i64 in 0..world.height / 8 { for x: i64 in 0..world.width / 8 {
         let at = 2048 + (y * (world.width / 8) + x) * 2;
@@ -638,7 +639,8 @@ fn depths(fine: f64) -> f64[3] {
         if seen < 1e29 { stone += 1; }
         let off = if seen > 1e29 { if right[0] > 1e8 || right[1] > 1e8 || right[2] > 1e8 { 0.0 } else { 99.0 } } else { min(abs(seen - right[0]), min(abs(seen - right[1]), abs(seen - right[2]))) };
         let edge = max(right[0], max(right[1], right[2])) - min(right[0], min(right[1], right[2]));
-        if off > 0.03 + edge { wrong += 1; worst = max(worst, off); }
+        if off > 0.03 + edge { wrong += 1; worst = max(worst, off); if fine < 0.5 { print("    at ", x * 8 + 4, " ", y * 8 + 4, ": ", seen, ", right ", right); } }
     } }
+    place::patient(600);
     return [100 * wrong / many, 100 * stone / many, worst];
 }

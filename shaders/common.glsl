@@ -71,7 +71,7 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
     uint scouts, scouts_missing;                                                // rays that looked ahead (scout.comp), and how many of them met missing detail
     uint live, blocks, sweep_at, sweep_x, sweep_y, sweep_z;                     // places for nodes that are in use; blocks that were ever made; whose turn it is to be forgotten; groups for sweep.comp
     uint redo_x, redo_y, redo_z, redos, redo_next;                              // groups for redo.comp, nodes on its list, and on the list for the next level
-    uint glow_x, glow_y, glow_z, glows, bright, brights, pad;                   // glows: rays from stone to stone. bright: how bright some pixels with stone are, together, and how many
+    uint glow_x, glow_y, glow_z, glows, bright, brights, redone;                // glows: rays from stone to stone. bright: how bright some pixels with stone are, together, and how many. redone: nodes that strokes changed
     uint path[128];                                                             // the nodes around the eye: path[k] has cells of 2^2k units. Down to 2^path_low
 } control;
 layout(std430, binding = 3) WISH_W buffer Wishes { uvec4 wish[]; };                  // xyz: a place inside the cell, w: pack_node

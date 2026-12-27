@@ -316,6 +316,8 @@ void pieces_seen(PieceSeen *out, const Frame *f, const Place *eye, int ring) {
 }
 
 // How far one sees: goes along a line until the ground comes. The same sums as in the shaders, with more digits.
+int patience = 600;                                                     // steps. A line that skims over the ground can take thousands: only tests wait for that, else it counts as stone
+void place_patient(int steps) { patience = steps; }
 double place_see(const Place *eye, int unit, const Vec3 *way, double pixel, double start) {
     Around a = around(eye, unit);
     static Seen s[PIECES];
@@ -347,7 +349,7 @@ double place_see(const Place *eye, int unit, const Vec3 *way, double pixel, doub
         if (g < thick * thick) near[count++] = i;
     }
     double before = 0, before_high = 0;
-    for (int guard = 0; guard < 600; guard++) {
+    for (int guard = 0; guard < patience; guard++) {
         double x[3] = {d[0] * t, d[1] * t, d[2] * t}, big[3], sum = 0, starts[64], up = 0, flat[3] = {0, 0, 0};
         int K = (int)ceil(log2(fmax(t, 1))) + 14 + unit, least = (int)floor(log2(fmax(t * pixel, 1))) + 1 + unit;
         if (K > ALL - 1) K = ALL - 1;

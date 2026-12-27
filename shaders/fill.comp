@@ -16,8 +16,8 @@ void main() {
     uint job = gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
     if (me == 0u) many = 0u;
     barrier();
-    if (job < control.fills) {
-        uint e = list[AT_SUN - 1u - job];
+    uint e = job < control.fills ? list[AT_SUN - 1u - job] : NOBODY;
+    if (e != NOBODY) {
         ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u), side = (e >> 21 & 1u) != 0u ? ivec2(0, 1) : ivec2(1, 0);
         int i = pc.at_now + place(pixel);
         uvec2 a = seen[pc.at_now + place(pixel - side)], b = seen[pc.at_now + place(pixel + side)];

@@ -18,6 +18,7 @@ extern fn high(p: const Place&, finest: i32, bit: f64) -> f64 = "place_high";   
 extern fn smooth(p: const Place&, bit: f64, sun: i32) -> f64 = "place_smooth";          // above the smooth ball
 extern fn out_of(out: Vec3&, p: const Place&, finest: i32) = "place_out";               // the direction out of the ground
 extern fn see(eye: const Place&, unit: i32, way: const Vec3&, pixel: f64, start: f64) -> f64 = "place_see";      // how far one sees that way: the logarithm of steps. 1e9: the sky
+extern fn patient(steps: i32) = "place_patient";      // for tests: `see` may take so many steps
 
 extern fn add(kind: i32, radius_bit: f64, a: const Place&, b: const Place&) -> i32 = "piece_add";      // 1: stone is added, 2: carved away. Below 0: it does not fit
 extern fn clear() = "pieces_clear";

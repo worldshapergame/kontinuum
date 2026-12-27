@@ -27,6 +27,7 @@ void main() {
         nodes[node] = uvec4(0u);
     }
     if ((pc.flags & 2) != 0) {
+        control.redone = 0u;
         for (uint i = 0u; i < uint(SIZES); i++) rooms[i] = clamp(rooms[i], 0, STACK);
         uint most = uint(rooms.length()) - ALL_BLOCKS, all = min(control.blocks, most);
         control.blocks = all;
@@ -37,6 +38,7 @@ void main() {
     }
     if ((pc.flags & 512) != 0) {
         control.redos = min(control.redo_next, REDO_MOST); control.redo_next = 0u;
+        control.redone += control.redos;
         control.redo_x = control.redos; control.redo_y = control.redo_z = 1u;
     }
     if ((pc.flags & 8) != 0) {
@@ -76,7 +78,7 @@ void main() {
         uint at = 512u + uint(pc.turn & 7) * 16u;                               // the last eight pictures
         told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
         told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;
-        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts + 2u * control.glows; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 12u] = control.fills;
-        told[at + 13u] = control.bright / max(control.brights, 1u); told[at + 14u] = control.glows; told[at + 15u] = control.redos;
+        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts + 2u * control.glows; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 12u] = (pc.flags & 1024) != 0 ? min(control.fills, uint(pc.room) * 5u / 2u + 64u) : control.fills;
+        told[at + 13u] = control.bright / max(control.brights, 1u); told[at + 14u] = control.glows; told[at + 15u] = min(control.redone, 65535u) | control.thicks << 16;
     }
 }

@@ -128,7 +128,7 @@ fn by_itself(t: f64, tapped: bool&) {       // tapped: of this minute, already
     else if s < 48 { keys[TURN_X] = 0.01; keys[TURN_Y] = 0.002; }
     else if s < 51 { keys[HOLD] = 1; }
     else if !tapped { keys[HOME] = 1; tapped = true; }
-    else if s > 52 { keys[STICK_Y] = 0.95; keys[STICK_X] = 0.2; keys[TURN_X] = 0.002; }
+    else if s > 52 { keys[STICK_Y] = 0.92; keys[STICK_X] = 0.2; keys[TURN_X] = 0.002; }
 }
 var testing: f64 = 0;                       // since when, 0: no test
 var last_test: u8[>..];                     // what the last one measured

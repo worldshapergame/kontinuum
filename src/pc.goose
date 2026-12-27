@@ -21,7 +21,10 @@ export fn pc_check(software: bool, only: i32, fine: f64) -> i32 {
     let all = rays::views();
     if only >= 20 && only < 30 { return scales(only - 20, fine as i64); }
     if only >= 30 && only < 40 { return hands(only - 30); }
-    if only == 40 { return played(fine); }
+    if only == 40 { return played(fine, 0); }
+    if only == 44 { return played(1.0 / 6, fine); }
+    if only == 46 { return played(0.42, fine); }
+    if only == 45 { short = 360; return played(1.0 / 6, fine); }
     if only == 41 { return kept(); }
     if only == 42 { return stands_at(fine as i64); }
     if only == 43 { return comes_back(); }
@@ -266,7 +269,7 @@ fn scales(way: i32, begin: i64) -> i32 {
             numbers::put(text, off[1], 1); text.append(" %, wrong "); numbers::put(text, off[0], 2); text.append(" % by "); numbers::put(text, off[2], 2);
             text.append(str(", missing ", rays::count_of(rays::world.turn - 1).missing, ", nodes ", rays::live(), " of ", phone::word(phone::CONTROL, 0)));
             print(text);
-            if off[0] > 1.5 { print("  WRONG"); wrong += 1; }
+            if off[0] > 1.5 { print("  WRONG"); wrong += 1; rays::depths(0); }
             save_picture(str("scale", way, "_", (begin + stop) / 10, (begin + stop) % 10, ".rgba"));
             stop += 1;
             if stop == 4 { break; }
@@ -371,7 +374,10 @@ fn arrived(anew: bool) -> bool {
     return true;
 }
 // The ten minutes of play::by_itself, and every picture costs what it would cost on the owner's phone. minutes: how many of them. One line for every ten seconds.
-fn played(minutes: f64) -> i32 {
+// start: it begins with this second of the first minute, and then tells more: a line for each half second, a picture for each second.
+var short: i64 = 1200;                      // pictures for one line
+fn played(minutes: f64, start: f64) -> i32 {
+    let close = minutes < 0.5; var wrongs = 0.0;
     var wrong: i32 = 0;
     rays::world.sun_there = true;
     kosmos::stand(); play::begin_again();
@@ -380,12 +386,13 @@ fn played(minutes: f64) -> i32 {
     var cost: f64[>..] = []; var pixels: f64[>..] = []; var counts: rays::Count[>..] = []; var rooms: f64[>..] = [];
     var all_late = 0.0; var all = 0.0; var tapped = false; var waits = 0.0;
     if !arrived(true) { return 1; }
+    if start >= 46 && start < 51 { for i in 90 { kosmos::zoom(kosmos::view, 1 / 1.5, 0, 0); kosmos::lean(kosmos::view, -0.4, 10); } play::jumped = true; }      // out there already
     let parts = (minutes * 6 + 0.5) as i64;
     for part in parts {
-        var sums: f64[>..] = []; var width = 0.0; var fine = 0.0; var asked = 0.0; var late = 0.0; var glows = 0.0; var holes = 0.0; var each: f64[7] = [0; 7];
+        var sums: f64[>..] = []; var width = 0.0; var fine = 0.0; var asked = 0.0; var late = 0.0; var glows = 0.0; var holes = 0.0; var redone = 0.0; var each: f64[7] = [0; 7];
         let from = phone::now(); var nearest = 1000.0; var farthest = 0.0;
-        for i in 1200 {
-            let now = part * 10.0 + i / 120.0;
+        for i in short {
+            let now = start + part * 10.0 + i / 120.0;
             if counts.len >= 4 { let n = counts.len - 3; hold::learned(h, cost[n * 7..n * 7 + 7], counts[n], pixels[n], rooms[n]); }
             let s = hold::choose(h);
             play::by_itself(now, tapped);
@@ -403,19 +410,23 @@ fn played(minutes: f64) -> i32 {
             for x, j in hold::on_phone(c, s.wishes, n) { sum += x; cost.push(x); each[j] += x; }
             counts.push(c); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
             rays::open_up(c, 1.0 / 120);
-            sums.push(sum); width += rays::world.width; fine += h.fine; asked += c.wishes; glows += c.glows; holes += 100 * c.holes / n; if sum > 8.333 { late += 1; }
+            sums.push(sum); width += rays::world.width; fine += h.fine; asked += c.wishes; glows += c.glows; redone += c.redone; holes += 100 * c.holes / n; if sum > 8.333 { late += 1; }
+            if close && sum > 8.333 { print("   late ", now, " s: ", sum, " ms, parts ", hold::on_phone(c, s.wishes, n), ", room ", s.room, ", fine ", s.fine, ", ray ", h.ray * 1000000, ", learned from ", if counts.len > 4 { counts[counts.len - 4] } else { c }, " now ", c); }
+            if close && i % 60 == 59 { print("    ", now, " s: voxel ", h.fine, ", new % ", 100 * h.holes, ", poor % ", 100 * h.poor, ", asked ", h.asked, ", for nodes ", h.for_nodes, ", limit ", hold::limit(h), ", missing ", h.missing, ", ray ", h.ray * 1000000, ", ms ", sum, ", late ", late, ", redone ", c.redone, ", thick ", c.thicks, ", pace ", play::pace, ", high ", kosmos::in_metres(kosmos::view.high)); if i % 60 == 59 { let d = rays::depths(1); wrongs += d[0] / 20; } if i % 120 == 119 { save_picture(str("near", now as i64 / 10, now as i64 % 10, ".rgba")); } }
             nearest = min(nearest, kosmos::view.high); farthest = max(farthest, kosmos::view.high);
         }
         let off = rays::depths(1);
-        if part < 12 { save_picture(str("played", part / 10, part % 10, ".rgba")); }
+        if part < 12 && !close { save_picture(str("played", part / 10, part % 10, ".rgba")); }
         var text: u8[>..] = [];
         text.append(str(part / 6 + 1, ":", part % 6, "0  ")); kosmos::put_length(text, kosmos::in_metres(nearest)); text.append(" to "); kosmos::put_length(text, kosmos::in_metres(farthest)); text.append(" high: late ");
-        let n = 1200.0;
+        let n = short as f64;
         let v = [100 * late / n, numbers::middle(sums), numbers::at_share(sums, 0.99), width / n, fine / n, asked / n, holes / n, glows / n, 100 * hold::used(), off[0], rays::world.open_eye, (phone::now() - from) * 1000 / n];
         let w: const u8[:][12] = ["", " %, ms ", " slowest ", ", width ", ", voxel ", ", nodes ", ", new % ", ", light rays ", ", memory % ", ", wrong % ", ", eye ", ", here ms "];
         for x, j in v { text.append(w[j]); numbers::put(text, x, if j == 1 || j == 2 || j == 4 || j == 9 { 2 } else { 1 }); }
         text.append(str(", pieces ", place::count(), ", parts"));
         for x in each { text.push(' '); numbers::put(text, x / n, 1); }
+        text.append(", nodes changed by strokes "); numbers::put(text, redone / n, 1);
+        if close { text.append(str(", wrong on average ", wrongs)); }
         print(text);
         all_late += late; all += n;
     }

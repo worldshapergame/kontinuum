@@ -28,6 +28,7 @@ let MOST_AGAIN = 0.04;
 let FOR_SCOUTS = 0.18;                       // so much of the work for rays may look ahead, to land that will soon come into view
 let FOR_NODES = 0.2;                        // so much of the time may new detail take: 1.4 ms of 7. When rays for new places need the time, as little as this:
 let LEAST_NODES = 0.1;
+fn least_nodes() -> f64 { return if rays::world.sun_there { 0.15 } else { LEAST_NODES }; }
 // When more than half of the memory for the stone is used, new detail gets less time, down to a third when 85 % are used: larger voxels for a while are better than a full memory.
 fn sparing() -> f64 { return clamp(1 - (used() - 0.5) / 0.35 * 0.67, 0.33, 1); }
 fn used() -> f64 { rays::live() as f64 / rays::world.most }
@@ -77,10 +78,11 @@ fn learned(h: Hold&, ms: const f64[:], c: rays::Count, pixels: f64, room: f64) {
 let RAY_NS = 50.0;
 let FILL_NS = 35.0;
 let GLOW_NS = 80.0;                         // Stage 1, a guess: a pixel looks up the light that lies on its stone: 8 to 24 places in a table, and a place in the tree took 3 to 4 ns
+let REDO_NS = 1000.0;                       // also a guess: a node with strokes has to look at each of them
 fn on_phone(c: rays::Count, wishes: f64, pixels: f64) -> f64[7] {
     let ns = 0.000001 * 569344 / rays::world.room;                               // to ms. Pictures here may be smaller than those of the phone
     let n = pixels;
-    let out: f64[7] = [2.0 * n * ns, 3.6 * n * ns, (c.rays * (137.0 + RAY_NS) + c.fills * FILL_NS) * ns, 0.03 + (c.suns + c.scouts + 2 * c.glows) * 137.0 * ns + (if rays::world.sun_there { GLOW_NS / 64 * n * ns } else { 0.0 }), 0.02 + min(c.wishes as f64, wishes) * 390.0 * ns, 0.8 * n * ns, 0.68];
+    let out: f64[7] = [(2.0 * n + REDO_NS * c.redone) * ns, 3.6 * n * ns, (c.rays * (137.0 + RAY_NS) + c.fills * FILL_NS) * ns, 0.03 + (c.suns + c.scouts + 2 * c.glows) * 137.0 * ns + (if rays::world.sun_there { (GLOW_NS / 64 * n + 4 * 137.0 * c.thicks) * ns } else { 0.0 }), 0.02 + min(c.wishes as f64, wishes) * 390.0 * ns, 0.8 * n * ns, 0.68];
     return out;
 }
 // Nodes for one picture: what fits into its time, and into the memory that is left. A node takes 2 to 3 places there, and three pictures are on their way at once.
@@ -95,11 +97,15 @@ fn least_work(h: const Hold&) -> f64 { 2.2 * h.holes + FILL * h.fills + 0.25 * m
 // ms for a picture of this width with that.
 fn least_ms(h: const Hold&, width: i32) -> f64 {
     let n = pixels_of(width);
-    return h.last + min(h.node * min(h.asked, limit(h)), LEAST_NODES * goal) + n * (h.pixel + h.ray * least_work(h));
+    return h.last + min(h.node * min(h.asked, limit(h)), least_nodes() * goal) + n * (h.pixel + h.ray * least_work(h));
 }
 
 // Voxels grow when more new detail is asked for than fits, the more the faster, and shrink again slowly.
-fn finer(fine: f64, asked: f64, nodes: f64) -> f64 { return if asked > nodes { min(fine * clamp(pow(asked / max(nodes, 1), 0.15), 1.03, 1.2), if rays::world.sun_there { 8.0 } else { 4.0 }) } else if asked < 0.6 * nodes { max(fine * 0.97, 1) } else { fine }; }
+fn finer(fine: f64, asked: f64, nodes: f64) -> f64 {
+    // Stage 1: up to three times as much may be asked for as fits. The rest simply comes a picture or two later. With the rule of Stage 0 voxels stayed large for as long as one
+    // moved: 6.5 pixels while walking in the small test, now 2.1, and in the zoom half as many wrong pixels.
+    if rays::world.sun_there { return if asked > 3 * nodes { min(fine * clamp(pow(asked / max(3 * nodes, 1), 0.15), 1.0, 1.2), 8.0) } else if asked < 2.4 * nodes { max(fine * 0.97, 1) } else { fine }; }
+    return if asked > nodes { min(fine * clamp(pow(asked / max(nodes, 1), 0.15), 1.03, 1.2), 4.0) } else if asked < 0.6 * nodes { max(fine * 0.97, 1) } else { fine }; }
 
 // Groups are whole. In a small picture less than one is right for each picture: then every second or third picture has one.
 var part_of_group: f64 = 0;
@@ -137,7 +143,7 @@ fn choose(h: Hold&) -> rays::Share {
     }
 
     let need = h.last + rays::world.pixels * (h.pixel + h.ray * least_work(h));
-    h.for_nodes = clamp((goal - need) / goal, LEAST_NODES, if rays::world.sun_there { 0.45 } else { FOR_NODES });      // Stage 1 has no time before the first picture to make the stone, so it makes more of it whenever there is time
+    h.for_nodes = clamp((goal - need) / goal, least_nodes(), if rays::world.sun_there { 0.45 } else { FOR_NODES });      // Stage 1 has no time before the first picture to make the stone, so it makes more of it whenever there is time
     let nodes = limit(h);
     h.fine = finer(h.fine, h.asked, nodes);
 
@@ -148,7 +154,10 @@ fn choose(h: Hold&) -> rays::Share {
     let bounces = if rays::world.sun_there { whole_groups(clamp(0.08 * can / 128, 2 * rays::world.room / 569344.0, 16)) } else { 0 };      // groups of 64 rays from stone to stone, each with one to the sun. They have time: light changes slowly
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
     let late = (if rays::world.sun_there { 1.08 } else { LATE }) * hold::goal;
-    if others + can * h.ray > late { can = max((late - others) / h.ray, (if rays::world.sun_there { 0.15 } else { 0.6 }) * good); }      // Stage 1 can always wait: play.goose zooms more slowly then
+    if others + can * h.ray > late { can = max((late - others) / h.ray, if rays::world.sun_there { min(0.15 * good, 0.04 * n) } else { 0.6 * good }); }      // Stage 1 can always wait: play.goose zooms more slowly then
+    // Stage 1: if much more new detail is asked for than in the last pictures, it gets only what is really left. The next pictures know about it and make more room.
+    var most_nodes = nodes;
+    if rays::world.sun_there && h.node > 0 { most_nodes = min(nodes, max((late - h.last - n * h.pixel - can * h.ray) / h.node, 0.5 * least_nodes() * goal / h.node)); }
     can = max(can - FILL * h.fills * n - (if rays::world.sun_there { 128 * bounces + GLOW * n } else { 0.0 }), 0.5 * can);                               // the cracks are filled whatever happens
     let scouts = clamp(FOR_SCOUTS * can / 100, 2, 64) as i64;                     // looking ahead comes first. A group is 64 rays, and light rays from half of them
     let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), 0.25, 1);   // then new places: they show nothing right yet
@@ -156,5 +165,5 @@ fn choose(h: Hold&) -> rays::Share {
     let poor = clamp(0.7 * left / max(h.poor * n, 1), 0.02, 1);
     left = max(left - poor * h.poor * n, 0);
     let again = clamp(left / n / (1 + 4 * h.lent), 0.5 * AGAIN, MOST_AGAIN);
-    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (can * (if rays::world.sun_there { 1.04 } else { 1.2 })) as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING, bounces: bounces as! i32, .. };
+    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (can * (if rays::world.sun_there { 1.04 } else { 1.2 })) as! i32, wishes: most_nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING, bounces: bounces as! i32, .. };
 }

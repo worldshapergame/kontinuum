@@ -90,6 +90,7 @@ void main() {
                 s = seen[pc.at_before + comes_from];
                 bool sky = (s.y & (EMPTY | GUESS)) == EMPTY && all(greaterThanEqual(at, vec2(0.0))) && all(lessThan(at, vec2(most + 1)));
                 fill = !sky && (pc.flags & 256) != 0 && (pixel.x + pixel.y + pc.turn & 1) == 0 && pixel.x > 0 && pixel.x < pc.width - 1;        // every second one gets no ray but what is between its neighbours
+                if (pixel.y == 0 || pixel.y == pc.height - 1) across = 0u;          // nothing is above the first row, and nothing below the last
                 if (!sky) { hole = true; s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT); }
             }
         }
@@ -151,7 +152,7 @@ void main() {
             uint corner = me & ~9u, quad = light[me >> 5] >> (corner & 31u) & 0x303u;
             if (uint(findLSB(quad)) != me - corner) how = 1u << 23;
         }
-        atomicAdd(load, hole ? 2u : 1u);
+        atomicAdd(load, hole || (pc.flags & 1024) != 0 && how == 1u << 22 ? 2u : 1u);      // a ray to the sun is work, too
         mine[atomicAdd(many, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | how;
     }
     barrier();
@@ -159,17 +160,19 @@ void main() {
         ivec2 tile = pixel >> 3;
         uint t = uint(tile.y * (pc.width >> 3) + tile.x);
         list[AT_START + t] = 0u;
-        if (holes >= 12u) {
+        bool full = many > 0u && atomicAdd(control.load, load) > uint(pc.room), endless = (pc.flags & 1024) != 0;
+        if (holes >= 12u && (!endless || !full && many >= 8u)) {                 // Stage 1: thick rays only where enough rays follow them
             uint k = atomicAdd(control.thicks, 1u);
             list[AT_THICK + k] = t;
             if ((k & 15u) == 0u) atomicAdd(control.thick_x, 1u);
         }
-        if (many > 0u && atomicAdd(control.load, load) > uint(pc.room)) many = 0u;       // too much for this picture: these pixels wait for the next one
+        if (full) many = 0u;                                                    // too much for this picture: these pixels wait for the next one
         first = many > 0u ? atomicAdd(control.rays, many) : 0u;
         uint from = first + 63u >> 6, to = first + many + 63u >> 6;
         if (to > from) atomicAdd(control.ray_x, to - from);
         if (fills > 0u) {
             first_fill = atomicAdd(control.fills, fills);
+            if (endless && 2u * first_fill > 5u * uint(pc.room)) for (uint i = 0u; i < fills; i++) mine_fill[i] = NOBODY;      // Stage 1: cracks take at most half as long as rays do
             uint a = first_fill + 63u >> 6, b = first_fill + fills + 63u >> 6;
             if (b > a) atomicAdd(control.fill_x, b - a);
         }
