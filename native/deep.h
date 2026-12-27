@@ -46,7 +46,7 @@ void k_eye_up(double clear, int32_t e);                             // straight 
 double k_eye_keep(double low, double high);                          // straight away from the stone or toward it, until it is between 2^low and 2^high units away: strokes count, too. How far it is then
 void k_eye_round(double x, double y, double z, double far, int32_t e);      // over the ball of the planet, into a direction that lies flat here
 void k_mark(int32_t what, int32_t ago, double x, double y, double z, int32_t e);     // remembers a place, seen from where the eye was `ago` pictures before. See MARK_*
-enum { MARK_EYE = 0, MARK_BODY = 1, MARK_PIVOT = 2, MARK_HAND = 3, MARK_PLANET = 4, MARK_SUN = 5 };
+enum { MARK_EYE = 0, MARK_BODY = 1, MARK_PIVOT = 2, MARK_HAND = 3, MARK_PLANET = 4, MARK_SUN = 5, MARK_GROUND = 6, MARK_AHEAD = 7 };
 Vec3 k_to_mark(int32_t what);                                       // unit vector from the eye to it
 double k_log_far(int32_t what);                                     // log2 of how far it is from the eye, in units of Stage 0. -1e9: it is there
 
@@ -66,6 +66,7 @@ int32_t k_digits(void);                                             // how many 
 // The hand
 void k_stroke(int32_t op, int32_t size);                            // begins a stroke at MARK_HAND. Its radius is 2^(size / 4)
 bool k_stroke_on(void);                                             // goes on to MARK_HAND: is that a new point?
+double k_stroke_off(int32_t what);                                  // how far a mark is from the middle line of the newest stroke, in its radii: about 1 on its surface
 int32_t k_strokes(void);
 int32_t k_points(void);
 

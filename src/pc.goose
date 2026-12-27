@@ -229,7 +229,7 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
 
 // The game itself, as src/check.goose starts it on the phone. native/pc.c moves the fingers.
 export fn pc_kosmos() -> i32 {
-    let how = kosmos::run("test");
+    let how = kosmos::run("test", true);
     var why: u8[>..] = []; phone::trouble(why);
     if why.len > 0 { print("WRONG: ", why); }
     phone::gpu_close();

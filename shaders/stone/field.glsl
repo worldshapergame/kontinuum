@@ -67,6 +67,19 @@ void piece_at(int b, uint index, vec3 x, vec3 at, int longest, out float d, out 
     n = (far > 0.0 ? q / far : vec3(0.0, 0.0, 1.0)) - slope;
 }
 #define PIECE_AT(b, g, j) (bands[b].hand.x + (g) * 9u + 1u + (j))              // piece j of group g. Before the 8 pieces of a group lies the ball that holds them
+// Every 8th group has a ball for 8 groups there, too, and every 64th one for 64: so far strokes cost next to nothing, however many there are. Gives back how many groups to leave out.
+uint far_groups(int b, uint g, vec3 m, float near) {
+    uint at = (bands[b].hand.x + g * 9u) * 3u;
+    for (uint more = 64u, k = 2u; k > 0u; more >>= 3, k--) {
+        if ((g & more - 1u) != 0u) continue;
+        vec4 ball = pieces[at + k];
+        vec3 off = m - ball.xyz;
+        if (dot(off, off) > (ball.w + near) * (ball.w + near)) return more;
+    }
+    vec4 ball = pieces[at];
+    vec3 off = m - ball.xyz;
+    return dot(off, off) > (ball.w + near) * (ball.w + near) ? 1u : 0u;
+}
 vec3 from_middle(int b, vec3 at) { return vec3(bands[b].eye.xyz - 8388608) + bands[b].part.xyz + at; }
 
 // The whole field at a place: ground and strokes. least: the shortest wave that counts, faint: how much of that one. near: only strokes so close matter.
@@ -93,10 +106,9 @@ float field(int b, vec3 at, int least, float faint, bool by_hand, float near, ou
     if (!by_hand) return f;
     vec3 m = from_middle(b, at);
     uint groups = bands[b].hand.y + 7u >> 3;
-    for (uint g = 0u; g < groups; g++) {
-        vec4 ball = pieces[(bands[b].hand.x + g * 9u) * 3u];
-        vec3 off = m - ball.xyz;
-        if (dot(off, off) > (ball.w + near) * (ball.w + near)) continue;
+    for (uint g = 0u; g < groups;) {
+        uint skip = far_groups(b, g, m, near);
+        if (skip > 0u) { g += skip; continue; }
         for (uint j = 0u; j < 8u && g * 8u + j < bands[b].hand.y; j++) {
             float d, wide;
             vec3 q;
@@ -112,6 +124,7 @@ float field(int b, vec3 at, int least, float faint, bool by_hand, float near, ou
             if (what != OP_CARVE) { if (d < f) { f = d; n = q; op = what; } }
             else if (-d > f) { f = -d; n = -q; op = OP_ADD; }
         }
+        g++;
     }
     return f;
 }

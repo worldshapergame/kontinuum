@@ -49,8 +49,14 @@ static bool put_piece(Window &w, const Piece &p) {
     uint32_t what;
     memcpy(&what, &p.c[2], 4);
     if (what & 4u) r = 1e9;
-    if (w.pieces % GROUP == 0) { ball = Piece{}; for (int i = 0; i < 3; i++) ball.a[i] = (float)c[i]; ball.a[3] = (float)r; }
-    else { double d = 0; for (int i = 0; i < 3; i++) d += (c[i] - ball.a[i]) * (c[i] - ball.a[i]); ball.a[3] = fmaxf(ball.a[3], (float)(sqrt(d) + r)); }
+    if (w.pieces % GROUP == 0) ball = Piece{};
+    // And at every 8th group one around 8 groups (b), at every 64th one around 64 (c)
+    for (int level = 0, many = GROUP; level < 3; level++, many *= 8) {
+        Piece &first = to[slot_of(w.pieces / many * many) - 1];
+        float *around = level == 0 ? first.a : level == 1 ? first.b : first.c;
+        if (w.pieces % many == 0) { for (int i = 0; i < 3; i++) around[i] = (float)c[i]; around[3] = (float)r; }
+        else { double d = 0; for (int i = 0; i < 3; i++) d += (c[i] - around[i]) * (c[i] - around[i]); around[3] = fmaxf(around[3], (float)((sqrt(d) + r) * 1.000001)); }
+    }
     w.pieces++;
     return true;
 }
@@ -64,6 +70,7 @@ static void middle_of(const Window &w, Place &p) {                       // of a
         add_whole(p.x[i], (u64)llabs((long long)off), off < 0, e);
     }
 }
+static int shown_stroke, shown_point;                                      // so far the last picture knew them
 static void look_at_strokes(Window &w) {                                 // those that came since the last time
     if (w.stroke == stroke_count || (w.stroke == stroke_count - 1 && w.point == strokes[w.stroke].many)) return;
     const int unit = unit_of(w.band);
@@ -91,6 +98,7 @@ static void look_at_strokes(Window &w) {                                 // thos
             }
             if (!put_piece(w, p)) trouble("there is no room for more strokes in one place");
             else if (w.work == WORK_NONE) w.work = WORK_HAND;
+            if (w.work == WORK_NEW && (w.stroke < shown_stroke || (w.stroke == shown_stroke && w.point < shown_point))) w.before = w.pieces;      // the rest is new for the pixels
         }
         w.point = s.many;
         if (w.stroke == stroke_count - 1) return;
@@ -120,9 +128,9 @@ static Window &window_of(int band) {                                      // aro
     leave_room(w.room);
     w.pieces = w.before = w.huges = w.stroke = w.point = 0;
     int work = w.work;
+    w.work = WORK_NEW;
     look_at_strokes(w);
     w.work = work;
-    w.before = w.pieces;
     return w;
 }
 

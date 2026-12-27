@@ -3,7 +3,7 @@ import rays;
 namespace deep;
 
 let BANDS: i32 = 7; let PIECES: i32 = 8;                                       // its buffers
-let EYE: i32 = 0; let BODY: i32 = 1; let PIVOT: i32 = 2; let HAND: i32 = 3; let PLANET: i32 = 4; let SUN: i32 = 5;       // marks
+let EYE: i32 = 0; let BODY: i32 = 1; let PIVOT: i32 = 2; let HAND: i32 = 3; let PLANET: i32 = 4; let SUN: i32 = 5; let GROUND: i32 = 6; let AHEAD: i32 = 7;       // marks
 let ADD: i32 = 0; let CARVE: i32 = 1;
 let UNIT = 2048.0;                          // units of Stage 0 in one metre
 
@@ -27,6 +27,7 @@ extern fn forget_trees() = "k_forget_trees";
 extern fn digits() -> i32 = "k_digits";
 extern fn stroke(op: i32, size: i32) = "k_stroke";
 extern fn stroke_on() -> bool = "k_stroke_on";
+extern fn stroke_off(what: i32) -> f64 = "k_stroke_off";
 extern fn strokes() -> i32 = "k_strokes";
 extern fn points() -> i32 = "k_points";
 extern fn to_mark(what: i32) -> rays::Vec = "k_to_mark";

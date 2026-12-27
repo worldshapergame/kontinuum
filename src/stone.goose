@@ -116,6 +116,7 @@ fn every(pipe: i32, p: const Push&) { run(pipe, p, rays::world.width / 8, rays::
 let AT_MAKE = 16; let AT_RAY = 32; let AT_SUN = 48; let AT_FILL = 96; let AT_THICK = 112; let AT_COLLECT = 208;       // where the counts of groups are in CONTROL
 struct Extra { finer: i32, collect: i32 = 0, bounces: i32 = 0, levels: i32 = 4096, zoom_at: i32 = -1, hand_at: i32 = -1 }           // finer: groups of 64 rays that make a finer band ready. collect: nodes that move to the other memory. bounces: of 65536 tiles, how many look for light. levels: at most so many nodes at once for strokes. zoom_at, hand_at: two pixels, x | y << 16: what do they see?
 
+var keep_light: bool = false;               // a fresh picture still knows what bounced off before: for the tests
 // The next picture, after `aim`. fresh: there is no picture before. tell: counts steps.
 fn picture(share: rays::Share, extra: Extra, fresh: bool, tell: bool) {
     let w = &rays::world;
@@ -124,7 +125,7 @@ fn picture(share: rays::Share, extra: Extra, fresh: bool, tell: bool) {
     p.holes = share.holes; p.poor = share.poor; p.check = share.check; p.check_at = w.check_at; p.wishes = share.wishes; p.fine = share.fine as f32;
     p.room = if share.room > 0 { share.room } else { 2 * w.room };
     p.shift_x = rays::shift_x; p.shift_y = rays::shift_y; p.bounces = extra.bounces;
-    p.flags = 8 + (if fresh { 16 } else { 0 }) + (if share.half { 256 } else { 0 }) + (if deep::hand_here() { 512 } else { 0 });
+    p.flags = 8 + (if fresh { 16 } else { 0 }) + (if share.half { 256 } else { 0 }) + (if deep::hand_here() { 512 } else { 0 }) + (if keep_light { 8192 } else { 0 });
     memory(half);
     phone::stamp();
     phone::fill(phone::BLOCKS, 0x7fffffff, w.pixels); phone::then();

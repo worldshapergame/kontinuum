@@ -32,6 +32,9 @@ static void *game(void *name) {
     if (how != 2) { printf("WRONG: the kosmos ended with %d\n", how); atomic_store(&stop_now, true); }
     return NULL;
 }
+// A computer without a graphics chip is slower than the phone. So the fingers wait by the clock of the game: 120 pictures are a second
+static double game_now(void) { double t[KOSMOS_TELLS]; kosmos_told(t); return t[3]; }
+static void game_sleep(double s) { const double end = game_now() + s; while (game_now() < end - 1e-4 && !atomic_load(&stop_now)) k_sleep(0.001); }
 static void say(void) {
     double t[KOSMOS_TELLS];
     kosmos_told(t);
@@ -48,19 +51,19 @@ static void fingers(int n, char **args) {
         sscanf(args[i], "%19s %lf %lf %lf %lf %lf", what, v, v + 1, v + 2, v + 3, v + 4);
         sscanf(args[i], "%*s %199s", word);
         int steps = (int)(v[!strcmp(what, "turn") ? 2 : !strcmp(what, "pinch") ? 3 : 4] * 100);
-        if (!strcmp(what, "wait")) k_sleep(v[0]);
+        if (!strcmp(what, "wait")) game_sleep(v[0]);
         else if (!strcmp(what, "stick")) kosmos_stick(v[0], v[1], (int)v[2]);
-        else if (!strcmp(what, "turn")) for (int k = 0; k < steps; k++) { kosmos_turn(v[0] / steps, v[1] / steps); k_sleep(0.01); }
-        else if (!strcmp(what, "pinch")) { for (int k = 0; k < steps; k++) { kosmos_pinch(v[0] / steps, v[1], v[2], true); k_sleep(0.01); } kosmos_pinch(0, 0.5, 0.5, false); }
+        else if (!strcmp(what, "turn")) for (int k = 0; k < steps; k++) { kosmos_turn(v[0] / steps, v[1] / steps); game_sleep(0.01); }
+        else if (!strcmp(what, "pinch")) { for (int k = 0; k < steps; k++) { kosmos_pinch(v[0] / steps, v[1], v[2], true); game_sleep(0.01); } kosmos_pinch(0, 0.5, 0.5, false); }
         else if (!strcmp(what, "carve") || !strcmp(what, "add")) {
             int tool = !strcmp(what, "add") ? 2 : 1;
             touches++;
-            for (int k = 0; k <= steps; k++) { double s = steps ? (double)k / steps : 0; kosmos_touch(tool, touches, v[0] + (v[2] - v[0]) * s, v[1] + (v[3] - v[1]) * s); k_sleep(0.01); }
+            for (int k = 0; k <= steps; k++) { double s = steps ? (double)k / steps : 0; kosmos_touch(tool, touches, v[0] + (v[2] - v[0]) * s, v[1] + (v[3] - v[1]) * s); game_sleep(0.01); }
             kosmos_touch(tool, 0, 0, 0);
         }
         else if (!strcmp(what, "home")) kosmos_home();
         else if (!strcmp(what, "shot")) { snprintf(shot_name, sizeof shot_name, "%s", word); atomic_store(&shot_now, true); while (atomic_load(&shot_now) && !atomic_load(&stop_now)) k_sleep(0.01); k_sleep(0.1); }
-        else if (!strcmp(what, "until")) { double t[KOSMOS_TELLS], end = k_now() + v[1]; do { k_sleep(0.02); kosmos_told(t); } while (k_now() < end && (v[0] < 11 ? t[1] > v[0] : t[1] < v[0])); }
+        else if (!strcmp(what, "until")) { double t[KOSMOS_TELLS], end = game_now() + v[1]; do { game_sleep(0.02); kosmos_told(t); } while (t[3] < end && (v[0] < 11 ? t[1] > v[0] : t[1] < v[0])); }
         else if (!strcmp(what, "say")) say();
         else if (!strcmp(what, "report")) { char *r = kosmos_report(); printf("%s\n", r ? r : "no report"); free(r); }
         else printf("WRONG: nobody knows %s\n", args[i]);

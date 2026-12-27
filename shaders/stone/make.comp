@@ -12,7 +12,7 @@
 #include "field.glsl"
 layout(local_size_x = 64) in;
 shared vec4 part[56], upto[8], corners[4], whole;
-shared uint mask[2], groups_near[64], some_pieces[192], how_near[192], kept[48], pieces_near, kept_near, first_child, solid, glows;
+shared uint mask[2], groups_near[64], some_pieces[192], how_near[192], kept[48], pieces_near, kept_near, first_child, solid, glows, crowded;
 
 vec4 four(uvec3 c, uint k) { return vec4(chance(c, k), chance(c + uvec3(1, 0, 0), k), chance(c + uvec3(0, 1, 0), k), chance(c + uvec3(1, 1, 0), k)); }
 float between(vec4 low, vec4 high, vec3 u) {                                     // the corners of a cube, and a place in it
@@ -62,7 +62,7 @@ void main() {
     }
     if (i < 2u) mask[i] = 0u;
     if (i < 64u) groups_near[i] = 0u;
-    if (i == 0u) { pieces_near = kept_near = solid = glows = 0u; }
+    if (i == 0u) { pieces_near = kept_near = solid = glows = crowded = 0u; }
     barrier();
     if (i < 8u) {                                                                // all long waves up to one of the places where the waves on a stroke may end
         int end = int(i) * 4 + (-int(bands[b].low.w) & 3);
@@ -86,9 +86,10 @@ void main() {
         uint n = 0u, groups = bands[b].hand.y + 7u >> 3;
         for (uint q = 0u; q < groups + 31u >> 5; q++) for (uint bits = groups_near[q]; bits != 0u; bits &= bits - 1u) {
             uint g = q * 32u + uint(findLSB(bits));
-            for (uint j = 0u; j < 8u && g * 8u + j < bands[b].hand.y && n < 192u; j++) some_pieces[n++] = g * 8u + j;
+            for (uint j = 0u; j < 8u && g * 8u + j < bands[b].hand.y; j++) { if (n < 192u) some_pieces[n] = g * 8u + j; n++; }
         }
-        pieces_near = n;
+        pieces_near = min(n, 192u);
+        if (n > 192u) crowded = 1u;
     }
     barrier();
     float d, wide;
@@ -108,8 +109,12 @@ void main() {
         for (uint j = 0u; j < pieces_near; j++) {
             uint k = how_near[j] & 3u, o = how_near[j] >> 2;
             if (k == 2u) { n = 0u; solid = o == OP_CARVE ? BASE_EMPTY : BASE_SOLID; glows = o == OP_GLOW ? 1u : 0u; }
-            else if (k == 1u && n < 48u) { kept[n++] = some_pieces[j]; if (o == OP_GLOW) glows = 1u; }
+            else if (k == 1u) { if (n < 48u) kept[n] = some_pieces[j]; n++; if (o == OP_GLOW) glows = 1u; }
         }
+        // More than the lists can hold: each cell goes through all of them itself. That is slow, but few nodes are large enough for that. Once the rest was left out, and what the
+        // hand did after the 48th point of a stroke never got below the root
+        if (n > 48u) crowded = 1u;
+        if (crowded != 0u) { n = 0u; solid = bands[b].high.w; glows = 0u; }
         kept_near = n;
     }
     barrier();
@@ -130,14 +135,28 @@ void main() {
     float f = base == BASE_GROUND ? lean.w + rise_of(b, r, up) * u - dot(lean.xyz, r) - whole.w - dot(whole.xyz, off) - waves.x - waves.y - waves.z : base == BASE_EMPTY ? SKY : -SKY;
     float low = f - left, high = f + left;                                        // the surface is somewhere between
     bool touched = false;                                                         // by a stroke that is new in this picture
-    for (uint j = 0u; j < (by_hand ? kept_near : 0u); j++) {
-        piece_at(b, PIECE_AT(b, kept[j] >> 3, kept[j] & 7u), vec3(middle - 8388608) + off, r, longest, d, q, cut, op, wide);
+    uint groups = by_hand ? bands[b].hand.y + 7u >> 3 : 0u, word = 0u, bits = crowded != 0u ? groups_near[0] : 0u, j = 0u, end = kept_near;
+    while (true) {
+        if (j == end) {                                                           // the next group, if there are too many for the lists
+            if (crowded == 0u) break;
+            while (bits == 0u && ++word < groups + 31u >> 5) bits = groups_near[word];
+            if (bits == 0u) break;
+            uint g = word * 32u + uint(findLSB(bits));
+            bits &= bits - 1u;
+            vec4 ball = pieces[(bands[b].hand.x + g * 9u) * 3u];
+            if (length(vec3(middle - 8388608) + off - ball.xyz) > ball.w + 1.5 * c + 2.0) continue;
+            j = g * 8u; end = min(j + 8u, bands[b].hand.y);
+        }
+        uint piece = crowded != 0u ? j : kept[j];
+        j++;
+        piece_at(b, PIECE_AT(b, piece >> 3, piece & 7u), vec3(middle - 8388608) + off, r, longest, d, q, cut, op, wide);
         vec4 long_ones = cut >= longest ? whole : cut < size + 2 ? vec4(0.0) : upto[cut >> 2];
         d -= (long_ones.w + dot(long_ones.xyz, off) + (cut > cell ? waves.x : 0.0) + (cut > cell + 1 ? waves.y : 0.0) + (cut > cell + 2 ? waves.z : 0.0)) / u;
         float room = 1.2 * c + 0.75 + bands[b].left[clamp(min(cut, cell) + 1, 0, 31)] / u;
         if (op == OP_CARVE) { low = max(low, -d - room); high = max(high, room - d); }
         else { low = min(low, d - room); high = min(high, d + room); }
-        touched = touched || (kept[j] >= bands[b].hand.z && d < room);
+        touched = touched || (piece >= bands[b].hand.z && d < room);
+        if (op == OP_GLOW && d < room && crowded != 0u) atomicOr(glows, 1u);
     }
     if (low < 0.0 && high > 0.0) atomicOr(mask[i >> 5], 1u << (i & 31u));
     barrier();
@@ -154,7 +173,7 @@ void main() {
         }
         first_child = state;
         vec3 n = normalize(to * bands[b].up.w + bands[b].up.xyz) * u - lean.xyz - whole.xyz;
-        nodes[node] = uvec4(mask[0], mask[1], state, pack_look(normalize(n), 0u) | (by_hand && kept_near > 0u ? BY_HAND : 0u) | (by_hand && glows != 0u ? HOT_NODE : 0u));
+        nodes[node] = uvec4(mask[0], mask[1], state, pack_look(normalize(n), 0u) | (by_hand && kept_near + crowded > 0u ? BY_HAND : 0u) | (by_hand && glows != 0u ? HOT_NODE : 0u));
         atomicAdd(control.made, 1u);
     }
     barrier();

@@ -36,7 +36,7 @@ void main() {
             float deep = doublings_of(s.x), many = 0.0, sum = 0.0;
             // What was known here in the last picture
             vec3 light = vec3(0.0), from = vec3(0.0);                           // light: of the sun, of the sky
-            if ((pc.flags & 16) == 0) {
+            if ((pc.flags & 16) == 0 || (pc.flags & 8192) != 0) {              // 8192: every pixel anew, but not the light
                 vec2 at = old_place(c, d, deep) / 8.0 - 0.5, part = fract(at);
                 ivec2 corner = ivec2(floor(at)), old_tiles = ivec2(pc.was_width, pc.was_height) >> 3;
                 for (int k = 0; k < 4; k++) {

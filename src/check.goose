@@ -515,7 +515,7 @@ export fn walk_about() -> i32 {
 // Stage 1 (src/kosmos.goose). The same numbers.
 export fn play_kosmos() -> i32 {
     report.clear();
-    let how = kosmos::run(VERSION);
+    let how = kosmos::run(VERSION, false);
     if how == 1 { var why: u8[>..] = []; phone::trouble(why); if why.len > 0 { phone::say("Kosmos", why); } }
     phone::gpu_close();
     return how;

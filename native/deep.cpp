@@ -231,7 +231,7 @@ static void take_wave(Big &r, const Place &p, int k, int last, double *s) {
 
 // ── The eye, and the surfaces around it ─────────────────────────────────────────────────
 
-static Place eye, body, pivot, touch, middle, sun_at;                    // middle: of the planet. touch: where the hand is
+static Place eye, body, pivot, touch, middle, sun_at, ground, ahead;     // middle: of the planet. touch: where the hand is. ground, ahead: the stone below it, and what lies before it
 static const double SUN_FAR = 1.496e11 * 2048, SUN_WIDE = 1554944255988.0;      // units of Stage 0: as far away and as large as our own sun (2^40.5, that is 9 % wider)
 static const double SUN_WAY[3] = { -0.7771231633525171, 0.4404935008722163, 0.44949423207680417 };
 static double up[3], round_1;                                            // round_1: 1 / the way to the middle, units of Stage 0
@@ -604,6 +604,7 @@ int32_t k_aim(int32_t camera) {
         w.work = WORK_NONE;
         w.before = w.pieces;
     }
+    shown_stroke = stroke_count - 1; shown_point = stroke_count ? strokes[stroke_count - 1].many : 0;
     build_anchor(unit_of(first_band));
     Place way;
     between(eye, past[(picture + PAST - 1) % PAST], way);
@@ -658,14 +659,14 @@ int32_t k_digits(void) { return below(); }
 int32_t k_strokes(void) { return stroke_count; }
 int32_t k_points(void) { return points_all; }
 
-static Place &mark_of(int what) { Place *all[6] = { &eye, &body, &pivot, &touch, &middle, &sun_at }; return *all[what < 0 || what > 5 ? 0 : what]; }
+static Place &mark_of(int what) { Place *all[8] = { &eye, &body, &pivot, &touch, &middle, &sun_at, &ground, &ahead }; return *all[what < 0 || what > 7 ? 0 : what]; }
 static void forget_kept();
 void k_begin_again(void) {
     forget_kept();
     for (int i = 0; i < stroke_count; i++) { free(strokes[i].home); free(strokes[i].points); }
     stroke_count = points_all = 0;
     used = WHOLE + 3;
-    for (int i = 0; i < 3; i++) for (int j = 0; j < 6; j++) clear(mark_of(j).x[i]);
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 8; j++) clear(mark_of(j).x[i]);
     for (int i = 0; i < 3; i++) { add_double(middle.x[i], HALF, 0); add_double(sun_at.x[i], HALF + SUN_FAR * SUN_WAY[i], 0); }
     keep(eye, middle);
     first_band = 1000;
@@ -753,6 +754,23 @@ bool k_stroke_on(void) {
     if (far < 4) return false;                                             // not even a quarter of its radius away
     add_point(s, p);
     return true;
+}
+double k_stroke_off(int32_t what) {
+    if (stroke_count < 2) return 1e9;
+    const Stroke &s = strokes[stroke_count - 1];
+    Place v;
+    from_home(s, mark_of(what), v);
+    double at[3], best = 1e18;
+    for (int i = 0; i < 3; i++) { at[i] = in_units(v.x[i], grid_of(s.size)); if (!(fabs(at[i]) < 1e9)) return 1e9; }
+    for (int n = s.many - 1; n >= 0 && n >= s.many - 200; n--) {           // the line from the point before to this one
+        const int32_t *a = s.points[n > 0 ? n - 1 : 0], *b = s.points[n];
+        double ab[3], ap[3];
+        for (int i = 0; i < 3; i++) { ab[i] = (double)b[i] - a[i]; ap[i] = at[i] - a[i]; }
+        const double long2 = dot3(ab, ab), along = long2 > 0 ? fmax(0, fmin(1, dot3(ab, ap) / long2)) : 0;
+        for (int i = 0; i < 3; i++) ap[i] -= ab[i] * along;
+        best = fmin(best, dot3(ap, ap));
+    }
+    return sqrt(best) / (8 * thick(s.size));
 }
 
 #include "keep.inc"

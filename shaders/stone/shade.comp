@@ -32,6 +32,13 @@ void main() {
             around += gathered(unpackHalf2x16(o.x), unpack_from(o.y), m, n) * w; sum += w;
         }
         around /= sum;
+        // No place around it is like this one: the edge of a stone, or something smaller than a tile. Then it gets what a slope gets from sunny ground around it
+        if (sum < 0.2) {
+            int i = band_of(deep), b = band_at(i);
+            vec3 up = normalize(bands[b].up.xyz + along(cameras[pc.now], vec2(pixel) + 0.5) * (in_band(deep, i) * bands[b].up.w));
+            float ground = 0.15 * (1.0 - dot(n, up)) * max(dot(up, SUN), 0.0);
+            around.x = mix(max(around.x, ground), around.x, sum * 5.0);
+        }
         colour = stone_of(s.y) * (SUNLIGHT * ((s.y & LIT) != 0u ? max(dot(n, SUN), 0.0) : 0.0) + SUNLIGHT * vec3(1.0, 0.95, 0.88) * around.x + STARLIGHT * around.y);
     }
     vec3 out_ = shown(colour * control.bright);

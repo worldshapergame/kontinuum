@@ -196,7 +196,16 @@ fn step(h: const Hands&, dt: f64) {
     turn_up();
     // A tap may be over before anyone knows what lies under it. It counts all the same
     if h.tool == LOOK || flying { touch_now = 0; }
-    else if h.touch != 0 { if h.touch != touch_now { touched = 0; } touch_now = h.touch; touch_at = [h.touch_x, h.touch_y]; }
+    else if h.touch != 0 {
+        if h.touch != touch_now { touched = 0; finger_to = [0, 0]; finger_by = 0; }
+        else {
+            let x = (h.touch_x - touch_at[0]) * rays::world.width / rays::world.exact; let y = h.touch_y - touch_at[1];
+            let far = sqrt(x * x + y * y);
+            finger_by = finger_by * 0.8 + far * 0.2;
+            if far > 0.0003 { finger_to = [finger_to[0] * 0.6 + x / far * 0.4, finger_to[1] * 0.6 + y / far * 0.4]; }
+        }
+        touch_now = h.touch; touch_at = [h.touch_x, h.touch_y];
+    }
     else if hand_on || touched > PATIENCE { touch_now = 0; }
     touched += dt;
     hand(h);
@@ -211,7 +220,7 @@ fn aim() -> bool {
 // ── What is under the fingers ───────────────────────────────────────────────────────────
 // Only the graphics chip knows what a pixel shows. It tells it three pictures later.
 
-struct Asked { zoom: i32[2], hand: i32[2], pinch: bool, touch: i64, view: stone::View }
+struct Asked { zoom: i32[2], hand: i32[2], finger: i32[2], pinch: bool, touch: i64, view: stone::View }
 var asked: Asked[8];
 var pinch_now: bool = false; var pinch_at: f64[2] = [0.5, 0.5]; var touch_now: i64 = 0; var touch_at: f64[2] = [0, 0]; var touched: f64 = 0;      // touched: for so many seconds
 struct Hit { there: bool = false, sky: bool = true, for_pinch: bool = false, touch: i64 = 0, way: rays::Vec = rays::Vec { 0, 0, 1 }, far: f64 = 0, out: rays::Vec = rays::Vec { 0, 1, 0 }, pixel: f64 = 0, rough: bool = false }      // rough: finer stone will come soon. way: unit vector to it, far: doublings of a unit. out: straight out of the stone there. pixel: how large one is, 1 unit deep
@@ -220,8 +229,11 @@ let LATER: i32 = 3;                         // so many pictures later
 
 fn pixel_of(at: f64[2]) -> i32[2] { return [clamp(at[0] * rays::world.width, 0, rays::world.width - 1) as! i32, clamp(at[1] * rays::world.exact, 0, rays::world.height - 1) as! i32]; }
 fn ask(extra: stone::Extra&) {              // for the picture that comes next, after `aim`
-    let z = pixel_of(if pinch_now { pinch_at } else { [0.5, 0.5] }); let t = pixel_of(touch_at);
-    asked[(rays::world.turn & 7) as i64] = Asked { zoom: z, hand: t, pinch: pinch_now, touch: touch_now, view: stone::view };
+    let z = pixel_of(if pinch_now { pinch_at } else { [0.5, 0.5] }); let f = pixel_of(touch_at);
+    // A stroke must follow the stone that was there before it. Under the finger lies the stroke itself. So it asks for the stone just before the ball, unless the finger is that fast
+    let before = if hand_on { max(1.5 * hand_wide - LATER * finger_by, 0.0) } else { 0.0 };
+    let t = pixel_of([touch_at[0] + finger_to[0] * before * rays::world.exact / rays::world.width, touch_at[1] + finger_to[1] * before]);
+    asked[(rays::world.turn & 7) as i64] = Asked { zoom: z, hand: t, finger: f, pinch: pinch_now, touch: touch_now, view: stone::view };
     extra.zoom_at = z[0] + z[1] * 65536; extra.hand_at = if touch_now != 0 { t[0] + t[1] * 65536 } else { -1 };
 }
 var pictures: i64 = 0;                      // since the start
@@ -242,6 +254,10 @@ fn hit_of(hand: bool) -> Hit {
     let n = rays::unit(rays::Vec { ex + (if ex >= 0 { -q } else { q }), ey + (if ey >= 0 { -q } else { q }), nz });
     return Hit { there: true, sky: sky, for_pinch: a.pinch || !pinch_now, touch: a.touch, way: d / len, far: ((w[0] >> 12) + 0.5) / 2048 + log2(len) + 8 * v.first - 3, out: n, pixel: v.size, rough: (w[1] & 0x10000000) != 0 };
 }
+fn way_of(a: const Asked&) -> rays::Vec {                                       // to the finger itself
+    let v = a.view;
+    return rays::unit(v.ahead + v.right * ((a.finger[0] + 0.5 - v.width / 2.0) * v.size) - v.up * ((a.finger[1] + 0.5 - v.height / 2.0) * v.size));
+}
 fn put_mark(what: i32, h: const Hit&, off: f64) {                               // off: so far out of the stone, as a share of the way to it
     let e = floor(h.far); let m = exp2(h.far - e);
     let v = h.way * m + h.out * (off * m);
@@ -253,7 +269,10 @@ fn put_mark(what: i32, h: const Hit&, off: f64) {                               
 
 var stroke_of: i64 = 0;                     // the touch that makes the stroke now
 var hand_on: bool = false;                  // it has begun
+var hand_wide: f64 = 0.035;                 // the radius of its ball, in heights of the picture
+var finger_to: f64[2] = [0, 0]; var finger_by: f64 = 0;                         // where the finger goes, and how far in one picture, in heights of it
 var hand_far: f64 = 0; var hand_size: i32 = 0; var hand_out: rays::Vec = rays::Vec { 0, 1, 0 };
+var time_now: f64 = 0;                       // when this picture began
 var changed: f64 = -1; var changed_first: f64 = -1;                             // when the last and the first change came that are not kept yet
 fn hand(h: const Hands&) {
     if touch_now == 0 { hand_on = false; stroke_of = 0; return; }
@@ -268,22 +287,28 @@ fn hand(h: const Hands&) {
         hand_size = floor(r * 4 + 0.5) as i64 as! i32; hand_far = t.far; hand_out = t.out;
         put_mark(deep::HAND, t, side * exp2(r - t.far));
         deep::stroke(if h.tool == CARVE { deep::CARVE } else { deep::ADD }, hand_size);
-        hand_on = true;
+        hand_on = true; hand_wide = BRUSH;
+        put_mark(deep::GROUND, t, 0);
     } else {
-        // The finger already sees the new hole, or the new hill. It must not dig deeper and deeper there: the ball stays on the plane where the stroke was before.
         let r = exp2(hand_size / 4.0 - hand_far);                               // in units of the way to the start
-        let was = deep::to_mark(deep::HAND) * exp2(clamp(deep::log_far(deep::HAND) - hand_far, -20, 6)) - hand_out * (side * r);
-        let slope = rays::dot(t.way, hand_out);
-        let plane = if slope < -0.05 { rays::dot(was, hand_out) / slope } else { 1000.0 };
-        var far = if t.sky { plane } else { exp2(clamp(t.far - hand_far, -20, 6)) };
-        let own = if h.tool == CARVE { far > plane + 0.35 * r } else { far < plane - 0.35 * r };
-        if own || t.sky { far = plane; } else { hand_out = rays::unit(hand_out * 0.8 + t.out * 0.2); }
-        if far <= 0.05 || far > 8 { return; }
-        t.far = hand_far + log2(far); t.out = hand_out;
+        var base = deep::to_mark(deep::GROUND) * exp2(clamp(deep::log_far(deep::GROUND) - hand_far, -20, 6));
+        put_mark(deep::AHEAD, t, 0);
+        if !t.sky && deep::stroke_off(deep::AHEAD) > 1.2 {                      // else it is the stroke itself: the ball stays on the plane where the stone was
+            let seen = t.way * exp2(clamp(t.far - hand_far, -20, 6));
+            let far = sqrt(rays::dot(seen, seen) / rays::dot(base, base));
+            if far > 0.3 && far < 3 { put_mark(deep::GROUND, t, 0); base = seen; hand_out = rays::unit(hand_out * 0.85 + t.out * 0.15); }
+        }
+        let way = way_of(asked[((rays::world.turn - LATER) & 7) as i64]);
+        let slope = rays::dot(way, hand_out);
+        if slope > -0.05 { return; }
+        let far = rays::dot(base, hand_out) / slope;
+        if far < 0.05 || far > 8 { return; }
+        t.way = way; t.far = hand_far + log2(far); t.out = hand_out;
+        hand_wide = clamp(r / far / t.pixel / rays::world.exact, 0.01, 0.2);
         put_mark(deep::HAND, t, side * r / far);
         if !deep::stroke_on() { return; }
     }
-    changed = phone::now(); if changed_first < 0 { changed_first = changed; }
+    changed = time_now; if changed_first < 0 { changed_first = changed; }
 }
 
 // ── The session, on the phone ───────────────────────────────────────────────────────────
@@ -363,13 +388,14 @@ fn show() -> bool { let p = phone::Push { width: rays::world.width, height: rays
 fn keep_now(name: const u8[:], wait: bool) { view_out(); deep::kosmos_keep(name, wait); changed = -1; changed_first = -1; }
 
 // 1: something did not work, `phone::trouble` says what. 2: the person left.
-fn run(about: const u8[:]) -> i32 {
+// as_phone: for a computer that is slower than the phone. Every picture lasts 1/120 s and costs what it would cost there. So the game does the same as on the phone, only slower
+fn run(about: const u8[:], as_phone: bool) -> i32 {
     version = about;
     var name: u8[>..] = []; name_wanted(name);
     if !phone::gpu_open() { return 1; }
     let software = phone::gpu_software();
     if !stone::open(software) || !phone::screen_open() { return 1; }
-    hold::goal = if software { 250.0 } else { 7.0 };
+    hold::goal = if software && !as_phone { 250.0 } else { 7.0 };
     phone::wish(2);
     let found = deep::kosmos_open(name[..]);
     if found == 2 { phone::say("", "A newer version of Kontinuum made this kosmos. Please update."); return 1; }
@@ -383,25 +409,28 @@ fn run(about: const u8[:]) -> i32 {
     let start = phone::now();
     var s = Session { start: start, second_start: start, minute_start: start, .. };
     var t = 0.0;                             // in whole 120ths of a second, so that the movement is even
-    var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];
+    var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8]; var wishes: f64[8] = [0; 8];
     var kept = start; var words_at = 0.0; var report_at = start + 5; var wrong = 0;
     while !phone::stopped() {
         if !phone::frame() { if phone::stopped() { break; } wrong = 1; break; }
-        let begun = phone::now();
+        let begun = if as_phone { start + pictures / 120.0 } else { phone::now() };
+        let woke = phone::now();
         count(s, begun);
         if pictures >= LATER {
             let turn = rays::world.turn - LATER; let i = (turn & 7) as i64;
             var ms: f64[9] = [0; 9]; var all = 0.0;
             for j in 9 { ms[j] = phone::ms(j as! i32); all += ms[j]; }
-            s.ms += all;
             let seen = stone::told(turn);
+            if as_phone { ms = stone::on_phone(seen, wishes[i], pixels[i]); all = 0; for x in ms { all += x; } if all > 8.333 { s.late += 1; s.minute_late += 1; } }
             stone::tend(seen);
             let seven = stone::seven(ms[..]);
             hold::learned(h, seven[..], stone::count_of(seen), pixels[i], rooms[i]);
+            s.ms += all;
         }
         let dt = clamp(floor((begun - start - t) * 120 + 0.5), 1, 12) / 120;
         t += dt;
         if begun - start - t > 0.2 { t = begun - start; }                        // it stood still for a while: do not run after the lost time
+        time_now = begun;
         let now = hands();
         step(now, dt);
         var extra = stone::Extra { .. };
@@ -409,12 +438,12 @@ fn run(about: const u8[:]) -> i32 {
         if !aim() { phone::end(); wrong = 1; break; }
         ask(extra);
         let i = (rays::world.turn & 7) as i64;
-        pixels[i] = rays::world.pixels; rooms[i] = if share.room > 0 { share.room } else { 1000000000.0 };
+        pixels[i] = rays::world.pixels; wishes[i] = share.wishes; rooms[i] = if share.room > 0 { share.room } else { 1000000000.0 };
         stone::picture(share, extra, pictures == 0, false);
-        if pictures > 10 { s.slowest_cpu = max(s.slowest_cpu, phone::now() - begun); }
+        if pictures > 10 { s.slowest_cpu = max(s.slowest_cpu, phone::now() - woke); }
         if !show() { if phone::stopped() { break; } wrong = 1; break; }
         pictures += 1; s.width += rays::world.width; s.fine += h.fine;
-        if begun - words_at > 0.03 { words_at = begun; tell_all(s); }
+        if as_phone || begun - words_at > 0.03 { words_at = begun; tell_all(s); }
         if begun > report_at {
             report_at = begun + 2;
             let w = phone::ask(phone::ASK_WARMTH); if s.warm_start < 0 { s.warm_start = w; } s.warm_most = max(s.warm_most, w);
