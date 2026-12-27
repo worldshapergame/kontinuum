@@ -29,6 +29,7 @@ The stick, the arrows and looking around are those of [walk mode](12-WALK-MODE.m
 - **The stick counts in heights of the eye.** Close to a grain you cross a grain as fast as you cross a field when you stand.
 - **The hand is always 7.5 % of the picture wide.** So the same finger makes a scratch or a valley.
 - **From space you look at the planet by yourself.** While you zoom out, the head turns towards it.
+- **Narrow cracks:** the eye stays outside when a crack is too narrow for it. If you zoom out of a hole that gets too small for you, you go to the nearest place with enough room, through stone if there is no other way.
 - **If zooming out brings more new land than your phone can make, the zoom gets slower, not the pictures.**
 
 ## Is there an end?
@@ -38,7 +39,7 @@ The numbers have one, but you do not get there with your eyes.
 | | Size |
 | --- | --- |
 | Smallest that the numbers can hold | about 10^-41 m from eye to stone |
-| Tested here, picture compared with exact numbers | SMALLEST to LARGEST |
+| Tested here, picture compared with exact numbers | 5.7 x 10^-39 m to 65 thousand million light-years |
 | Largest that the numbers can hold | about 10^27 m, wider than the visible universe |
 
 - **Down:** the stone has relief at every size, by one rule. Below the size of atoms that is no longer what nature does. It is the same stone going on.
@@ -46,7 +47,7 @@ The numbers have one, but you do not get there with your eyes.
 
 ## The light
 
-All light is traced now, with nothing made up:
+All light comes from somewhere now. Nothing is lit by a fixed grey as in Stage 0:
 
 1. **The sun**, with true shadows. What your hand makes throws shadows, too.
 2. **Light from stone to stone.** Lit ground lights the shaded side of a hole. It goes around corners, one corner more with each picture.

@@ -80,7 +80,7 @@ layout(std430, binding = 4) FAR_W buffer Far { float far[]; };                  
 layout(std430, binding = 5) LOOK_W buffer Look { uint look[]; };                     // the old ways: direction and shade of what it sees
 layout(std430, binding = 6) BLOCKS_W buffer Blocks { uint blocks[]; };                 // for each pixel: which old one lands here. Old ways: where a ray may start
 struct Window { uvec4 eye, rule; vec4 under, over, bends; };                        // native/place.h tells what all of this is
-struct Frame { ivec4 how, more; uvec4 levels; vec4 planet, sun, reach, light, fresh[8][2]; ivec4 cut_how; uvec4 cut[2][8], place[8]; Window window[20]; vec4 waves[192]; };
+struct Frame { ivec4 how, more; uvec4 levels; vec4 planet, sun, reach, light, fresh[8][2]; ivec4 cut_how; uvec4 cut[2][8], place[8]; Window window[20]; vec4 waves[192], close[16][48]; };
 layout(std430, binding = 7) readonly buffer Frames { Frame frames[]; };
 #define FR frames[pc.now]
 layout(std430, binding = 8) readonly buffer Large { uvec4 large[]; };                // 32 MB of nothing, for speed.comp

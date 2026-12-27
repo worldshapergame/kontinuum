@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds Stage 0 of Kontinuum, the check of the phone. Everything it needs is fetched in fixed versions (tools/pins.json).
+"""Builds Kontinuum: the endless stone of Stage 1, with walk mode and the check of the phone from Stage 0. Everything it needs is fetched in fixed versions (tools/pins.json).
 
   build.py              the app for the phone: build/kontinuum-check.apk
   build.py emulator     the same app for the virtual phone of a PC (x86-64): build/kontinuum-check-emulator.apk

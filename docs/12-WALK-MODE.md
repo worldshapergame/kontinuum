@@ -52,8 +52,12 @@ The knob stops at the ring, as in Trivox, but your finger may go on.
 - **The sun comes along,** so it never gets dark.
 - **Hills are up to about 1.5 km high.** Hold ▲ for some seconds before you go fast, or you race through the inside of them.
 - **The highest place is 98 km up.** The cube that holds the stone ends there.
-- **The finest detail is half a millimetre.** Endless zoom is Stage 1.
+- **The finest detail is half a millimetre.** Zoom without end is in [the endless stone](13-ENDLESS-STONE.md).
 - **A short stop now and then.** The memory for the stone holds 128 MB. When it is nearly full, the stone is made anew around you, usually in about a quarter of a second.
+
+## What changed in 0.2.0
+
+- **Nothing in walk mode itself.** The endless stone is a mode of its own. One small mistake of 0.1.8 is gone: while turning, a dotted line could show in the first or last row of the picture.
 
 ## What changed in 0.1.8
 

@@ -105,7 +105,7 @@ Around known[2];                                                      // the las
 int newest = 0;
 const Around &around(const Place *p, int finest) {
     prepare();
-    if (finest < 4) finest = 4;
+    finest = finest < 4 ? 4 : finest > ALL - 2 ? ALL - 2 : finest;             // far out in space there are no waves of that size, and no place for them in the tables
     for (int i = 0; i < 2; i++) if (known[i].finest == finest && !memcmp(&known[i].place, p, sizeof *p)) { newest = i; return known[i]; }
     newest = 1 - newest;
     Around &a = known[newest];
@@ -152,7 +152,7 @@ bool out_of_reach(const Piece &p, const At &here, double high) { double thick = 
 int rough_of(const Piece &p) { return (int)floor(p.radius_bit) - 1; }
 int unit_of(const Piece &p) { return (int)floor(p.radius_bit); }
 
-struct Seen { double to_eye[3], high, axis[3], length, along, away; };      // in units of 2^unit_of steps
+struct Seen { double to_eye[3], high, axis[3], length, along, over, away; I4 exact; };      // in units of 2^unit_of steps. along: where on the line the nearest point is; over: so far beyond that end the eye is (below 0: before the first one); exact: `high` in whole steps
 void see_piece(Seen &s, const Piece &p, const Place *eye, double needed) {      // needed: how exact `high` has to be, in steps
     int unit = unit_of(p);
     At v = at(eye) - p.a;
@@ -160,12 +160,14 @@ void see_piece(Seen &s, const Piece &p, const Place *eye, double needed) {      
     fraction(w, v, unit); fraction(l, p.line, unit);
     s.length = sqrt(dot(l, l));
     for (int i = 0; i < 3; i++) s.axis[i] = s.length > 0 ? l[i] / s.length : 0;
-    s.along = fmin(fmax(dot(w, s.axis), 0), s.length);
+    double raw = dot(w, s.axis);
+    s.along = fmin(fmax(raw, 0), s.length); s.over = raw - s.along;
     double from[3];
     for (int i = 0; i < 3; i++) from[i] = w[i] - s.axis[i] * s.along;
     s.away = sqrt(dot(from, from));
     double thick = exp2(p.radius_bit - unit);
     s.high = s.away - thick;
+    s.exact = whole(s.high, unit);
     if (ldexp(fmax(s.away, fmax(s.length, sqrt(dot(w, w)))), unit - 48) > needed && s.high < 0.25 * thick) {      // the numbers have too few digits for this: do it with whole ones
         At here = v;
         if (s.length > 0) {
@@ -193,17 +195,16 @@ void see_piece(Seen &s, const Piece &p, const Place *eye, double needed) {      
         }
         I4 r = far(here);
         fraction(from, here, unit);
-        s.high = plain(r - p.radius, unit);
+        s.exact = r - p.radius;
+        s.high = plain(s.exact, unit);
     }
     for (int i = 0; i < 3; i++) s.to_eye[i] = s.away > 0 ? from[i] / s.away : 0;
 }
-// How high above its rough surface, in units of 2^bit, at the place of `a`.
-double above_piece(const Piece &p, const Seen &s, const Around &a, int bit) {
-    int rough = rough_of(p);
-    double h = ldexp(s.high, unit_of(p) - bit);
-    if (rough <= a.finest + 1) return h;
-    if (rough > ALL - 1) rough = ALL - 1;
-    return h - plain(a.sum[a.finest + 1] - a.sum[rough], bit);
+// How high above its rough surface, in units of 2^bit, at the place of `a`: with all its waves of 2^from steps and longer. The subtraction is done with whole numbers: whoever
+// is as near as a grain to a stroke as thick as a house would else only get rounding errors.
+double above_piece(const Piece &p, const Seen &s, const Around &a, int bit, int from) {
+    int rough = rough_of(p) > ALL - 1 ? ALL - 1 : rough_of(p);
+    return plain(rough <= from ? s.exact : s.exact - (a.sum[from] - a.sum[rough]), bit);
 }
 }
 
@@ -229,7 +230,7 @@ double place_high(const Place *p, int finest, double bit) {
         if (out_of_reach(pieces[i], here, ldexp(fabs(h), b))) continue;
         Seen s;
         see_piece(s, pieces[i], p, exp2(finest));
-        double g = above_piece(pieces[i], s, a, b);
+        double g = above_piece(pieces[i], s, a, b, a.finest + 1);
         h = pieces[i].kind == 2 ? fmax(h, -g) : fmin(h, g);
     }
     return h * exp2(b - bit);
@@ -244,7 +245,7 @@ void place_out(Vec3 *out, const Place *p, int finest) {
         if (out_of_reach(pieces[j], here, ldexp(fabs(h), finest))) continue;
         Seen s;
         see_piece(s, pieces[j], p, exp2(finest));
-        double g = above_piece(pieces[j], s, a, finest), sign = pieces[j].kind == 2 ? -1 : 1;
+        double g = above_piece(pieces[j], s, a, finest, a.finest + 1), sign = pieces[j].kind == 2 ? -1 : 1;
         if (sign * h > g * 1.0 && sign < 0 ? false : (pieces[j].kind == 2 ? -g > h : g < h)) {
             int rough = rough_of(pieces[j]);
             rough = rough < a.finest + 1 ? a.finest + 1 : rough > ALL - 1 ? ALL - 1 : rough;
@@ -293,8 +294,12 @@ void frame_data(Frame *f, const Place *eye, int unit, int sun) {
         f->waves[k][3] = small(plain(a.smooth - a.sum[i], k + unit));
     }
 }
-void pieces_seen(PieceSeen *out, const Frame *f, const Place *eye, int ring) {
+void pieces_seen(PieceSeen *out, Frame *f, const Place *eye, int ring) {
+    const Around &a = around(eye, f->unit);
     const At here = at(eye);
+    static Seen kept[CLOSE];                                          // the pieces whose surface is so near that the 7 digits of the graphics chip are not enough
+    double part[CLOSE];                                               // how near: as a part of their thickness
+    int which[CLOSE], used = 0;
     for (int i = 0; i < many; i++) {
         const Group &g = groups[i / 16];
         if (i % 16 == 0 && g.thickest < 1.2e-4 * (apart(here, g.at) - g.reach)) {       // a third of a pixel at most: it counts as nothing, and that has to be written only once
@@ -310,8 +315,19 @@ void pieces_seen(PieceSeen *out, const Frame *f, const Place *eye, int ring) {
         see_piece(s, p, eye, exp2(f->unit - 4));
         PieceSeen &o = out[i];
         for (int j = 0; j < 3; j++) { o.to_eye[j] = (float)s.to_eye[j]; o.axis[j] = (float)s.axis[j]; }
-        o.high = small(s.high); o.length = small(s.length); o.along = small(s.along); o.bend = small(1 / fmax(s.away, 1e-4)); o.radius = (float)exp2(p.radius_bit - unit_of(p)); o.spare = 0;
+        o.high = small(s.high); o.length = small(s.length); o.along = small(s.along); o.bend = small(1 / fmax(s.away, 1e-4)); o.over = small(s.over); o.spare = 0;
         o.rough = rough_of(p) - f->unit; o.kind = p.kind; o.bit = unit_of(p) - f->unit; o.id = i;
+        double near = fabs(above_piece(p, s, a, unit_of(p), a.finest + 1));
+        if (near > 0x1p-10) continue;
+        int slot = used;
+        if (used < CLOSE) used++;
+        else { slot = 0; for (int j = 1; j < CLOSE; j++) if (part[j] > part[slot]) slot = j; if (part[slot] <= near) continue; out[which[slot]].spare = 0; }
+        kept[slot] = s; part[slot] = near; which[slot] = i; o.spare = (float)(slot + 1);
+    }
+    for (int j = 0; j < used; j++) for (int k = 0; k < TABLE; k++) {
+        int from = k + f->unit < a.finest + 1 ? a.finest + 1 : k + f->unit > ALL - 1 ? ALL - 1 : k + f->unit;
+        if (k > 0 && from > rough_of(pieces[which[j]]) + 1) break;    // nobody asks for these
+        f->close[j][k] = small(above_piece(pieces[which[j]], kept[j], a, k + f->unit, from));
     }
 }
 
@@ -322,6 +338,7 @@ double place_see(const Place *eye, int unit, const Vec3 *way, double pixel, doub
     Around a = around(eye, unit);
     static Seen s[PIECES];
     static int near[PIECES];
+    static double middle_at[PIECES], beside[PIECES], round[PIECES];     // of a ball around the stroke, in units: how far along the line, how far from it (squared), and its radius
     double d[3], n = sqrt(dot(way->v, way->v));
     for (int i = 0; i < 3; i++) d[i] = way->v[i] / n;
     double b = dot(a.out, d) * a.away, over = plain(a.smooth, UNIT0) / RADIUS, reach = fmax(most_reach, 1.0018), c = (over + 1 - reach) * (a.away + reach), root2 = b * b - c;
@@ -345,12 +362,14 @@ double place_see(const Place *eye, int unit, const Vec3 *way, double pixel, doub
         for (int j = 0; j < 3; j++) m[j] = -q.to_eye[j] * q.away - q.axis[j] * q.along;      // from the eye to its first end
         double l = fmax(dot(m, d), 0), g = 0;
         for (int j = 0; j < 3; j++) g += (m[j] - d[j] * l) * (m[j] - d[j] * l);
-        (void)u;
-        if (g < thick * thick) near[count++] = i;
+        if (g >= thick * thick) continue;
+        middle_at[count] = dot(m, d) * u; beside[count] = 0; round[count] = thick * u;
+        for (int j = 0; j < 3; j++) { double e = (m[j] - d[j] * dot(m, d)) * u; beside[count] += e * e; }
+        near[count++] = i;
     }
     double before = 0, before_high = 0;
     for (int guard = 0; guard < patience; guard++) {
-        double x[3] = {d[0] * t, d[1] * t, d[2] * t}, big[3], sum = 0, starts[64], up = 0, flat[3] = {0, 0, 0};
+        double x[3] = {d[0] * t, d[1] * t, d[2] * t}, big[3], sum = 0, sums[ALL + 1], up = 0, flat[3] = {0, 0, 0};
         int K = (int)ceil(log2(fmax(t, 1))) + 14 + unit, least = (int)floor(log2(fmax(t * pixel, 1))) + 1 + unit;
         if (K > ALL - 1) K = ALL - 1;
         if (K < a.finest + 1) K = a.finest + 1;
@@ -359,21 +378,20 @@ double place_see(const Place *eye, int unit, const Vec3 *way, double pixel, doub
         for (int i = 0; i < 3; i++) { big[i] = a.out[i] + x[i] * bend; flat[i] = a.slope[K][i]; }
         up = (2 * dot(a.out, x) + t * t * bend) / (sqrt(dot(big, big)) + 1);
         double h = plain(a.smooth - a.sum[K], unit) + up - dot(flat, x);
-        for (int i = 0; i < count && i < 64; i++) {
-            int rough = rough_of(pieces[near[i]]);
-            starts[i] = rough >= K ? dot(a.slope[K], x) - dot(a.slope[rough > ALL - 1 ? ALL - 1 : rough], x) + plain(a.sum[K] - a.sum[rough > ALL - 1 ? ALL - 1 : rough], unit) : 0;
-        }
-        for (int k = K - 1; k >= least; k--) {
-            for (int i = 0; i < count && i < 64; i++) if (rough_of(pieces[near[i]]) == k + 1) starts[i] = -sum;
-            sum += ldexp(wave(r, k, nullptr), -unit);
-        }
+        for (int k = K - 1; k >= least; k--) { sums[k + 1] = sum; sum += ldexp(wave(r, k, nullptr), -unit); }      // sums[k]: all from k on
         h -= sum;
-        for (int i = 0; i < count && i < 64; i++) {
+        for (int i = 0; i < count; i++) {
             const Piece &p = pieces[near[i]];
             const Seen &q = s[i];
-            double e = ldexp(1.0, unit - unit_of(p)), y[3], z[3], l = fmin(fmax(q.along + dot(q.axis, x) * e, 0), q.length) - q.along, bent = 1 / fmax(q.away, 1e-30);
+            double most = round[i] + (p.kind == 2 ? fmax(-h, 0) : fmax(h, 0)), to = t - middle_at[i];
+            if (beside[i] + to * to > most * most) continue;          // too far away to change h
+            int rough = rough_of(p);
+            double high = above_piece(p, q, a, unit, K), rest = 0;    // rest: the small waves that this stroke has: those below `rough`
+            if (rough >= K) rest = sum + dot(a.slope[K], x) - dot(a.slope[rough > ALL - 1 ? ALL - 1 : rough], x);
+            else if (rough > least) rest = sum - sums[rough];
+            double e = ldexp(1.0, unit - unit_of(p)), y[3], z[3], l = fmin(fmax(dot(q.axis, x) * e + q.over, -q.along), q.length - q.along), bent = 1 / fmax(q.away, 1e-30);
             for (int j = 0; j < 3; j++) { y[j] = x[j] * e - q.axis[j] * l; z[j] = q.to_eye[j] + y[j] * bent; }
-            double g = (q.high + (2 * dot(q.to_eye, y) + dot(y, y) * bent) / (sqrt(dot(z, z)) + 1)) / e - (rough_of(p) > least ? sum + starts[i] : 0);
+            double g = high + (2 * dot(q.to_eye, y) + dot(y, y) * bent) / (sqrt(dot(z, z)) + 1) / e - rest;
             h = p.kind == 2 ? fmax(h, -g) : fmin(h, g);
         }
         if (h < 0.05 * t * pixel) {

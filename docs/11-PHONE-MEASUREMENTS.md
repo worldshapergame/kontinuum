@@ -2,6 +2,64 @@
 
 Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). Newest first. Each run says what counts and what does not.
 
+## Version 0.2.0, the endless stone
+
+**No number in this part is from your phone.** They come from this computer, whose graphics chip is made of software:
+
+- **How right a picture is, how large a file is, and how much work there is** are the same on every chip.
+- **Times** are calculated: the counted work, times what your phone needed for each piece of it in run 3, with its chip at full speed. Two costs are guesses, because your phone never did that work: reading the remembered light, and changing the tree at a stroke.
+- **Heat cannot be tested here at all.** The test of ten minutes in the menu is for that.
+
+### Ten minutes of play
+
+The app plays by itself: walk, look around, zoom in, carve, add, zoom in further, zoom out until the planet is a dot, go home, run. That is one minute, ten times. The picture here is small (96 x 208 pixels) and each pixel costs as much more, because the same in your size takes six hours here.
+
+TENTABLE
+
+### The same play in the size of your phone
+
+384 x 840 pixels, three seconds at each of these moments.
+
+LARGETABLE
+
+"Wrong" counts pixels that are not where the exact calculation says, to 2 %, as an average over the three seconds. It does not say how that looks: most of them are ridges near the skyline.
+
+### The zoom
+
+At each size the picture is compared with the exact calculation, which knows no tree. 16 stops, no walls between them:
+
+SCALETABLE
+
+### Strokes and the file
+
+| | |
+| --- | --- |
+| 32 strokes at five sizes, from 2 nm to 1,000 km thick | 0.0 to 0.54 % of the pixels wrong |
+| 400 strokes at random places | 0 of 3,361 places wrong |
+| Adding a piece of a stroke, 500 are there | 0.34 ms on this computer |
+| The same, 2,000 are there | 1.8 ms, at worst 31 ms |
+| Leaving, another kosmos, and back | the same stone again, 0.36 % wrong before and after |
+
+### Mistakes I found on the way
+
+- **The eye fell into the stone and sank there without an end.** The first run of ten minutes showed it, in minute 2. Where more than 64 strokes lay on each other, the newest ones were not seen by the zoom. Now it sees all, and an eye that is in the stone always comes out. The same ten minutes also run without pictures now, in seconds: the eye may never be in the stone.
+- **A stroke was drawn as the ball at one of its ends** when the eye was beyond that end. A dam looked like a row of balls. The test did not see it, because the exact calculation had the same mistake. Now two calculations that work in different ways check each other: 1,315 lines through 400 strokes.
+- **Carved stone was wrong after zooming in 100,000 times** and more. The graphics chip has 7 digits, and there they were all used up. Now the processor works out that one number exactly. Before 24 % of the pixels were wrong there.
+- **Far out in space the height was read from beyond the end of a table.** At one stop, 15,271 light-years, the test found garbage.
+- **Strokes were gone after opening the app again.** The file had them, but the tree began to grow before the graphics chip knew them. Found on the virtual phone. Now a test looks at it every time.
+- **"Back to my body" froze the app.** A picture waited for a signal that never came. Also found there.
+- **Voxels stayed large for as long as you moved.** They grew when a little too much was asked for, and shrank only when far less was. In the small test 6.5 pixels while walking, now 2.1.
+- **When nearly all was new, pictures came late:** 59 % of them at 7 km/s. Filling cracks had no limit. Now 0.5 %.
+- **One waiting point between two steps was lost** while I built this. Here nobody could see it, because these chips do one thing after the other. Your phone would have.
+- **A dotted line in the first row** of the picture while turning. It was in 0.1.8, too.
+
+### What you may still see
+
+- Coarse stone for a moment when you zoom fast into a place that is new.
+- In deep shade, light that needs up to a second to settle.
+- While you zoom out fast near the ground, the zoom gets slower. That is on purpose.
+- Pixels at the skyline that change while you move.
+
 ## Version 0.1.8, blotches while walking
 
 You wrote about 0.1.6: *"there still are blotchy artifacts but more related to movement than camera rotation."* You were right, and my check had not seen it.

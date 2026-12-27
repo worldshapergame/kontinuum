@@ -44,8 +44,11 @@ python3 scripts/build.py          the app for the phone
 python3 tests/run.py              the ray tests, on a graphics chip made of software
 python3 tests/run.py swift        the same with another compiler (also: newer, checked, large)
 python3 tests/run.py replay       the moving parts, with the times that your phone reported
+python3 tests/run.py stone        Stage 1: strokes, the file, and the zoom at every size (also: newer, swift, checked)
+python3 tests/run.py play 10      Stage 1: ten minutes of play, each picture as slow as on your phone. Takes about half an hour
 python3 tests/phone.py on         a virtual phone with Android 16
 python3 tests/phone.py check      the whole check on it
+python3 tests/phone.py play       Stage 1 on it: zoom, carve, add, leave, come back, a new kosmos
 ```
 
 - The scripts fetch every tool in one fixed version (`tools/pins.json`).

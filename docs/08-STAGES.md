@@ -79,7 +79,7 @@ In the report, the line **"Does the stone hold 120?"** is the answer.
 
 ## Stage 0, third part: The clean picture
 
-**State: built as version 0.1.4, repaired in 0.1.8. It waits for your phone.** [All numbers of 0.1.4](11-PHONE-MEASUREMENTS.md#version-014-the-clean-picture), [all numbers of 0.1.8](11-PHONE-MEASUREMENTS.md#version-018-blotches-while-walking).
+**State: built as version 0.1.4, repaired in 0.1.8. It waits for your phone.** You said that Stage 1 may start, so both wait now. [All numbers of 0.1.4](11-PHONE-MEASUREMENTS.md#version-014-the-clean-picture), [all numbers of 0.1.8](11-PHONE-MEASUREMENTS.md#version-018-blotches-while-walking).
 
 | Step | State |
 | --- | --- |
@@ -111,13 +111,35 @@ These lines in the report are the answers:
 
 ## Stage 1: The endless stone
 
-It starts when the speed is solved on your phone and you say so.
+**State: built as version 0.2.0. It waits for your phone.** [How to play it](13-ENDLESS-STONE.md). [All numbers](11-PHONE-MEASUREMENTS.md#version-020-the-endless-stone).
 
 The smallest thing that proves the engine.
 
 - **In it:** one bare planet with a sun. Zoom from a grain of its ground out to galaxy distance. Our path tracer. Carve and add. Save as a tiny kosmos. The detail control.
 - **You test:** zoom in until you are tired of it. Zoom out to space. Carve something, close the game, open it again. Look at the file size.
 - **Good when:** 120 FPS after ten minutes, no end to the zoom, no loading, a file of a few KB.
+
+| Goal | State |
+| --- | --- |
+| No end to the zoom | Built. Tested from 10^-38 m to 65 thousand million light-years above the stone |
+| Path tracer | Built. Sun with true shadows, light from stone to stone, starlight |
+| Carve and add stone, at any size | Built |
+| Save and load, a few KB | Built. TENBYTES |
+| No loading | Built. No loading screen. After opening the app, and after "Back to my body", the old picture stays for about a third of a second |
+| 120 pictures a second after ten minutes | **Only your phone can show it.** Calculated with the costs of your phone: TENTIME % of the pictures in ten minutes are in time |
+
+### Your part
+
+1. Open the app and tap **The endless stone**.
+2. Zoom in with two fingers or **+**, as long as you like. Then **−**, out into space, until the planet is a dot. Then **Menu → Back to my body**.
+3. Tap **Carve** and draw, then **Add**. Do it again when you are very small, and once from high up.
+4. Close the app and open it again. Is everything still there? How large is the file? It stands at the top.
+5. **Menu → Test: ten minutes by itself.** Lay the phone down. It plays alone, in a kosmos of its own. Yours is not touched.
+6. **Menu → Copy the report**, and paste it here.
+
+Tell me about: stutter, coarse places and for how long, light that looks wrong, controls that feel wrong, and a phone that gets hot.
+
+**In the report**, each minute has one line. "In time" is the answer: 99 of 100 is the goal. "Clock" below 100 % late in the test means that the phone slowed its chip down, because it is warm.
 
 ## Stage 2: Building
 

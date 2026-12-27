@@ -1,4 +1,4 @@
-// Stage 0: what the thin C layer can do (native/gpu.c, native/phone.c). Every call waits until it is done.
+// What the thin C layer can do (native/gpu.c, native/phone.c). Every call waits until it is done.
 namespace phone;
 
 struct Push {                   // the same words as `Push` in shaders/common.glsl

@@ -1,4 +1,4 @@
-// Stage 0: holds 120 pictures a second. After each finished picture it learns what a pixel, a ray and a new node of the tree cost on this chip, now.
+// Holds 120 pictures a second. After each finished picture it learns what a pixel, a ray and a new node of the tree cost on this chip, now.
 // Then it decides how much the next picture may do: how many rays, how large the voxels, how large the picture. It can always do less; it never waits.
 import std;
 import math;

@@ -1,4 +1,4 @@
-// Stage 0 on Android: the thread that does the work, and what it exchanges with the shell (android/java/CheckActivity.java).
+// The app on Android: the thread that does the work, and what it exchanges with the shell (android/java/CheckActivity.java).
 // Java asks a few times a second; nothing here ever calls Java.
 #include "gpu.h"
 #include "check.h"

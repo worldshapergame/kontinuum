@@ -38,19 +38,24 @@ Hands hands_at(int w, ivec3 off, int size) {
     }
     return h;
 }
-// How far x is above the smooth surface of a piece, and in which direction from it.
-float above_piece(uint i, int w, vec3 x, out vec3 n) {
+// How far x is above the surface of a piece, and in which direction from it. The surface has the waves from below 2^rough units down to 2^first, those that are straight from the
+// eye to x; the caller takes away the shorter ones. How high the eye is above such a surface has to be known better than 7 digits can tell when one stands close to a large
+// stroke: the processor worked it out for those (FR.close).
+float above_piece(uint i, int w, int rough, int first, vec3 x, out vec3 n) {
     vec4 axis = pieces[i].axis, more = pieces[i].more, eye = pieces[i].to_eye;
     float s = exp2(clamp(float(16 * w - pieces[i].how.z), -100.0, 100.0));
     vec3 y = x * s;
-    y -= axis.xyz * (clamp(more.x + dot(axis.xyz, y), 0.0, axis.w) - more.x);
-    return (eye.w + farther(eye.xyz, more.y, y, n)) / s;
-}
-// What the waves from the longest one down to those of 2^rough units add up to, when they are longer than those that are asked one by one (`first` and longer). In the way
-// that `sum` counts in on_hands.
-vec4 longer_ones(int w, int rough, int first, vec3 x) {
-    vec4 a = FR.waves[clamp(16 * w + rough, 0, 191)], b = FR.waves[clamp(16 * w + first, 0, 191)];
-    return vec4(a.xyz, dot(a.xyz, x) - (a.w * exp2(float(min(rough, 100))) - b.w * exp2(float(first))));
+    y -= axis.xyz * clamp(dot(axis.xyz, y) + more.z, -more.x, axis.w - more.x);
+    float high = eye.w / s, far = farther(eye.xyz, more.y, y, n) / s;
+    if (rough > first) {
+        int at = clamp(16 * w + first, 0, 191);
+        vec4 a = FR.waves[clamp(16 * w + rough, 0, 191)], b = FR.waves[at];
+        if (more.w > 0.5) high = FR.close[int(more.w) - 1][at >> 2][at & 3] * exp2(float(first));
+        else high += b.w * exp2(float(first)) - a.w * exp2(float(min(rough, 100)));
+        far -= dot(b.xyz - a.xyz, x);
+        n -= b.xyz - a.xyz;
+    }
+    return high + far;
 }
 // The same as on_ground, where there are strokes. All waves are asked every time.
 uint on_hands(Hands h, int w, vec3 d, inout float t, float from, float to, float two_pixels, int tries, out float off) {
@@ -69,7 +74,7 @@ uint on_hands(Hands h, int w, vec3 d, inout float t, float from, float to, float
         int rough[HANDS];
         for (int j = 0; j < h.many; j++) {
             rough[j] = max(min(pieces[h.piece[j]].how.x - 16 * w, longest_in(w) + 1), least);
-            begin[j] = rough[j] >= far_ones ? longer_ones(w, rough[j], far_ones, at) : vec4(0.0);
+            begin[j] = rough[j] >= far_ones ? sum : vec4(0.0);
         }
         for (int k = far_ones - 1; k >= least; k--) {
             sum += wave(s, w, k) * (k == least ? part : 1.0);
@@ -79,7 +84,7 @@ uint on_hands(Hands h, int w, vec3 d, inout float t, float from, float to, float
         n -= sum.xyz;
         for (int j = 0; j < h.many; j++) {
             vec3 m;
-            float g = above_piece(h.piece[j], w, at, m) - (sum.w - begin[j].w);
+            float g = above_piece(h.piece[j], w, rough[j], far_ones, at, m) - (sum.w - begin[j].w);
             m -= sum.xyz - begin[j].xyz;
             if (pieces[h.piece[j]].how.y == 2) { if (-g > off) { off = -g; n = -m; } }
             else if (g < off) { off = g; n = m; }

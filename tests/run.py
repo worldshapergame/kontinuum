@@ -11,7 +11,7 @@ not how fast they are. The last moving picture of each view is saved as build/te
                       N: 100 looking around, 200 turning fast, 300 walking fast, plus tenths of a second: 210 is the fast turn after 1 second. clock: 1.0 is the best speed of
                       the chip, 0.45 as slow as in run 3. Without it: it starts at its best and slows down when it has time to spare. Saves the picture, and beside it the right one, as .png
   run.py stone        Stage 1, small: strokes at five sizes, from 2 nm to the whole planet; the kosmos file; leaving and coming back; the same planet at every size, from far below an atom out to where a
-                      galaxy would fit into the view. Every eighth pixel is compared with what the processor works out without the tree. Add newer, swift or checked for those
+                      galaxy would fit into the view, and close to strokes that are far larger; ten minutes of play without pictures. Every eighth pixel is compared with what the processor works out without the tree. Add newer, swift or checked for those
   run.py play [M]     Stage 1, small: M minutes of play (10 if there is no number) as the app plays by itself, and every picture costs what it would cost on the phone
   run.py swift        small, with SwiftShader, which has a compiler of its own. In 0.1.2 one loop was right here and wrong on lavapipe: so all three have to agree
 """
@@ -47,7 +47,7 @@ def main():
     minutes = str(only[0]) if only else '10'
     cores = os.cpu_count() or 2
     stone, play = 'stone' in args, 'play' in args
-    jobs, together = [40] if play else only or [30, 31, 32, 33, 34, 41, 43, *((way, first) for way in (20, 21) for first in (0, 4, 8))] if stone else only or ([120, 210, 315] if replay else list(range(4 if large else 8))), 1 if play else cores if replay else 2 if large else cores
+    jobs, together = [40] if play else only or [30, 31, 32, 33, 34, 41, 43, (47, 10), *((way, first) for way in (20, 21) for first in (0, 4, 8)), *((way, first) for way in (22, 23) for first in (0, 4))] if stone else only or ([120, 210, 315] if replay else list(range(4 if large else 8))), 1 if play else cores if replay else 2 if large else cores
     driver = build.part('lavapipe') / 'usr'
     env = dict(os.environ, LD_LIBRARY_PATH=f'{driver}/lib/x86_64-linux-gnu', VK_DRIVER_FILES=f'{driver}/share/vulkan/icd.d/lvp_icd.json', VK_LAYER_PATH=f'{driver}/share/vulkan/explicit_layer.d',
                XDG_RUNTIME_DIR=str(out), MESA_SHADER_CACHE_DIR=str(out / 'cache'), LP_NUM_THREADS=str(max(cores // together, 1)))

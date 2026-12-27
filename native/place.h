@@ -10,7 +10,7 @@ typedef struct { uint64_t v[3][4]; } Place;                          // x, y, z:
 typedef struct { double v[3]; } Vec3;
 
 enum { STEP = 161, UNIT0 = 150 };                                    // the bit b of a place stands for 2^(b - STEP) metres. UNIT0: the unit of Stage 0, half a millimetre
-enum { WINDOWS = 20, TABLE = 192, FRESH = 8, FRAMES = 64, PIECE_RINGS = 4, PIECES = 8192 };      // the same numbers are in shaders/common.glsl. The last 4 windows only hold digits
+enum { WINDOWS = 20, TABLE = 192, FRESH = 8, FRAMES = 64, PIECE_RINGS = 4, PIECES = 8192, CLOSE = 16 };      // the same numbers are in shaders/common.glsl. The last 4 windows only hold digits
 
 // What the shaders know about the eye of one picture (`Frame` in shaders/common.glsl). All distances are in units of window 0, or as it says.
 typedef struct {
@@ -31,11 +31,12 @@ typedef struct {
     uint32_t place[8][4];                                            // the whole eye, in the same way
     Window window[WINDOWS];
     float waves[TABLE][4];                                           // [k]: slope of all waves of 2^k units and longer, and how high the eye is above the ground that these alone make, in units of 2^k
+    float close[CLOSE][TABLE];                                       // the same height for the strokes whose surface is very near (`spare` of a piece)
 } Frame;
 typedef struct {                                                     // a piece of a stroke, seen from the eye, in units of 2^bit of those of window 0 (`Piece` in shaders/common.glsl)
     float to_eye[3], high;                                           // direction from the nearest point of its axis to the eye; how high the eye is above its smooth surface
     float axis[3], length;
-    float along, bend, radius, spare;                                // where on the axis the nearest point is; 1 / distance to it
+    float along, bend, over, spare;                                  // where on the axis the nearest point is; 1 / distance to it; how far the eye is beyond that end of the axis; spare: 1 and more: its row in `close`
     int32_t rough, kind, bit, id;                                    // its surface has all waves shorter than 2^rough units; 1: stone is added, 2: carved away
 } PieceSeen;
 
@@ -46,7 +47,7 @@ double place_high(const Place *p, int finest, double bit);            // how hig
 double place_smooth(const Place *p, double bit, int sun);             // how high above the smooth ball
 void place_out(Vec3 *out, const Place *p, int finest);                // the direction out of the ground there
 void frame_data(Frame *f, const Place *eye, int unit, int sun);        // sun: 1: it is a ball that one can go to
-void pieces_seen(PieceSeen *out, const Frame *f, const Place *eye, int ring);
+void pieces_seen(PieceSeen *out, Frame *f, const Place *eye, int ring);
 double place_see(const Place *eye, int unit, const Vec3 *way, double pixel, double start);    // how far one sees that way, in steps as a logarithm to the base 2. 1e9: the sky. pixel: its size, seen from the eye
 
 // strokes

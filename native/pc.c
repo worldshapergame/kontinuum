@@ -1,4 +1,4 @@
-// Stage 0 without a phone: starts the tests on a computer, without a window. See src/pc.goose.
+// The app without a phone: starts the tests on a computer, without a window. See src/pc.goose.
 #include "gpu.h"
 #include <stdio.h>
 #include <stdlib.h>

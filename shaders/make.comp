@@ -113,7 +113,6 @@ void main() {
         int rough = min(pieces[hands.piece[i]].how.x - 16 * w, longest + 1);
         vec4 sum = vec4(0.0);
         for (int k = first; k >= size + 2; k--) if (k < rough) sum += part[2 * (first - k)] + part[2 * (first - k) + 1];
-        if (rough > far_ones) sum += vec4(known.xyz, dot(known.xyz, to)) - longer_ones(w, rough, far_ones, to);
         far_part[i] = sum;
     }
 #endif
@@ -139,7 +138,7 @@ void main() {
     for (int j = 0; j < hands.many; j++) {
         vec3 n;
         int rough = pieces[hands.piece[j]].how.x - 16 * w;
-        float g = above_piece(hands.piece[j], w, r, n) - (far_part[j].w + dot(far_part[j].xyz, off) + (cell + 1 < rough ? one : 0.0) + (cell + 2 < rough ? two : 0.0) + (cell + 3 < rough ? three : 0.0));
+        float g = above_piece(hands.piece[j], w, min(rough, longest + 1), far_ones, r, n) - (far_part[j].w + dot(far_part[j].xyz, off) + (cell + 1 < rough ? one : 0.0) + (cell + 2 < rough ? two : 0.0) + (cell + 3 < rough ? three : 0.0));
         high = pieces[hands.piece[j]].how.y == 2 ? max(high, -g) : min(high, g);
     }
     full = abs(high) < left || (hands.below[i >> 5] >> (i & 31u) & 1u) != 0u;     // a stroke that is smaller than this cell: its nodes will know more
@@ -204,7 +203,7 @@ void main() {
 #ifdef STROKES
         for (int j = 0; j < hands.many; j++) {
             vec3 m;
-            float g = above_piece(hands.piece[j], w, to, m) - far_part[j].w;
+            float g = above_piece(hands.piece[j], w, min(pieces[hands.piece[j]].how.x - 16 * w, longest + 1), far_ones, to, m) - far_part[j].w;
             m = normalize(m - far_part[j].xyz);
             if (pieces[hands.piece[j]].how.y == 2) { if (-g > here) { here = -g; n = -m; } }
             else if (g < here) { here = g; n = m; }

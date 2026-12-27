@@ -65,6 +65,14 @@ int place_test(void) {
         for (int i = 0; i < 3; i++) down.v[i] = d[i] / l * t * go;
         place_move(&eye, &down, unit);
     }
+    // Out in space, where the planet is a dot: from there the ground is as high as the smooth ball.
+    for (int bit = UNIT0 + 36; bit < 252; bit += 3) {
+        Place far_off = start;
+        for (int j = 0; j < 3; j++) by.v[j] = up[j] / n;
+        place_move(&far_off, &by, bit);
+        double h = place_high(&far_off, bit - 12, bit), s = place_smooth(&far_off, bit, 0);
+        MUST(fabs(h - s) < 0.01 && h > 0.9 && h < 1.1);
+    }
     // A stroke: the hole is as deep as its brush, at every size, and the index finds it.
     for (int bit = 170; bit >= 60; bit -= 22) {
         pieces_clear();
@@ -137,6 +145,36 @@ int place_test(void) {
         }
         if (most > 0.1) lost++;
     }
+    // What one sees along a line, against the height above the stone, which is worked out in another way: the line ends at the stone, and there is none on the way.
+    int seen = 0, through = 0, off = 0;
+    for (int i = 0; i < 3000; i++) {
+        Place eye = base;
+        for (int j = 0; j < 3; j++) by.v[j] = (roll() - 0.5) * 12;
+        place_move(&eye, &by, 170);
+        if (i % 3 == 0) {                                               // from close to a stroke, in the middle of all of them
+            const Piece &p = pieces[(int)(roll() * many)];
+            for (int j = 0; j < 3; j++) by.v[j] = (roll() - 0.5) * 2;
+            put(&eye, p.a); place_move(&eye, &by, p.radius_bit);
+        }
+        double high_bit = log2(fmax(place_high(&eye, 140, 0), 1));
+        if (high_bit < 145 || high_bit > 173) continue;
+        int unit = (int)high_bit - 12;
+        Vec3 way;
+        for (int j = 0; j < 3; j++) way.v[j] = roll() - 0.5 - up[j] / n * 0.3;
+        double l = sqrt(dot(way.v, way.v)), t = place_see(&eye, unit, &way, 0.0005, high_bit - 3);
+        if (t > 200) continue;
+        t = exp2(t - unit); seen++;
+        for (int k = 1; k <= 8; k++) {
+            Place p = eye;
+            for (int j = 0; j < 3; j++) by.v[j] = way.v[j] / l * t * k / 8;
+            place_move(&p, &by, unit);
+            double h = place_high(&p, (int)fmax(unit + log2(t * 0.0005), unit), unit);
+            if (k == 8 && fabs(h) > 0.004 * t + 4) off++;
+            if (k < 8 && h < -0.002 * t - 4) { through++; break; }
+        }
+    }
+    printf("  %d lines through the 400 strokes: %d end beside the stone, %d go through stone\n", seen, off, through);
+    MUST(seen > 1000 && off <= seen / 200 && through <= seen / 200);
     int used = 0, longest = 0;
     for (int i = 0; i < ENTRIES; i++) if (entries[i].level) { used++; if ((int)entries[i].count > longest) longest = (int)entries[i].count; }
     printf("  400 strokes: %d places in the index, %u numbers in its lists, at most %d in one; %d of %d places wrong, %d with too many\n", used, listed_used, longest, lost, looked, over);

@@ -1,4 +1,4 @@
-// Stage 0: the shell. A window for the C layer to draw into, a few words over it, and the report with its button at the end.
+// The first page, and the check of Stage 0. A window for the C layer to draw into, a few words over it, and the report with its button at the end.
 package com.brainiac.kontinuum;
 
 import android.app.Activity;

@@ -42,6 +42,7 @@ fn measure(v: View&) {
     var near = place::high(v.at, max(v.unit, 12), v.unit);
     let sun = place::smooth(v.at, v.unit, 1);
     near = min(near, sun);
+    if near <= 0 { return; }                                                    // in the stone: keep_out helps. A size worked out here would shrink without an end
     v.high = clamp(log2(max(near, 1)) + v.unit, LEAST, MOST);
     let units = v.high - v.unit;
     if units < 10.3 || units > 13.7 { v.unit = max((floor((v.high - 11) / 2) * 2) as i64 as! i32, 12); }
@@ -119,19 +120,47 @@ fn zoom(v: View&, times: f64, x: f64, y: f64) {
     var part = 1 - 1 / times;                                                   // of the way to that place
     if times > 1 && v.high < LEAST + 1 { return; }
     if times < 1 && v.high > MOST - 3 { return; }
-    let whole = if part < 0 { -way } else { way };
-    v.at = beside(v.at, whole, far + log2(abs(part)));
-    keep_out(v, v.high - log2(times) - 2);
+    let by = log2(times); let from = v.at; let step = log2(abs(part));
+    if part > 0 {                                                               // past a wall that is nearer than what one looks at, or into a crack: slower, so the size never falls much faster than the fingers say. Where that is not possible, the eye stays outside
+        let wish = v.high - 1.5 * by - 0.001;
+        for i in 8 { v.at = beside(from, way, far + step - i); if room_at(v) >= wish { break; } }
+        if room_at(v) < wish { keep_out(v, wish); if room_at(v) < wish { v.at = from; } }
+    } else {
+        v.at = beside(from, -way, far + step);
+        if over_planet(v) < RADIUS && room_at(v) < v.high - 0.5 * by { find_room(v, v.high - 0.5 * by, v.high + step); }
+        keep_out(v, v.high - by - 2);
+    }
     measure(v);
 }
-// Not into the stone: at least 2^least steps above it.
+// Out of a hole or a crack that is too narrow for the larger view: to the nearest place that has so much room, through stone if there is no other way.
+fn find_room(v: View&, wish: f64, step: f64) {
+    let there = v.at; let up = out_of(v);
+    let ways: rays::Vec[6] = [up, v.ahead * -1.0, v.up, v.right, v.right * -1.0, v.ahead];
+    for i in 60 {                               // twice as far each time
+        for way in ways {
+            v.at = beside(there, way, step + i);
+            for k in 3 {
+                let h = place::high(v.at, max(v.unit - 2, 12), wish);
+                if h >= 1 { return; }
+                if k < 2 { var out = place::Vec3 { .. }; place::out_of(out, v.at, max(v.unit - 2, 12)); v.at = beside(v.at, rays::three(out), log2(1.05 - h) + wish); }
+            }
+        }
+    }
+    v.at = there;
+}
+// How far the nearest stone is from the eye, as a logarithm; 0: the eye is in the stone.
+fn room_at(v: const View&) -> f64 {
+    let near = min(place::high(v.at, max(v.unit - 2, 12), v.unit), place::smooth(v.at, v.unit, 1));
+    return if near > 0 { log2(near) + v.unit } else { 0.0 };
+}
+// Not into the stone: at least 2^least steps above it, if there is so much room. Who is in the stone always comes out: in the end straight up, away from the middle of the planet.
 fn keep_out(v: View&, least: f64) {
-    for i in 4 {
+    for i in 40 {
         let h = place::high(v.at, max(v.unit - 2, 12), least);
-        if h >= 1 { return; }
+        if h >= 1 || i >= 4 && h > 0.02 { return; }
         var out = place::Vec3 { .. };
         place::out_of(out, v.at, max(v.unit - 2, 12));
-        v.at = beside(v.at, rays::three(out), log2(1.05 - h) + least);
+        if i < 8 { v.at = beside(v.at, rays::three(out), log2(1.05 - h) + least); } else { v.at = beside(v.at, out_of(v), log2(1.05 - h) + least + i - 8); }
     }
 }
 

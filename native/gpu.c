@@ -1,4 +1,4 @@
-// The thin C layer of Stage 0: Vulkan. See gpu.h.
+// The thin C layer: Vulkan. See gpu.h.
 #define _GNU_SOURCE
 #include "gpu.h"
 #include "place.h"
@@ -265,8 +265,8 @@ void k_eye(int32_t i, const Place *eye, int32_t unit, int32_t sun, int32_t newes
     static Frame f;
     frame_data(&f, eye, unit, sun);
     frame_cut(&f, eye, newest, fresh);
-    k_write(FRAME_DATA, (int64_t)(i & (FRAMES - 1)) * (int64_t)sizeof f, (Bytes){ (uint8_t *)&f, sizeof f });
     if (g.buffers[PIECES_SEEN].mapped) pieces_seen((PieceSeen *)g.buffers[PIECES_SEEN].mapped + (i & (PIECE_RINGS - 1)) * PIECES, &f, eye, i & (PIECE_RINGS - 1));
+    k_write(FRAME_DATA, (int64_t)(i & (FRAMES - 1)) * (int64_t)sizeof f, (Bytes){ (uint8_t *)&f, sizeof f });
 }
 void k_index(void) {                                               // what changed in the table of the strokes goes to the graphics chip, in its turn among the other work
     uint32_t first, count;

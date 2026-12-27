@@ -1,4 +1,4 @@
-// Stage 0: the middle value of a list, and numbers as a person writes them.
+// The middle value of a list, and numbers as a person writes them.
 import std;
 namespace numbers;
 

@@ -114,7 +114,7 @@ let LAPS = 10.0; let LAP = 60.0;
 fn by_itself(t: f64, tapped: bool&) {       // tapped: of this minute, already
     for i in 18 { keys[i] = 0; }
     let s = t % LAP;
-    if s < 1 { tapped = false; }
+    if s < 1 { tapped = false; keys[TURN_Y] = clamp(-0.1 - rays::dot(kosmos::view.ahead, kosmos::out_of(kosmos::view)), -0.02, 0.02); }      // each minute begins with the same look ahead, else the hand would reach into the sky after some of them
     if s < 5 { keys[STICK_Y] = 0.75; if s > 2 { keys[TURN_X] = 0.004; } }
     else if s < 8 { keys[TURN_X] = 0.009 * sin((s - 5) * 2.1); keys[TURN_Y] = 0.003 * cos((s - 5) * 2.1); }
     else if s < 11 { keys[HOLD] = 1; }

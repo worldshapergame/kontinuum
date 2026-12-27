@@ -1,4 +1,4 @@
-// Stage 0 without a phone: the same tests on a computer, without a window. For tests/run.py; its speed says nothing about a phone.
+// The app without a phone: the same tests on a computer, without a window. For tests/run.py; its speed says nothing about a phone.
 import std;
 import phone;
 import rays;
@@ -28,6 +28,7 @@ export fn pc_check(software: bool, only: i32, fine: f64) -> i32 {
     if only == 41 { return kept(); }
     if only == 42 { return stands_at(fine as i64); }
     if only == 43 { return comes_back(); }
+    if only == 47 { return only_the_eye(fine); }
     if only >= 100 { return replay(only / 100 - 1, (only % 100) / 10.0, fine); }
     if only >= 8 { return fits(only - 8); }
     if only >= 4 { return pretend(only - 4); }
@@ -244,9 +245,15 @@ fn scales(way: i32, begin: i64) -> i32 {
     rays::world.sun_there = true;
     kosmos::stand();
     let v = &kosmos::view;
-    for i in begin * 20 { kosmos::zoom(v, if way == 0 { 1.5 } else { 1 / 1.5 }, 0, -0.2); kosmos::level(v, 0.2); }
+    for i in begin * 20 { kosmos::zoom(v, if way != 1 { 1.5 } else { 1 / 1.5 }, 0, -0.2); kosmos::level(v, 0.2); }
+    if way > 1 {                              // a furrow and a dam across it, and then down to their walls: far smaller than the hand that made them
+        for i in 8 { kosmos::touch(v, 2, -0.35 + 0.1 * i, -0.2, i * 0.1); }
+        kosmos::stroke.on = false;
+        if way == 3 { for i in 5 { kosmos::touch(v, 1, 0, -0.4 + 0.1 * i, 1 + i * 0.1); } kosmos::stroke.on = false; }
+        print("strokes: ", place::count());
+    }
     var stop = 0; var again = true;
-    let times = if way == 0 { 1.5 } else { 1 / 1.5 };
+    let times = if way != 1 { 1.5 } else { 1 / 1.5 };
     for i in 400 {
         if i % 20 == 0 {
             let start = phone::now();
@@ -437,6 +444,34 @@ fn played(minutes: f64, start: f64) -> i32 {
     if text.len > 0 { print("WRONG: ", text); wrong += 1; }
     return wrong;
 }
+// The same ten minutes without pictures, in seconds instead of an hour: the eye must never get into the stone, and never stay behind.
+fn only_the_eye(minutes: f64) -> i32 {
+    rays::world.sun_there = true;
+    kosmos::stand(); play::begin_again();
+    var tapped = false; var inside: i64 = 0; var nearest = 1000.0; var farthest = 0.0;
+    let v = &kosmos::view;
+    let from = phone::now();
+    let ticks = (minutes * 7200) as i64;
+    for i in ticks {
+        let now = i / 120.0;
+        let before = v.high;
+        play::by_itself(now, tapped);
+        play::act(1.0 / 120, now + 1);
+        play::jumped = false;
+        nearest = min(nearest, v.high); farthest = max(farthest, v.high);
+        let h = place::high(v.at, max(v.unit - 2, 12), v.unit);
+        if h < 1 { inside += 1; if inside < 20 { print("  WRONG: in the stone at ", now, " s: ", h, " units of 2^", v.unit, ", high 2^", v.high, ", before 2^", before, ", hover ", kosmos::hover, ", pieces ", place::count()); } }
+        if i % 1200 == 1199 {
+            var text: u8[>..] = [];
+            text.append(str((now / 60) as i64, ":", ((now % 60) / 10) as i64, "0  ")); kosmos::put_length(text, kosmos::in_metres(nearest)); text.append(" to "); kosmos::put_length(text, kosmos::in_metres(farthest));
+            text.append(str(" high, pieces ", place::count(), ", in the stone ", inside, ", each picture ", (phone::now() - from) * 1e6 / (i + 1), " microseconds"));
+            print(text);
+            nearest = 1000; farthest = 0;
+        }
+    }
+    if place::count() < 60 * minutes { print("  WRONG: the hand did not reach the stone"); return 1; }
+    return if inside > 0 { 1 } else { 0 };
+}
 // The file: what is written comes back bit by bit, a new kosmos is tiny, a damaged file is noticed.
 fn kept() -> i32 {
     if place::test_file() != 0 { print("  WRONG: the kosmos file"); return 1; }
@@ -454,13 +489,17 @@ fn comes_back() -> i32 {
     kosmos::stand(); play::begin_again();
     for step, i in steps {
         if i == 1 {
-            let before = place::count();
             for j in 24 {
                 let kind: i32 = if j < 12 { 2 } else { 1 };
+                let old = place::count();
                 kosmos::touch(kosmos::view, kind, -0.6 + (j % 12) * 0.1, if j < 12 { -0.35 } else { -0.75 }, j * 0.03);
                 if j == 11 { kosmos::stroke.on = false; }
+                rays::strokes_new = place::count() - old; rays::strokes_fresh = min(rays::strokes_fresh + rays::strokes_new, 8);      // one after the other, as a hand does it
+                kosmos::look();
+                if !phone::begin() { return 1; }
+                rays::picture(rays::Share { .. }, false, false);
+                if !phone::end() { return 1; }
             }
-            rays::strokes_new = place::count() - before; rays::strokes_fresh = 8;
             print("  ", place::count(), " pieces");
             play::save();
             if place::count() < 4 { bad += 1; }

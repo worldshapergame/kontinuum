@@ -1,4 +1,4 @@
-// Stage 0: rays through a real tree of voxels: a bare ball of stone, 1900 km wide, with relief at every size.
+// Rays through a real tree of voxels: a bare ball of stone, 1900 km wide, with relief at every size.
 // The tree is not stored anywhere. Rays ask for detail that is missing, the graphics chip makes it, and that goes on until nothing is missing.
 // The new way to make a picture keeps what the last one saw and sends rays only where something is new (docs/04-KEEPING-120.md). Two old ways stay as a yardstick.
 import std;
@@ -84,7 +84,7 @@ fn open(software: bool) -> bool {
         && phone::buffer(phone::WISHES, 1048576 * 16, false) && phone::buffer(phone::FAR, n * 12, false) && phone::buffer(phone::LOOK, n * 12, false)
         && phone::buffer(phone::BLOCKS, n * 4, false) && phone::buffer(phone::LARGE, 2097152 * 16, false) && phone::buffer(phone::LIST, n * 8 + n / 8 + 2 * 4096 * 16, false)
         && phone::buffer(phone::TOLD, 16777216, true) && phone::buffer(phone::CAMERAS, 64 * 160, true)
-        && phone::buffer(phone::FRAMES, 64 * 5440, true) && phone::buffer(phone::INDEX, place::INDEX_BYTES, false) && phone::buffer(phone::PIECES, 4 * place::PIECES * 64, true)
+        && phone::buffer(phone::FRAMES, 64 * 17728, true) && phone::buffer(phone::INDEX, place::INDEX_BYTES, false) && phone::buffer(phone::PIECES, 4 * place::PIECES * 64, true)
         && phone::buffer(phone::ROOMS, (18 + 18 * 2048 + world.most / 8) * 4, false) && phone::buffer(phone::LAMPS, LAMPS * 16, false) && phone::buffer(phone::GLOW, n * 12, false)
         && phone::pictures(world.most_width, world.most_height, if software { 240 } else { 960 }, if software { 520 } else { 2080 });
     guard fine else { return false; }

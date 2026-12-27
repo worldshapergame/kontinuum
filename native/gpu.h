@@ -1,4 +1,4 @@
-// The thin C layer of Stage 0: Vulkan. Goose says what to do (src/), these functions only do it.
+// The thin C layer: Vulkan. Goose says what to do (src/), these functions only do it.
 // Goose sees them through src/phone.goose. All of them are called from one thread, and they wait until the work is done.
 #pragma once
 #include <stdbool.h>
