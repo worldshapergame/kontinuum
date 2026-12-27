@@ -9,6 +9,7 @@ import rays;
 import hold;
 import trial;
 import walk;
+import kosmos;
 
 let VERSION = "0.1.8";
 let IN_TIME = 0.0125;                       // seconds: later than this after the one before, a picture missed its 120th of a second
@@ -507,6 +508,12 @@ fn warmth(v: f64) -> u8[>..] { if v < 0 { return str("unknown"); } return num(v,
 export fn walk_about() -> i32 {
     let how = walk::run();
     if how == 1 { var why: u8[>..] = []; phone::trouble(why); phone::say("Walk", why); }
+    phone::gpu_close();
+    return how;
+}
+export fn kosmos_about() -> i32 {           // kosmos mode, Stage 1 (kosmos.goose)
+    let how = kosmos::run(VERSION);
+    if how == 1 { var why: u8[>..] = []; phone::trouble(why); phone::say("Kosmos", why); }
     phone::gpu_close();
     return how;
 }

@@ -33,7 +33,7 @@ var near: f64 = 1;                          // how far the nearest stone is from
 var away: f64[3] = [0; 3];                  // and the way out of it
 var quick: f64 = 0; var more: f64 = 0; var climbing: f64 = 0; var go_right: f64 = 0; var go_ahead: f64 = 0; var go_up: f64 = 0;       // as in walk.goose
 var speed: f64 = 0;                         // m/s, for the words on the screen
-var holds: bool = false; var held: bool = false;                                    // two fingers hold something; and they were down in the last picture
+var holds: bool = false; var held: bool = false;                                    // two fingers hold something; and what they began still goes on
 var going_home: f64 = 0;                    // so many halvings or doublings of the size for each picture on the way home. 0: it is not on the way
 var stroke: i64 = -1; var stroke_touch: i32 = -1; var stroke_size: i32 = 0; var brush_far: f64 = 0;      // the stroke that goes on now: its first piece, how large, and how far the brush was
 
@@ -180,22 +180,29 @@ fn move(h: const Hands&, dt: f64) {
 }
 
 // Two fingers hold a place of the stone. Opening them brings it nearer, and it stays under them; moving them goes around it. There is no smallest and no largest.
+let FASTEST_IN = 0.056; let FASTEST_OUT = 0.043;                                    // so many doublings in one picture at most, about 100 times and 35 times a second: more new stone than that no picture could show in time. What the fingers did beyond that follows right after
+var was_down: bool = false; var pending: f64 = 0;                                   // two fingers were down in the last picture; and doublings that are still to come
 fn pinch(h: const Hands&) {
-    if !h.pinch { holds = false; held = false; return; }
-    if !held { held = true; holds = false; hold_since = rays::world.turn; }
+    if h.pinch && !was_down { held = true; holds = false; pending = 0; hold_since = rays::world.turn; }
+    was_down = h.pinch;
+    pending += log2(clamp(h.grow, 0.25, 4));
+    if !h.pinch && (!held || abs(pending) < 0.002) { holds = false; held = false; pending = 0; return; }
     if !holds { holds = under(UNDER, 0, hold_since, -1); }
-    var hold_sky = false;
-    if !holds {                              // nothing but sky there: as if something hung there, as far as the nearest stone is
+    let grow = clamp(pending, -FASTEST_OUT, FASTEST_IN);
+    pending -= grow;
+    if !holds {                              // nothing but sky there: then it is the nearest stone. When the planet is only a dot far away, it comes, and the eye turns to it
         places::copy(UNDER, EYE);
-        let way = list(through(h.x, h.y) * near);
+        let p = planet();
+        let to = rays::Vec { p[0], p[1], p[2] } * -1.0;
+        let way = if rays::world.tiny { list(to * p[3]) } else { list(vec(away) * -near) };
         places::move(UNDER, way);
-        hold_sky = true;
+        if rays::world.tiny && grow > 0 {
+            let axis = rays::cross(ahead, to); let off = length(axis);
+            if off > 1e-6 { turn_all(axis / off, atan2(off, rays::dot(ahead, to)) * min(8 * grow, 1.0)); }
+            else if rays::dot(ahead, to) < 0 { turn_all(up, 0.1); }
+        }
     }
-    let grow = clamp(h.grow, 0.75, 1.33);
-    if grow != 1 && !(grow < 1 && log2(max(planet()[3], 1.0)) + unit_now() > FARTHEST) && !(grow > 1 && unit_now() <= FINEST && near < 2000) {
-        places::scale(EYE, UNDER, 1 / grow);
-        if hold_sky { size = size - (if grow > 1 { 0.0 } else { log2(grow) }); }
-    }
+    if grow != 0 && !(grow < 0 && log2(max(planet()[3], 1.0)) + unit_now() > FARTHEST) && !(grow > 0 && unit_now() <= FINEST && near < 2000) { places::scale(EYE, UNDER, exp2(-grow)); }
     if (h.round_x != 0 || h.round_y != 0) && holds {
         let p = planet();
         let above = rays::Vec { p[0], p[1], p[2] };
@@ -359,4 +366,99 @@ fn next_picture(h: const Hands&, s: rays::Share, fresh: bool, tell: bool) {
 fn view() -> f64 {
     let far = if holds { length(from_eye(UNDER)) } else { near * 3 };
     return log2(max(far, 1.0) * rays::world.width * rays::world.size) + unit_now() - METRE;
+}
+
+// ── On the phone ────────────────────────────────────────────────────────────────────────
+
+extern fn fingers(out: f64[18]&) = "k_hands";       // the fields of Hands, and forgets what is not held (native/hands.c)
+extern fn tell(what: i32, v: f64) = "k_kosmos_tell";
+extern fn where(out: u8[>..]&) = "k_kosmos_where";  // the file
+extern fn report(text: const u8[:]) = "k_kosmos_report";
+fn hands_now() -> Hands {
+    var f: f64[18] = [0; 18];
+    fingers(f);
+    return Hands { f[0], f[1], f[2], f[3], f[4], f[5] > 0.5, f[6], f[7], f[8], f[9], f[10], f[11] as i64 as! i32, f[12], f[13] > 0.5, f[14], f[15], f[16] as i64 as! i32, f[17] > 0.5 };
+}
+
+// How many pictures the screen truly showed, minute by minute, and how warm the phone was: ten minutes of this say if Stage 1 is good (docs/08-STAGES.md).
+struct Minute { from: f64 = 0, shown: i64 = 0, good: i64 = 0, last: f64 = 0, width: f64 = 0, fine: f64 = 0, pictures: i64 = 0 }
+fn count_shown(m: Minute&, at: f64) {
+    if m.last > 0 && at > m.last { m.shown += 1; if at - m.last < 0.0125 { m.good += 1; } }
+    m.last = at;
+}
+// A warm phone gets slower. So before it must, every picture does a little less, and it stays as fast as it is: from 0.8 on (1: the phone begins to slow down) down to three quarters of the work.
+fn cooler(dt: f64) {
+    let warmth = phone::ask(phone::ASK_WARMTH);
+    let wish = if warmth > 0 { 7.0 - 1.8 * clamp((warmth - 0.8) / 0.2, 0, 1) } else { 7.0 };
+    hold::goal += clamp(wish - hold::goal, -0.05 * dt, 0.02 * dt);
+}
+
+// 1: something did not work, `phone::trouble` says what. 2: the person left.
+fn run(version: const u8[:]) -> i32 {
+    if !phone::gpu_open() { return 1; }
+    let software = phone::gpu_software();
+    if !rays::open(software) || !phone::screen_open() { return 1; }
+    hold::goal = if software { 250 } else { 7 };
+    phone::wish(2);
+    var file: u8[>..] = []; where(file);
+    tell(5, open(file));
+    let first = hands_now();                        // forget what the fingers did before
+    was_down = false; pending = 0;
+    var h = hold::Hold { .. };
+    rays::set_size(hold::least_size());             // it grows by itself where the chip is fast enough
+    if phone::begin() { rays::start_tree(); phone::end(); }
+    let start = phone::now();
+    var t = 0.0; var k = 0;
+    var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];
+    var words: u8[>..] = "KONTINUUM KOSMOS REPORT, version "; words.append(version); words.append("\n");
+    phone::about(words); phone::gpu_about(words);
+    words.append("Each minute: pictures a second, in time %, ms of the chip (middle, slowest of 100), width, voxel, warmth, battery %, view 2^ m, memory %, strokes, file\n");
+    var minute = Minute { from: start, .. }; var times: f64[>..] = []; var minutes = 0; var second = start; var recent = Minute { from: start, .. };
+    while !phone::stopped() {
+        if !phone::frame() { keep(); places::saved(); return if phone::stopped() { 2 } else { 1 }; }
+        if k >= 3 {                                 // the picture three before this one is finished now
+            let turn = rays::world.turn - 3;
+            let i = (turn & 7) as i64;
+            var ms: f64[7] = [0; 7]; var sum = 0.0;
+            for j in 7 { ms[j] = phone::ms(j as! i32); sum += ms[j]; }
+            hold::learned(h, ms, rays::count_of(turn), pixels[i], rooms[i]);
+            times.push(sum);
+        }
+        let s = hold::choose(h);
+        let now = phone::now();
+        let dt = clamp(floor((now - start - t) * 120 + 0.5), 1, 12) / 120;
+        t += dt;
+        if now - start - t > 0.2 { t = now - start; }      // it stood still for a while: do not run after the lost time
+        let hands = hands_now();
+        move(hands, dt);
+        draw(hands);
+        let i = (rays::world.turn & 7) as i64;
+        pixels[i] = rays::world.pixels; rooms[i] = if s.room > 0 { s.room } else { 1e9 };
+        next_picture(hands, s, k == 0, false);
+        if !walk::show() { keep(); places::saved(); return if phone::stopped() { 2 } else { 1 }; }
+        k += 1;
+        minute.width += rays::world.width; minute.fine += h.fine; minute.pictures += 1;
+        if phone::screen_clock() {
+            loop { let at = phone::next_shown(); if at == 0 { break; } count_shown(minute, at * 0.000000001); count_shown(recent, at * 0.000000001); }
+        } else { count_shown(minute, now); count_shown(recent, now); }
+        if k % 12 == 0 { tell(0, view()); tell(1, speed); tell(2, places::size()); tell(4, places::pieces()); tell(7, if places::room() { 0.0 } else { 1.0 }); tell(9, rays::in_use() as f64 / rays::world.most); }
+        if !software && k % 12 == 0 { cooler(0.1); }
+        if now - second > 1 { tell(3, recent.shown / (now - second)); tell(8, 100.0 * recent.good / max(recent.shown, 1)); second = now; let last = recent.last; recent = Minute { from: now, last: last, .. }; }
+        if now - minute.from >= 60 {
+            minutes += 1;
+            tell(6, minutes);
+            let n = max(minute.pictures, 1) as f64;
+            words.append(str(minutes));
+            let v = [minute.shown / (now - minute.from), 100.0 * minute.good / max(minute.shown, 1), numbers::middle(times), numbers::at_share(times, 0.99), minute.width / n, minute.fine / n, phone::ask(phone::ASK_WARMTH), phone::ask(phone::ASK_BATTERY),
+                     view(), 100.0 * rays::in_use() / rays::world.most, places::pieces(), places::size()];
+            for x, j in v { words.append(if j == 0 { ": " } else { ", " }); numbers::put(words, x, if j == 0 || j == 8 { 1 } else if j == 4 || j == 7 || j > 8 { 0 } else { 2 }); }
+            words.append("\n");
+            report(words);
+            let last = minute.last;
+            minute = Minute { from: now, last: last, .. }; times.clear();
+        }
+        if k == 120 { report(words); }
+    }
+    keep(); places::saved();
+    return 2;
 }

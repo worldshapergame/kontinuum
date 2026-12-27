@@ -46,7 +46,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     static native int state();
     private static native int wanted();
     static native String text(int which);
-    private static native void numbers(double[] values);
+    static native void numbers(double[] values);
 
     private static final int RUNNING = 1, FINISHED = 2, FAILED = 3;
     private final Handler clock = new Handler(Looper.getMainLooper());
@@ -67,7 +67,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         setContentView(root);
         SharedPreferences last = getPreferences(MODE_PRIVATE);
         report = last.getString("report", "");
-        String crash = crashed();
+        String crash = crashed(this);
         if (!crash.isEmpty()) {
             report = crash;
             last.edit().putString("report", report).apply();
@@ -76,8 +76,8 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     }
 
     // Did the last check end in a crash? The C layer keeps its last step and the report so far in a small file, and empties it when all went well.
-    private String crashed() {
-        File file = new File(getFilesDir(), "last.txt");
+    static String crashed(Context who) {
+        File file = new File(who.getFilesDir(), "last.txt");
         String step, part;
         try {
             byte[] all = Files.readAllBytes(file.toPath());
@@ -90,7 +90,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         if (step.isEmpty()) return "";
         StringBuilder why = new StringBuilder();
         if (Build.VERSION.SDK_INT >= 30) {
-            List<ApplicationExitInfo> ends = ((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).getHistoricalProcessExitReasons(null, 0, 1);
+            List<ApplicationExitInfo> ends = ((ActivityManager) who.getSystemService(Context.ACTIVITY_SERVICE)).getHistoricalProcessExitReasons(null, 0, 1);
             if (!ends.isEmpty()) why.append(ends.get(0));
         }
         return "KONTINUUM CHECK\nTHE APP ENDED IN THE MIDDLE, at: " + step + "\n" + why + "\n\nSo far:\n" + part;
@@ -141,7 +141,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
         if (width == 960 && running && !visible) {               // it also comes once before the size is right
             visible = true;
-            look();
+            warmthAt = look(this, values, warmthAt);
             begin(holder.getSurface(), getApplicationInfo().nativeLibraryDir, getFilesDir().getPath());
         }
     }
@@ -157,7 +157,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         @Override
         public void run() {
             if (!running) return;
-            look();
+            warmthAt = look(CheckActivity.this, values, warmthAt);
             title.setText(text(0));
             words.setText(text(1));
             fulfil(wanted());
@@ -174,11 +174,12 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         }
     };
 
-    // What only Java can find out. The order is that of phone.goose (ASK_…).
-    private void look() {
-        Display display = display();
+    // What only Java can find out. The order is that of phone.goose (ASK_…). warmthAt: when it asked for the slow ones, and gives back the same.
+    @SuppressWarnings("deprecation")
+    static long look(Activity who, double[] values, long warmthAt) {
+        Display display = who.getWindowManager().getDefaultDisplay();
         values[0] = display.getRefreshRate();
-        PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        PowerManager power = (PowerManager) who.getSystemService(Context.POWER_SERVICE);
         long now = System.nanoTime();
         if (now - warmthAt > 1500000000L) {                      // Android answers this one only once a second
             warmthAt = now;
@@ -187,13 +188,14 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
                 if (!Float.isNaN(warmth)) values[1] = warmth;
             }
             values[2] = power.getCurrentThermalStatus();
-            values[3] = ((BatteryManager) getSystemService(Context.BATTERY_SERVICE)).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            values[3] = ((BatteryManager) who.getSystemService(Context.BATTERY_SERVICE)).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
             values[4] = power.isPowerSaveMode() ? 1 : 0;
         }
         double best = 0;
         for (Display.Mode m : display.getSupportedModes()) best = Math.max(best, m.getRefreshRate());
         values[6] = best;
         numbers(values);
+        return warmthAt;
     }
 
     @Override
