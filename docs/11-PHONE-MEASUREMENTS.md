@@ -47,6 +47,7 @@ I tested each cause by itself first. Old colours were **not** the cause: working
 - **A ray goes on to the true ground.** It asks the rule that makes the ground, not the voxel. So the point is the same, however large the voxel was.
 - **New pixels between two old ones ask the same rule.** They get their true place and colour at once, without a ray. By my count that costs about a fifth of a ray.
 - **At the edge of a turning picture** every second new pixel gets a ray, and the others are filled the same way. But only while the stone there is ready.
+  - **Repaired in 0.2.0:** they were filled from the pixels above and below, not left and right. In the first and the last row one of these lies outside the picture, so a few rows of false stone could stand at the top edge of the sky.
 
 Nothing in the steering was touched: stick, buttons and speeds are those of 0.1.7.
 
