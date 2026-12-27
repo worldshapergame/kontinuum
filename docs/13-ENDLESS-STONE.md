@@ -200,6 +200,7 @@ You saw blotches while walking in version 0.1.6, and 0.1.8 repaired them in Stag
 | One stroke | 15 to 60 bytes more |
 | 62 strokes with 828 points | 1,654 bytes |
 | 77 strokes with 2,290 points, after seven minutes of play | 3,972 bytes |
+| 400 strokes with 12,336 points | 14,837 bytes |
 
 3,000 broken files were tried, too. None made the app crash.
 
@@ -217,6 +218,7 @@ The whole test from above was played there: stand, zoom in, carve, add, close, o
 
 - **A sprint, or a sudden turn,** still has soft or ragged spots in new places for a moment.
 - **The first second** of a sudden turn, or of a fast zoom into new land, is coarse.
+- **Where you carved very much,** the picture is softer, and rough in the first moment. The rays have to ask about each stroke that is near.
 - **If the chip gets hot** and falls to half its speed, 120 should still hold, but with a softer picture of 256 x 560 pixels. Since 0.1.4 the app asks Android for a fast chip. Whether your phone listens, the report shows.
 - **A few pixels keep a wrong shadow** for up to 4 seconds, most of all where you have just carved. Each pixel asks the sun again only that often.
 - **Faint light needs time.** Where no sun shines, light comes only from the stone around, and a patch gets about 9 rays a second for it. So for some seconds a night or a deep shadow looks blotchy.
