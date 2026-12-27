@@ -38,11 +38,27 @@ In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On you
 
 **In 0.1.2 new pixels borrowed light from the pixel beside them. That was a mistake:** on your phone it [pulled shadows along](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches) when you turned. **Since 0.1.4 nothing borrows light.** Each new place asks the sun itself, and once more when its stone has become fine.
 
-This is still only the direct light of one sun. Bounced light comes in Stage 1.
+**Since 0.2.0 news about light spreads.** When you zoom in, small waves rise and put ground in the shadow that was in the sun. Every pixel is asked again only about once a second, so old light lay there like salt and pepper. Now, when the sun gives another answer than before, the four pixels around ask next, and so on. That costs nothing where nothing changes. At the worst place that I found, wrong light fell from 4.9 to 1.2 % of the picture, with fewer rays than before.
+
+**Until a pixel knows its light, it shows what its neighbours know.** Before that it was black.
 
 - Some go to the sun or a lamp. That gives real shadows.
 - Some bounce. Where they land, they read the remembered light. So light bounces on and on, over several pictures, without extra rays.
-- They go first where the light is least certain.
+
+**Bounced light is built since 0.2.0** (`shaders/bounce.comp`, `glow.glsl`, `warm.comp`):
+
+- Every patch of ground, about 16 pixels wide, remembers how much light comes to it from the stone around. It is the mean of up to 1,024 rays.
+- Each picture sends 64 to 2,000 rays from places on the screen to a random side. Each asks the sun where it lands, and reads what that patch remembers.
+- Patches exist at every size. If a small one knows little yet, a larger one helps out, and few measurements count little. So nothing flickers when you zoom.
+- Each patch remembers its light for six sides, and a pixel mixes the sides that it faces. In the first try it picked one of them by dice. In a round hole one side is dark and the next one bright, so that was salt and pepper.
+- So a shadow is not black: a wall in the sun lights the wall in front of it.
+
+**The sun, the stars and your eye:**
+
+- **There is no sky.** The planet is bare, without air. So the sky is black by day, and shadows are hard. The light of the stars is there, very weak and a little blue, but no stars are drawn yet.
+- **The light of the stars comes mostly from one side,** where the band of the galaxy is: low above the ground where you begin, a quarter turn from the sun. Deep down nearly every second place lies in shadow. With light from everywhere such a place was one flat gray. Now this light grazes the slopes, and you see hills and dents.
+- **The sun is a real ball** in the same world, and not painted on the sky.
+- **The eye opens in the dark.** Zoom into a crack that no sun reaches: it is black for a moment, then you see it by the light of the stars. In bright light the eye closes again, and quicker. This goes by the clock and not by the number of pictures.
 
 **4. It splits like everything else.**
 Light starts in blocks of 8 x 8 pixels. A block splits only where the light changes: at edges and shadow borders. An even wall stays in large blocks.
@@ -53,9 +69,10 @@ A small filter and an upscaler make the final picture. Qualcomm gives one away a
 ## From a hand's length to a galaxy
 
 - A ray gets wider with distance and stops at larger cells. So a galaxy costs no more per pixel than a stone.
-- Most of space is empty. A short list says which size levels hold anything, so a ray jumps over the empty ones.
-- Every node knows how much light comes from everything inside it. A far galaxy is one light. Come closer and it splits into arms, then stars, then a sun with planets.
+- Most of space is empty. Stone is only inside a few balls: the planet, and the sun. A ray jumps from one to the next. Built since 0.2.0.
+- Every node knows how much light comes from everything inside it. A far galaxy is one light. Come closer and it splits into arms, then stars, then a sun with planets. That comes with the galaxies in Stage 9. Today the planet and the sun become dots, as bright as all their light together.
 - Step lengths are counted in cells of the current size, not in metres. In metres, the phone's numbers would overflow at such distances.
+- **Light from far above down to a grain:** a ray to the sun looks at two windows, at least 65,536 times as far as the thing it lights. All that you see at once shares the rest of the way, so the processor goes it once for all, with exact numbers.
 
 ## What we take from Specter
 

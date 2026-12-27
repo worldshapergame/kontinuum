@@ -2,6 +2,8 @@
 
 You create a **kosmos**, never a "world". It is one small file.
 
+**Built since 0.2.0**, for strokes of the hand. Copies, cracks, falling pieces and mods come with their stages.
+
 ## The idea
 
 The file does not store what the world looks like. It stores **what your hands did**, and the rules make the world again from that.
@@ -18,6 +20,20 @@ The file does not store what the world looks like. It stores **what your hands d
 | A huge heap of rubble | one coarse shape and a start number |
 
 A new kosmos is **under 1 KB**.
+
+**Measured in 0.2.0:**
+
+| Kosmos | File |
+| --- | --- |
+| New, nothing carved | **46 bytes** |
+| 5 strokes, made with a finger on the virtual phone | 141 bytes |
+| 200 strokes at all sizes | **5,508 bytes**, so 27 for each stroke. Other strokes: 4.9 to 7.0 KB |
+| 6 strokes at 10^-18 metres | 217 bytes |
+| 6 strokes at 10^-361 metres | 1,080 bytes |
+
+- The file also holds where you stood and where you looked.
+- A stroke deep down needs a longer number for its place. The next ones beside it only say how far they are from the first.
+- Strokes of a real hand are not measured yet. Your file will show it: its size stands on the screen.
 
 ## Does it fit? I measured it
 
@@ -43,7 +59,7 @@ You decided: **keep growing**. 10 MB is a goal and not a wall.
 
 ## How we keep it small anyway
 
-1. **Smooth curves.** A stroke is kept as a few curve points, exact to 1/8 of the brush size. Finer trembling is dropped. The numbers above already include this.
+1. **Smooth curves.** A stroke is kept as a few points, exact to 1/8 of the brush size. Finer trembling is dropped. The numbers above already include this. Then every number is packed by how often it comes, as in a ZIP file, but better.
 2. **Forget what is gone.** A stroke that was completely carved away later is removed.
 3. **Find what repeats.** Equal parts are stored once, also when they are turned or mirrored.
 4. **Fold.** Where hundreds of strokes made one shape, the finished shape can be smaller than its strokes. Then we keep the shape.
@@ -60,5 +76,6 @@ No method can keep endless, all-different detail in 10 MB. That is a law of math
 ## Safety
 
 - A new file is written completely before the old one is replaced. A crash or an empty battery cannot destroy a kosmos.
-- Every change is added at once in a small journal, so at most the last moment is lost.
+- Every change is added at once in a small journal, so at most the last moment is lost. In 0.2.0: the stroke that your finger is making.
+- The file has a check number. If it was damaged, it is put beside the new one and never deleted, and the app says so.
 - Old rule versions stay in the game. So an old kosmos looks the same after an update.

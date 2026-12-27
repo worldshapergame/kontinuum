@@ -1,4 +1,4 @@
-// Stage 0: the shell. A window for the C layer to draw into, a few words over it, and the report with its button at the end.
+// The first page of the app, and the check from Stage 0: a window for the C layer to draw into, a few words over it, and the report with its button at the end.
 package com.brainiac.kontinuum;
 
 import android.app.Activity;
@@ -56,8 +56,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     private boolean running, visible;
     private String report = "";
     private int fulfilled;                                       // the wish that is in force
-    private final double[] values = { -1, -1, -1, -1, -1, -1, -1, -1 };
-    private long beats, beatsFrom, warmthAt;
+    private long beats, beatsFrom;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -72,7 +71,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
             report = crash;
             last.edit().putString("report", report).apply();
         }
-        if (report.isEmpty()) showStart("Kontinuum check", "The check takes about three minutes and has to run in one go. In walk mode you only look around.", "Start the check"); else showReport(true);
+        if (report.isEmpty()) showStart("Kontinuum", "The kosmos: one bare planet and its sun. Zoom without end, carve, add. It is saved by itself.\n\nThe check measures your phone. It takes about three minutes and has to run in one go.", "Start the check"); else showReport(true);
     }
 
     // Did the last check end in a crash? The C layer keeps its last step and the report so far in a small file, and empties it when all went well.
@@ -125,7 +124,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         box.addView(title);
         box.addView(words);
         root.addView(box, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-        hideBars();
+        Controls.hideBars(this);
         clock.removeCallbacks(tick);
         clock.post(tick);
         beats = 0;
@@ -141,7 +140,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
         if (width == 960 && running && !visible) {               // it also comes once before the size is right
             visible = true;
-            look();
+            look(this);
             begin(holder.getSurface(), getApplicationInfo().nativeLibraryDir, getFilesDir().getPath());
         }
     }
@@ -157,7 +156,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         @Override
         public void run() {
             if (!running) return;
-            look();
+            look(CheckActivity.this);
             title.setText(text(0));
             words.setText(text(1));
             fulfil(wanted());
@@ -174,11 +173,13 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         }
     };
 
-    // What only Java can find out. The order is that of phone.goose (ASK_…).
-    private void look() {
-        Display display = display();
+    // What only Java can find out. The order is that of phone.goose (ASK_…). Walk mode and the kosmos ask for it, too.
+    private static final double[] values = { -1, -1, -1, -1, -1, -1, -1, -1 };
+    private static long warmthAt;
+    static void look(Activity a) {
+        Display display = Controls.display(a);
         values[0] = display.getRefreshRate();
-        PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        PowerManager power = (PowerManager) a.getSystemService(Context.POWER_SERVICE);
         long now = System.nanoTime();
         if (now - warmthAt > 1500000000L) {                      // Android answers this one only once a second
             warmthAt = now;
@@ -187,7 +188,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
                 if (!Float.isNaN(warmth)) values[1] = warmth;
             }
             values[2] = power.getCurrentThermalStatus();
-            values[3] = ((BatteryManager) getSystemService(Context.BATTERY_SERVICE)).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            values[3] = ((BatteryManager) a.getSystemService(Context.BATTERY_SERVICE)).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
             values[4] = power.isPowerSaveMode() ? 1 : 0;
         }
         double best = 0;
@@ -249,7 +250,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
             copy.setText("Copied. Now paste it in the chat");
         });
         page.addView(copy, new LinearLayout.LayoutParams(-1, dp(60)));
-        page.addView(walk(), new LinearLayout.LayoutParams(-1, dp(60)));
+        ways(page);
         LinearLayout row = new LinearLayout(this);
         Button share = new Button(this), again = new Button(this);
         share.setText("Share");
@@ -271,12 +272,16 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
     }
 
-    private Button walk() {                                      // walk mode, without any test (WalkActivity.java)
-        Button walk = new Button(this);
+    private void ways(LinearLayout page) {                       // the kosmos itself (KosmosActivity.java), and walk mode (WalkActivity.java)
+        Button kosmos = new Button(this), walk = new Button(this);
+        kosmos.setText("Open the kosmos");
+        kosmos.setTextSize(20);
+        kosmos.setOnClickListener(v -> startActivity(new Intent(this, KosmosActivity.class)));
         walk.setText("Walk around");
         walk.setTextSize(18);
         walk.setOnClickListener(v -> startActivity(new Intent(this, WalkActivity.class)));
-        return walk;
+        page.addView(kosmos, new LinearLayout.LayoutParams(-1, dp(72)));
+        page.addView(walk, new LinearLayout.LayoutParams(-1, dp(60)));
     }
 
     private void showInterrupted() {                             // a call came, or the person left: the numbers would be wrong
@@ -302,8 +307,8 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         again.setOnClickListener(v -> showTests());
         page.addView(head);
         page.addView(then);
+        ways(page);
         page.addView(again, new LinearLayout.LayoutParams(-1, dp(60)));
-        page.addView(walk(), new LinearLayout.LayoutParams(-1, dp(60)));
         root.addView(page, new FrameLayout.LayoutParams(-1, -1));
     }
 
@@ -321,8 +326,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
 
     // ── Small things ────────────────────────────────────────────────────────────────────
 
-    @SuppressWarnings("deprecation")
-    private Display display() { return getWindowManager().getDefaultDisplay(); }
+    private Display display() { return Controls.display(this); }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
 
@@ -332,12 +336,6 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         t.setTextColor(strong ? Color.WHITE : 0xFFC4CCDA);
         if (strong) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
-    }
-
-    @SuppressWarnings("deprecation")
-    private void hideBars() {
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }
 
     @SuppressWarnings("deprecation")

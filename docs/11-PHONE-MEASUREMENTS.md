@@ -2,6 +2,145 @@
 
 Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). Newest first. Each run says what counts and what does not.
 
+## Version 0.2.0, waiting for your phone
+
+**No number in this part is from your phone.** They are from the test chip here, which is made of software. Counts of work, and how right a picture is, are the same on every chip. Times are calculated with what your phone needed for each piece of work in run 3.
+
+### In short
+
+| Goal of Stage 1 | Measured here |
+| --- | --- |
+| No end to the zoom | From 10^-1114 to 10^30 metres. While it zooms, a person could see a mistake in 0 to 1 % of the pixels, at the worst place in 4.3 % |
+| No loading | No loading screen anywhere. Before the first picture the app works for 0.3 seconds, and **5 pictures later everything is fine and lit** |
+| A file of a few KB | 46 bytes when new, 4.9 to 7.0 KB with 200 strokes |
+| 120 pictures a second | 6.0 to 7.1 ms for a picture, calculated. The slowest: 8.1. The limit is 8.33. Only while you carve, 2 of 100 come late |
+| The same after ten minutes | The memory stays below 72 % after ten minutes of flying. **Heat only your phone can show** |
+
+### Walking, looking and turning, with the new light
+
+The same replay as for 0.1.8: pictures of 384 x 840, 120 a second, each with as much work as your phone had time for in run 3. The work of 0.1.8 is part of this version.
+
+| Small blotches | 0.1.8 | 0.2.0, in the light of 0.1.8 | 0.2.0, as you see it | Time for a picture, calculated | Slowest of 100 | Late |
+| --- | --- | --- | --- | --- | --- | --- |
+| Standing still | 0.5 % | **0.0 %** | 0.1 % | 5.68 ms | 6.07 ms | 0 % |
+| Slow, 0.9 m/s | 2.1 % | **0.6 %** | 2.2 % | 6.04 ms | 6.85 ms | 0 % |
+| Jog, 2.5 m/s | 2.8 % | **1.4 %** | 3.9 % | 6.31 ms | 7.22 ms | 0 % |
+| Sprint, 8 m/s | 2.8 % | **1.3 %** | 3.1 % | 6.53 ms | 7.81 ms | 0 % |
+| Walking fast, after 1.5 s | not measured | **2.4 %** | 4.9 % | 6.52 ms | 7.73 ms | 0 % |
+| Looking around, after 2 s | 4.9 % | **2.9 %** | 7.0 % | 6.46 ms | 7.57 ms | 0 % |
+| Turning fast, after 1 s | 5.6 % | **5.0 %** | 9.6 % | 7.13 ms | 8.10 ms | 0 % |
+| Carving without a pause, 2.5 s, then half a second of rest | no hand yet | **1.8 %** | 3.6 % | 6.72 ms | 8.48 ms | 2.0 % |
+
+"Small blotches" are patches of 4 x 4 pixels that are too bright or too dark, in per cent of the picture, as [below for 0.1.8](#in-short-1). The first four are after one second.
+
+**Carving is the hardest work for your phone.** At first 43 % of the pictures came late while the finger carved, by this count. Three things helped: a stroke gets a [fixed portion](04-KEEPING-120.md#how-the-detail-control-works), a move of the finger touches only the stone near its end, and only a quarter of the rays goes to the place under the finger. The pictures that are still late are at the beginning of a stroke, when the chip was resting before. While the finger moves, about 4 % of the picture is wrong for a moment, mostly shadows. Half a second after it stops: 0.3 %.
+
+**Why two numbers for 0.2.0?** In Stage 0 every shadow was the same gray. Now shadows have light of their own and are darker, so the same small mistake in a shadow is a larger step in brightness. The first number counts as before: there every part is cleaner than 0.1.8. The second is what you will see.
+
+### The zoom
+
+At each depth it zooms on for 9 doublings, 4 in a second, with the work that a picture of your phone may do. Then it stands still for half a second. Pictures of 128 x 280 pixels.
+
+| Size of what you see | Zooming | A person sees wrong while it zooms | Half a second later | Exact: the stone is there | The light is right |
+| --- | --- | --- | --- | --- | --- |
+| 10^20 m | out | 0.0 % | 0.0 % | 64 of 64 | 16 of 16 |
+| 10^11 m | out | 0.0 % | 0.0 % | 64 of 64 | 16 of 16 |
+| 10^7 m | out | 0.0 % | 0.0 % | 64 of 64 | 16 of 16 |
+| 10^6 m | out | 0.1 % | 0.0 % | 63 of 64 | 16 of 16 |
+| 10^1 m | out | 0.9 % | 0.1 % | 64 of 64 | 16 of 16 |
+| 10^-3 m | in | 0.4 % | 0.0 % | 64 of 64 | 16 of 16 |
+| 10^-12 m | in | 4.3 % | 0.9 % | 64 of 64 | 16 of 16 |
+| 10^-17 m | in | 0.1 % | 0.0 % | 64 of 64 | 16 of 16 |
+| 10^-41 m | in | 0.1 % | 0.0 % | 64 of 64 | 16 of 16 |
+| 10^-123 m | in | 0.0 % | 0.0 % | 64 of 64 | 16 of 16 |
+| 10^-298 m | out | 0.0 % | 0.0 % | 64 of 64 | 16 of 16 |
+| 10^-364 m | in | 0.0 % | 0.0 % | 64 of 64 | 16 of 16 |
+| 10^-574 m | in | 0.0 % | 0.0 % | 64 of 64 | 16 of 16 |
+| 10^-754 m | in | 0.0 % | 0.0 % | 64 of 64 | 16 of 16 |
+| 10^-1081 m | out | 0.0 % | 0.0 % | 63 of 64 | 16 of 16 |
+| 10^-1106 m | in | 0.0 % | 0.0 % | 64 of 64 | 16 of 16 |
+
+- **"Exact"** means: a slow program with exact numbers looks at 64 places of the picture. Is the stone there, and does the sun shine there? Where ground is more than 10^9 times farther away than what is below you, only "stone or not" counts, and the light: no step that you take there can show how far it is.
+- **At 10^-12 metres it is the worst.** There finer waves rise while you zoom and put lit ground in the shadow. It was 7.9 % at first. Now [news about light spreads](02-LIGHT.md#how-it-works).
+- **In the app you zoom up to 8 doublings a second.** I tried that, too, with the work of your phone: 0.1 seconds after you stop, only 0.5 % of the picture is still coarse.
+- **The processor** works out where the eye is beside the graphics chip. Here on a PC: 0.2 ms at 10^-60 metres, 0.8 ms at 10^-1100. Deep down one picture sometimes had to do the work of a hundred, up to 20 ms, when there were few pictures or the zoom was fast. Now the work is spread as fast as the eye moves, and the slowest took 3.5 ms. Your phone is slower, but it has 8.33 ms for it.
+
+### The hand and the file
+
+| | |
+| --- | --- |
+| A stroke of the finger, slowest step | 3.3 ms of the processor |
+| Carve, leave, come back, at the size of a hand, at 10^-18 m and at 10^-361 m | Every stone is where it was |
+| Carve a hole, zoom into its wall, carve again, down to 10^-1083 m | Every stone where the exact numbers say, at 14 depths |
+| A damaged file | It is put aside, a new kosmos begins, and the app says so |
+
+### Ten minutes
+
+The flight of the "Test" button, all ten minutes, with small pictures and a small memory of 16 MB. It flies over the ground, zooms in to 10^-14 metres and out to 10^8.
+
+- **7.6 million new nodes** were made, more than seven times what fits into that memory.
+- The memory was 50 to 71 % full, **in the last minutes no fuller than in the first**.
+- After ten minutes the last picture was right in every pixel, stone and light.
+
+### All tests
+
+| Test | What it compares | Result |
+| --- | --- | --- |
+| Four views, small and two of them in the size of your phone | every pixel with a second, slow way to find the stone, and 64 pixels with exact numbers | all right |
+| Four pretend phones: normal, slow, warm, little memory | does the detail control keep the time? | 97.3 to 100 % of the pictures in time. **Looking around quickly is the hardest** |
+| Zoom, 16 places, and 3 more deep down | as in the table above | all right |
+| Hand and file at 3 sizes, one of them in the size of your phone, holes in holes at 4 depths | every stone after closing and opening | all right |
+| The exact numbers alone, 21,588 steps from space to 10^-1114 metres | the quick way with a full calculation | off by less than a millionth of the distance |
+| Memory: three flights of 12 seconds in the size of your phone | is there room, and is the last picture right? | 106 to 114 MB at most, of 128. All right |
+| The same pictures on three different compilers for the test chip | is it the chip, or is it me? | all right |
+| Vulkan's own checker | forbidden calls | none found |
+| The app on the virtual phone: kosmos, walk mode, the check, leaving in the middle, a damaged file | does it do what it should, and what do the pictures look like? | all right before the last change of the hand; it runs again with the finished app |
+
+To repeat them: `python3 tests/run.py`, `python3 tests/run.py replay`, `python3 tests/phone.py on` and then `kosmos`, `walk`, `check` or `leave`.
+
+### In the app, on the virtual phone
+
+The app itself, on an Android 16 in a computer. Its graphics chip is made of software and shows 6 to 19 pictures a second.
+
+| What I did | What happened |
+| --- | --- |
+| Opened the kosmos | Ground, horizon and black sky, all lit, in the first picture. 2.5 seconds on that chip |
+| Held **+** for 18 seconds | From 1.4 metres down to 3 x 10^-9 metres, without a stop |
+| Carved three times, added twice, with the finger | Hole and stone stand there at once, with their shadows. 246 bytes |
+| Went to the home screen, ended the app, opened it again | The same place, the same picture, all five strokes. 154 bytes |
+| Held **−** | Past the planet, the sun and 500,000 light years, to "the farthest place". The planet ends as one point of light |
+| Opened the app for the first time | It says what it waits for until the ground is there |
+| Changed two bytes of the file | It is put aside, a new kosmos begins, and the app says so |
+| Tapped **Test** | Flew for a minute (ten on a real phone), then stood where it was before, and the report was there |
+
+**Seven faults that I found only by looking closely at pictures, all repaired:**
+
+- **After opening, half of the ground was black dots,** for a hundred pictures. A light ray that did not know its answer told three neighbours "shadow". Now it tells them that it does not know, and the first rounds are made with a small picture: sixteen of them cost as much as one large one.
+- **Lit ground turned into salt and pepper while one zooms.** Now [news about light spreads](02-LIGHT.md#how-it-works).
+- **Groups of bright dots in shadows.** A patch of ground with one lucky measurement counted in full. Now few measurements count little.
+- **A hole that lies in shadow was full of black dots.** Two causes. A pixel asked only one side of its patch, and it could not store light as weak as that of the stars. Now it mixes the sides, and the scale goes down to a 7,000th of the sun.
+- **White dots between two balls of new stone.** A stroke changed more pieces of stone than the list had room for, and the rest stayed old without a word: rays of the sun slipped through. Now old stone is marked, and a ray that meets it asks for the new one. Then I found one more: a ray started just before the old stone, so it began behind the new one and never saw it. In the size of your phone the stone after a stroke is now right in every pixel, and the light in all but 0.02 %.
+- **In a dark pit the app opened black.** The eye needed a second and a half to open. Now the second picture of a new place opens it at once, and the test of the deep holes measures how bright they are.
+- **The first start was black without a word.** Now the programs are translated side by side, and the app says what it waits for.
+
+### What I will compare in your report
+
+| Line | Hoped for |
+| --- | --- |
+| "Does it hold 120 to the end?" | YES. It says YES when more than 98 of 100 pictures come in time, in all ten minutes and also in the last one |
+| Work, in ms, first and last minute | the same, below 7.9 |
+| Width of the picture | 384 or more, and not smaller at the end |
+| "Warm", from 0 to 1 | below 0.8 |
+| "How long until the first picture?" | below 1 second, when you open it for the second time |
+
+### What is not perfect
+
+- **A sudden fast turn** still shows blotches for a moment, as above.
+- **Where you zoom into a shadow,** it is dark at first. Your eye opens within a second or two.
+- **At the edge of the numbers,** at 10^-1114 metres, the zoom stops, and the app says "the deepest place".
+- **On a very slow chip** (5 to 15 pictures a second, as the virtual phone) dots stand in the picture for some seconds after a very fast zoom: old light. The same number of pictures takes your phone a quarter of a second.
+- **The very first start after an update** waits until the phone has translated my programs for its chip. The app says so when it takes longer than a second. I cannot measure it for your phone. After that they lie in a file.
+
 ## Version 0.1.8, blotches while walking
 
 You wrote about 0.1.6: *"there still are blotchy artifacts but more related to movement than camera rotation."* You were right, and my check had not seen it.
@@ -422,156 +561,4 @@ So while you walk or turn fast into new land, the stone is a little blockier tha
 - **Going several levels deeper in one picture** where new land comes in helped only a little (7.3 % instead of 7.7 % after 0.2 seconds, 4.3 instead of 7.5 after 0.9) and took about 15 % more memory. Taken out again.
 - **The memory could get full** in the middle of a test. Then one large gray block covers the view. Each part starts with an empty memory now, and ends before it is full.
 
-## Run 2: app 0.1.1, 26 December 2026. All numbers count
-
-Battery 37 %, battery saver off. Installed over 0.1.0. The report: *"Is the stone on the picture right? YES"*.
-
-### In short
-
-- **The gray picture is repaired on your phone.** All four views show the right stone.
-- **The screen shows a true 120.1** again, 100.0 % in time.
-- **The rays are far too slow.** The best way takes up to 34.88 ms. The plan hoped for 1.6 ms.
-- **A whole picture takes 40.41 ms** instead of 8.33. So you saw 25.1 pictures a second, and none came in time for 120.
-
-### The cause of the gray, found
-
-The app tried the old ways again on your phone and counted the nodes of the tree after six rounds. 7 or more is right:
-
-| Way | Nodes |
-| --- | --- |
-| Now (0.1.1) | 7 |
-| As in 0.1.0 | **2** |
-| Only the size in the top bits | **2** |
-| Only the two names for one memory | 7 |
-
-**It was the packed number.** 0.1.0 stored the size of a node in the top 4 bits of a number, beside its address. On your chip that alone stops the tree at its second node. The two names were innocent. The size now lies in the low 4 bits.
-
-Why the chip's driver gets it wrong, the report does not show. The same happens here when the top bit is read as a minus sign, so that is my best guess.
-
-### Rays, in ms for 512 x 1112 pixels
-
-The middle value, and in brackets the slowest of 20:
-
-| View | From zero | Last picture, 4 x 4 | Last picture, 2 x 2 | Boxes |
-| --- | --- | --- | --- | --- |
-| An arm's length away | 10.11 (10.12) | **7.08** (7.16) | 9.30 (9.34) | 10.99 (11.23) |
-| Standing, turning fast | 69.30 (69.74) | **34.88** (38.84) | 43.03 (44.25) | 79.16 (81.36) |
-| On a hill, 30 m a second | 57.46 (57.67) | **29.28** (29.96) | 35.62 (36.51) | 60.24 (60.99) |
-| Standing, walking fast | 67.63 (68.09) | **32.73** (33.30) | 41.32 (42.23) | 73.63 (76.70) |
-
-| View | Steps from zero | Steps, 4 x 4 | Steps, 2 x 2 | Pixels that differ, at most | Sky |
-| --- | --- | --- | --- | --- | --- |
-| An arm's length away | 15.4 | 4.5 | 4.2 | 0.000 % | 0 % |
-| Standing, turning fast | 105.5 | 27.4 | 21.3 | 0.004 %, boxes 0.108 % | 32 % |
-| On a hill, 30 m a second | 88.4 | 22.4 | 16.7 | 0.051 %, boxes 0.060 % | 37 % |
-| Standing, walking fast | 103.5 | 24.5 | 18.6 | 0.005 %, boxes 0.076 % | 32 % |
-
-### Making the stone
-
-| View | Nodes | Time on the chip | Memory | Ready after |
-| --- | --- | --- | --- | --- |
-| An arm's length away | 65,656 | 25.2 ms | 2 MB | 2.0 s |
-| Standing, turning fast | 1,409,344 | 512.5 ms | 46 MB | 13.9 s |
-| On a hill, 30 m a second | 968,778 | 342.4 ms | 33 MB | 11.2 s |
-| Standing, walking fast | 1,144,474 | 416.4 ms | 37 MB | 11.3 s |
-
-That is 2,611 to 2,829 nodes in a millisecond. **Making new detail is fast enough:** 0.10 ms in each picture, where the plan allowed 0.5.
-
-### A whole picture, 40 seconds long
-
-| Part | Measured | The plan |
-| --- | --- | --- |
-| Find what each pixel sees | 31.62 ms | 1.6 |
-| Make new detail | 0.10 ms | 0.5 |
-| Light rays, one for 8 pixels | 6.69 ms | 1.1 |
-| Colour and enlarging | 0.43 + 0.57 ms | 1.1 |
-| **Together** | **40.41 ms** | 8.33 for everything |
-
-- First 5 seconds 40.27 ms, last 5 seconds 39.45 ms, slowest of 100 pictures 46.01 ms.
-- 25.1 pictures a second from the beginning to the end, 0.0 % in time. Longest wait 50 ms.
-- 2,262,210 new nodes on the way.
-- Warmth 0.34 at the start, 0.33 before, 0.33 after (1 = slows down). It did not slow down.
-- Alone, the light rays took 7.29 ms.
-
-### The rest
-
-| What | Measured |
-| --- | --- |
-| Screen: no wish, 120 wished, fastest mode, held for 8 s | each 120.1 pictures a second, 100.0 % in time |
-| The system wakes the app | 119.6 times a second |
-| Sums, and sums in shared memory | 124 and 3.15 thousand million a second |
-| Reads all over 0.5 MB, all over 32 MB, one after the other | 0.72, 0.05 and 0.21 thousand million a second |
-| Copies (of empty memory) | 43.4 GB a second |
-| Goose to C, C to machine code | 72 ms and 6 ms, right answer |
-| Speed of code built on the phone | 58.1 ms, the same built on a PC 21.0 ms. So 2.8 times slower, as in run 1 |
-| A library file that the app wrote itself | loads |
-| Everything | 128 s |
-
-### What it means
-
-**The rays read too much memory.** In the outdoor views one ray needs 32 to 41 reads (4 x 4). That is 18 to 23 million for a picture. Your chip did 0.6 to 1.8 thousand million in a second, depending on the view and the way. So in 1.6 ms there is room for 2 to 5 reads for each pixel.
-
-The way out is not faster code for the same work. It is **less work**. These counts were made on the test chip here, with the same views:
-
-| Count | An arm's length away | Turning fast | Walking fast |
-| --- | --- | --- | --- |
-| Pixels that were already visible in the picture before | 99.7 % | 96.7 % | 99.9 % |
-| Reads for each ray, 4 x 4 | 20.2 | 40.8 | 37.1 |
-| Of these, only for the way down from the root | 15.2 | 9.3 | 9.3 |
-| Reads for one picture | 11.5 million | 23.2 million | 21.1 million |
-| The same with voxels of 4 pixels | 9.7 million | 16.6 million | 14.7 million |
-| The same, and a picture of 288 x 624: the lowest setting | not counted | 5.4 million | 4.8 million |
-
-"Already visible" means: the same place, to 3 %, was in one of the 3 x 3 pixels around it, 1/120 second before.
-
-What follows from this: [Stage 0, second part](08-STAGES.md#stage-0-second-part-speed).
-
-To count again, in the source of version 0.1.1: `patch -p1 < evidence/counts.patch` in a copy of the source, then `python3 tests/run.py 512 1`. The first number is the width of the picture (512 or 288), the second one the view (0 to 3).
-
-## Run 1: app 0.1.0, 26 December 2026. Only some numbers count
-
-Battery 7 %, battery saver off. You said: *"yes it looked smoother, but at the parts where it was making rays or the image i only saw gray no image"*.
-
-### In short
-
-- **The screen shows a true 120.** That was the largest risk of the whole plan.
-- **Your phone builds and runs its own code.** Mods can work.
-- **The rays were not measured.** The gray picture was a mistake in my app. There was no stone, so the rays had nothing to do.
-
-### These numbers count
-
-| What | Measured |
-| --- | --- |
-| Screen, 120 wished, held for 8 s without touching | 120.1 pictures a second, 100.0 % in time |
-| Screen without any wish | 119.7 pictures a second, 99.7 % in time |
-| The system wakes the app | 119.6 times a second |
-| Goose to C, on the phone | 120 ms |
-| C to machine code, on the phone | 13 ms, and the answer was right |
-| Speed of code built on the phone | 46.3 ms. The same code built on a PC: 16.7 ms on the same phone. So 2.8 times slower |
-| A library file that the app wrote itself | loads |
-| Sums | 124 thousand million a second |
-| Sums in shared memory | 3.15 thousand million a second |
-| Reads from places all over 0.5 MB, all over 32 MB, one after the other | 0.82, 0.08 and 0.22 thousand million a second |
-| Copies (of empty memory) | 43.4 GB a second |
-| Colour and enlarging, chip busy | 0.42 and 0.56 ms |
-| The same while the whole picture ran at 120 | 1.34 and 1.75 ms |
-| Warmth before and after 40 s (1 = slows down) | 0.29 and 0.28 |
-
-The two lines about colour and enlarging do the same work at different speeds. My reading: the phone lets the chip run slower when it has time to spare. Run 2 fits to that: with a busy chip they took 0.43 and 0.57 ms again.
-
-### These numbers do not count
-
-| What the report said | Why it says nothing |
-| --- | --- |
-| Tracing from zero 0.42 ms, from the last picture 0.78 to 0.84 (4 x 4) and 0.67 to 0.74 (2 x 2), boxes 1.25 to 1.29 | The rays made 0.0 steps. The right number is 15 to 102 |
-| One light ray for 8 pixels 0.16 ms, seeing 2.37 ms, new detail 0.02 ms | The same: there was no stone |
-| A whole picture 5.73 ms of 8.33, slowest of 100 13.72 | Most of its parts had nothing to do |
-| 88.5 pictures a second in the whole picture | A counting mistake, see below. The last 1,200 pictures came at 119.5 a second |
-
-**Why gray?** The tree of the stone ended after 2 nodes. The right one has 65,656 and more. Every ray stopped at once at the same huge cell, so every pixel got the same gray.
-
-- On this computer the same app makes the whole stone. When I put a fault into the making of the second node on purpose, I get the numbers of your report exactly: 2 nodes, 0.0 steps, 0 % sky, in all four views. On the virtual phone the whole picture is then one single gray. Without the fault it has 172 different brightnesses, and a third of it is black sky.
-- Two things in my code could do this on your chip: a packed number that uses its top bits, and one memory with two names. Version 0.1.1 has neither. **Run 2 showed that it was the packed number.**
-- The report should have noticed it, and it praised an empty picture instead. Version 0.1.1 compares each view with what is right, and says so.
-
-**Why 88.5?** The phone tells the app a little later when a picture was shown. The app counted five old pictures, the oldest from about 14 seconds before this part began. That pulled the average down. It was not the low battery: 99.6 % of the pictures came in time, which cannot be true at 88.5 a second.
+**Runs 1 and 2**, of versions 0.1.0 and 0.1.1, have [a page of their own](13-FIRST-RUNS.md).

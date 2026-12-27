@@ -1,11 +1,35 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: gives every pixel its colour.
+// Gives every pixel its colour. What is smaller than a pixel is not lost: the planet seen from another star, or the sun from far out in the galaxy, is a dot as bright as all its light.
+#define CONTROL_W
 #include "common.glsl"
 #include "colour.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = 11, rgba8) writeonly uniform image2D picture;
+shared uint sum, many;
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    imageStore(picture, pixel, vec4(colour_of(seen[pc.at_now + place(pixel)].y), 1.0));
+    if (gl_LocalInvocationIndex == 0u) sum = many = 0u;
+    barrier();
+    uvec2 s = seen[pc.at_now + place(pixel)];
+    float lit = sun_at(s, pc.at_now, pixel);
+    vec3 colour = colour_of(s, lit);
+    if ((s.y & EMPTY) == 0u) {
+        atomicAdd(sum, uint(min(light_of(s, lit), 1.0) * 65536.0)); atomicAdd(many, 1u);
+    } else {
+        Camera c = cameras[pc.now];
+        for (int i = 0; i < 2; i++) {
+            vec4 q = P.dot_at[i];
+            float size = q.w / c.ahead.w, z = dot(q.xyz, c.ahead.xyz);           // its radius in pixels
+            if (size > 1.5 || z <= 0.0) continue;
+            vec2 off = vec2(dot(q.xyz, c.right.xyz), -dot(q.xyz, c.up.xyz)) / (z * c.ahead.w) + vec2(pc.width, pc.height) * 0.5 - vec2(pixel) - 0.5;
+            float near = exp(-1.4 * dot(off, off)), light = P.dot_light[i] * size * size;
+            if (i == 1) light = max(light, 0.6);                                 // a sun can be seen from very far
+            light *= clamp((1.5 - size) * 4.0, 0.0, 1.0);
+            if (near * light > 0.002) colour = max(colour, on_screen((i == 1 ? vec3(1.0, 0.96, 0.9) : SUNLIGHT) * near * light));
+        }
+    }
+    imageStore(picture, pixel, vec4(colour, 1.0));
+    barrier();
+    if (gl_LocalInvocationIndex == 0u && many > 0u) { atomicAdd(control.bright, sum >> 6); atomicAdd(control.bright_count, many >> 4); }
 }

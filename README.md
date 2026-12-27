@@ -2,13 +2,21 @@
 
 A physics and building game with no largest and no smallest thing, for phone and PC. Written in Goose. By Brainiac.
 
-**Now:** Stage 0, a small app that checks the phone. On 26 December 2026 version 0.1.2 ran on the real phone at **120 pictures a second** with the real stone. But the picture was small (256 x 560 pixels), and it smeared where something was seen for the first time.
+**Now:** Stage 1, the endless stone, version 0.2.0. One bare planet with a sun, and you can:
 
-**Version 0.1.4 repairs that:** stone is made before it comes into view, light is not copied any more, and the picture has at least 384 x 840 pixels. In a replay with the phone's own costs, blotches in a fast turn fell from 57.2 to 16.0 %.
+- **zoom without end:** from 10^-1114 metres, far below an atom, out to a thousand times the width of all that can be seen from the Earth. No loading, no jump.
+- **carve and add stone** at every size, with one finger.
+- **leave and come back:** all of it lies in one tiny file. 200 strokes take about 5 KB.
 
-**Version 0.1.8 repairs blotches while walking:** each pixel now remembers its true place on the ground, not one slightly in front of it. In the replay of a sprint, small blotches fell from 12.0 to 2.8 %. [It waits for a test on the real phone](docs/08-STAGES.md#stage-0-third-part-the-clean-picture). [All numbers](docs/11-PHONE-MEASUREMENTS.md).
+| Where you start | Carved and added with a finger | The planet from 10,000 km |
+| --- | --- | --- |
+| ![Where you start](pictures/start.jpg) | ![Carved with a finger](pictures/carved.jpg) | ![The planet, zoomed out](pictures/planet.png) |
 
-**Walk mode, new in 0.1.3:** tap "Walk around" and move through the stone without any test. [How it works](docs/12-WALK-MODE.md).
+The first two show the app on a virtual phone, which is much slower than a real one, so they are coarse. The planet is a picture in the size of a real phone, made by the test on a computer.
+
+It waits for a test on the real phone. [What it can do, and your part](docs/08-STAGES.md#stage-1-the-endless-stone). [All numbers](docs/11-PHONE-MEASUREMENTS.md).
+
+**Before that, Stage 0:** a check of the phone. On 26 December 2026 version 0.1.2 ran on the real phone at **120 pictures a second** with the real stone. It is still in the app, and so is [walk mode](docs/12-WALK-MODE.md).
 
 ## The plan in one minute
 
@@ -37,6 +45,7 @@ A physics and building game with no largest and no smallest thing, for phone and
 10. [Sources](docs/10-SOURCES.md)
 11. [What your phone measured](docs/11-PHONE-MEASUREMENTS.md)
 12. [Walk mode](docs/12-WALK-MODE.md)
+13. [The first two runs of your phone](docs/13-FIRST-RUNS.md)
 
 **[Your answers to the four questions](docs/QUESTIONS.md)**
 

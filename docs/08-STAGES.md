@@ -111,13 +111,55 @@ These lines in the report are the answers:
 
 ## Stage 1: The endless stone
 
-It starts when the speed is solved on your phone and you say so.
+**State: built as version 0.2.0. It waits for your phone.** [All numbers](11-PHONE-MEASUREMENTS.md#version-020-waiting-for-your-phone). Everything of Stage 0 is still in the app: the check, and walk mode with the same steering.
 
 The smallest thing that proves the engine.
 
 - **In it:** one bare planet with a sun. Zoom from a grain of its ground out to galaxy distance. Our path tracer. Carve and add. Save as a tiny kosmos. The detail control.
 - **You test:** zoom in until you are tired of it. Zoom out to space. Carve something, close the game, open it again. Look at the file size.
 - **Good when:** 120 FPS after ten minutes, no end to the zoom, no loading, a file of a few KB.
+
+| Goal | State |
+| --- | --- |
+| No end to the zoom | Built. From 10^-1114 to 10^30 metres, compared with exact numbers at 16 places on the way, and at 17 more where a hand has carved. There is an end, but it is 8 minutes away with your finger on the button |
+| No loading | Built. There is no loading screen anywhere. The first picture comes after about a third of a second of work, and gets fine while you look. Only the very first start after an update takes longer: the chip translates its programs then, and the app keeps the result |
+| A file of a few KB | Built. A new kosmos has 46 bytes, 200 strokes have 4.9 to 7.0 KB |
+| Carve and add, close, open again | Built. Tested at three sizes, and in the app on the virtual phone |
+| Our path tracer | Built: light of the sun, light that bounces from stone to stone, and the light of the stars |
+| **120 FPS after ten minutes** | **Only your phone can show it.** The detail control is built, also for a warm phone and a full memory. Calculated with the costs of your phone it holds |
+
+### The controls
+
+Tap **"Open the kosmos"**.
+
+| Touch | What it does |
+| --- | --- |
+| **Two fingers apart or together** | Zoom, to the place between them |
+| **+ and −** | Zoom while you hold them: 4 times as large after half a second, then faster |
+| **Look** | One finger looks around |
+| **Carve** | One finger takes stone away |
+| **Add** | One finger puts stone there |
+| **Brush: small, middle, large** | Tap it to change it. It is as large on the screen at every zoom, so you carve grains and mountains with the same finger |
+| **Stick, lower left** | Goes over the ground, as in walk mode. The speed fits your zoom |
+| **▲ and ▼** | Up and down |
+| **Test** | Flies by itself for ten minutes and writes a report. Tap it again to stop. Then you are back where you were |
+| **Back** | Leaves. Everything is saved, always. There is no button for it |
+
+At the top left stand how far away the stone is and what is about as large as that, the pictures a second, how many of 100 came in time, and the size of your file.
+
+### Your part in Stage 1
+
+1. **Zoom in until you are tired of it.** Do you ever see a jump, a block or a wait? At which size?
+2. **Zoom out to space.** Watch the planet become a dot.
+3. **Carve something and add something.** Then zoom into it and carve there again. Close the app, open it again. Is it all there?
+4. **Look at the file size** at the top left.
+5. Then charge the phone to more than half, unplug it, tap **"Test"** and put it down for ten minutes. **Tap "Copy report" and paste it here.** That is the most important number of this stage.
+
+Tell me about: stutter, blotches, a phone that gets warm, a zoom that is too fast or too slow, brushes that are too small or too large, and if you like the light.
+
+**Good when:** the report says "Does it hold 120 to the end? YES", and you like what you see.
+
+**If it says ALMOST or NO,** the ten lines below show when it fell and why: the size of the picture, of the voxels, the memory, the heat.
 
 ## Stage 2: Building
 

@@ -79,29 +79,6 @@ fn move(dt: f64) {
     tell_speed(max(flat, abs(lift)));
 }
 
-fn used() -> f64 { phone::word(phone::CONTROL, 0) as f64 / rays::world.most }
-// The stone must leave room for walking, or it would have to be made anew again and again. If this view needs too much, its voxels get larger.
-fn make_stone(here: const rays::Pose[:], most: f64, fine: f64) {
-    var f = fine;
-    for go in 4 {
-        rays::build_at(here, most, f);
-        if used() < 0.6 { break; }
-        f *= 1.6;
-    }
-    made_at = phone::now();
-}
-var made_at: f64 = 0;
-
-// The memory for the stone is nearly full: it is made anew from here, while the newest picture stays. That one picture takes longer.
-fn fresh_stone(fine: f64) {
-    phone::idle();
-    let places = rays::world.places; let slot = rays::world.slot;
-    rays::world.places = [places[slot], 2 * rays::world.room];
-    let here = [rays::world.pose];
-    make_stone(here[..], if step > 1 { 0.05 } else { 0.25 }, fine);
-    rays::world.places = places; rays::world.slot = slot;
-}
-
 fn show() -> bool {
     var p = rays::push(rays::world.eye, rays::world.eye);
     p.reach = rays::world.exact as f32;
@@ -110,10 +87,11 @@ fn show() -> bool {
 
 // 1: something did not work, `phone::trouble` says what. 2: the person left.
 fn run() -> i32 {
-    phone::say("Walk", "Making the stone …");
+    phone::say("Walk", rays::PATIENCE);
     if !phone::gpu_open() { return 1; }
     let software = phone::gpu_software();
-    if !rays::open(software) || !rays::find_ground() || !phone::screen_open() { return 1; }
+    if !rays::open(software, false) || !rays::find_ground() || !phone::screen_open() { return 1; }
+    phone::world(0);                         // no sun in the sky: here its light comes along, so that it never gets night (over_the_ball)
     if software { hold::goal = 250; }
     phone::wish(2);
     height = 1.7; yaw = 0; pitch = -0.1;
@@ -122,24 +100,22 @@ fn run() -> i32 {
     var h = hold::Hold { .. };
     rays::set_size(hold::least_size());      // it grows by itself where the chip is fast enough
     let here = [place()];
-    make_stone(here[..], 4, 1);
+    rays::build_at(here[..], 4, 1);
     if phone::begin() { rays::picture(rays::Share { .. }, true, false); phone::end(); }
-    phone::say("Walk", "");
     let start = phone::now();
+    var next_look = 0.0;                     // when the phone is asked how warm it is: once a second
     var t = 0.0;                             // in whole 120ths of a second, so that the movement is even
     var k = 0;
     var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];                    // of the last eight pictures
     while !phone::stopped() {
-        if used() > 0.8 && phone::now() - made_at > 1 { fresh_stone(h.fine); k = 0; }
         if !phone::frame() { return if phone::stopped() { 2 } else { 1 }; }
+        if k == 3 { phone::say("Walk", ""); }
         if k >= 3 {                          // the picture three before this one is finished now
             let turn = rays::world.turn - 3;
             let i = (turn & 7) as i64;
-            var ms: f64[7] = [0; 7];
-            for j in 7 { ms[j] = phone::ms(j as! i32); }
-            hold::learned(h, ms, rays::count_of(turn), pixels[i], rooms[i]);
+            hold::learned(h, rays::times(0, true), rays::count_of(turn), pixels[i], rooms[i]);
         }
-        let s = hold::choose(h);
+        var s = hold::choose(h);
         let dt = clamp(floor((phone::now() - start - t) * 120 + 0.5), 1, 12) / 120;
         t += dt;
         if phone::now() - start - t > 0.2 { t = phone::now() - start; }          // it stood still for a while: do not run after the lost time
@@ -147,6 +123,8 @@ fn run() -> i32 {
         rays::go_to(place());
         let i = (rays::world.turn & 7) as i64;
         pixels[i] = rays::world.pixels; rooms[i] = if s.room > 0 { s.room } else { 1e9 };
+        s.steps = dt * 120;
+        if t >= next_look { next_look = t + 1; hold::warmth = phone::ask(phone::ASK_WARMTH); }
         rays::picture(s, false, false);
         if !show() { return if phone::stopped() { 2 } else { 1 }; }
         k += 1;

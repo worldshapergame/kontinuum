@@ -1,4 +1,4 @@
-// Stage 0 without a phone: starts the tests on a computer, without a window. See src/pc.goose.
+// Without a phone: starts the tests on a computer, without a window. See src/pc.goose.
 #include "gpu.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,5 +12,6 @@ void hurry_end(void) {}
 double k_float(uint32_t w) { float f; memcpy(&f, &w, 4); return f; }
 int main(int n, char **args) {
     goose_init(n, args);
+    if (getenv("KEEP_SHADERS")) snprintf(gpu_files, sizeof gpu_files, "%s", getenv("KEEP_SHADERS"));       // to test that a start with the kept shaders is the same
     return pc_check(n < 2 || strcmp(args[1], "large"), n < 3 ? -1 : atoi(args[2]), n < 4 ? 1 : atof(args[3]));
 }

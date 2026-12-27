@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0, the new way, 4 of 4: light rays, from the points on the second list to the sun. A new point also lights the new points beside it.
+// 4 of 4: light rays, from the points on the second list to the sun. A new point also lights the new points beside it.
 #ifdef ASKS
 #define NODES_W
 #define WISH_W
@@ -8,6 +8,10 @@
 #endif
 #define SEEN_W
 #define TOLD_W
+#define DARK
+#ifdef ASKS
+#define GOES_ON
+#endif
 #include "walk.glsl"
 layout(local_size_x = 64) in;
 void main() {
@@ -18,27 +22,43 @@ void main() {
     int i = pc.at_now + place(pixel);
     uvec2 s = seen[i];
     Camera c = cameras[pc.now];
-    vec3 n = direction(s.y), sun = vec3(pc.a, pc.b, pc.c), at = along(c, vec2(pixel) + inside_of(s.x)) * deep_of(s.x);
+    vec3 n = side_of(s.y), sun = vec3(pc.a, pc.b, pc.c), at;
+    int j = int(e >> 26 & 31u) - 1;
+    if (j < 0) j = window_with(along(c, vec2(pixel) + inside_of(s.x)) * deep_of(s.x), at);
+    else {                                                                      // too far away for the depth of a pixel: see FARTHEST
+        at = along(c, vec2(pixel) + 0.5) * deep_of(s.x);
+        s.x = pack_where(FARTHEST, vec2(0.5)) | s.x & (LIT | LENT);
+    }
     float size = c.ahead.w * length(at);
-    // 4 pixels off the ground, so that the ray does not meet the cell it starts from. Its cells may be 4 pixels large.
-    uvec3 eye = uvec3(c.eye.xyz), from = eye + uvec3(ivec3(floor(at + n * (11.0 * size + 3.0))));
 #ifdef THIN_SUN
     float wide = 4.0 * c.ahead.w;
 #else
     float wide = max(4.0 * c.ahead.w, 0.0093);                                   // the sun is a disc half a degree wide: far away, larger cells are fine enough
 #endif
-    Found f = walk(from, sun, 0.0, 4.0 * size, wide, common_with(eye, from));
-    uint lit = f.missing ? s.y & LIT : f.t > 1e29 ? LIT : 0u;                   // detail was missing: as before, and ask again
-    if (f.missing) atomicAdd(control.missing, 1u);
-    seen[i].y = s.y & ~(LIT | UNLIT | LENT) | lit | (f.missing ? UNLIT : 0u);
+    // 5 pixels off the ground, so that the ray does not meet the cell it starts from. Its cells may be 4 pixels large.
+    most_windows = 1; to_sun = true;
+    Found f = walk(j, at + n * (11.0 * size + 3.0), sun, 0.0, 4.0 * size, wide);
+    // Detail was missing: as before, and ask again. But who does not know its light takes it as lit when nothing but coarse stone stands in the way.
+    uint lit = f.missing && (s.y & UNLIT) == 0u ? s.x & LIT : f.t > 1e29 ? LIT : f.missing ? s.x & LIT : 0u;
+    if (f.missing || met_old) atomicAdd(control.missing, 1u);
+    if (met_old) s.y |= POOR;                                                   // a hand has changed something on the way, and it is not made again yet: look once more
+    seen[i] = uvec2(s.x & ~(LIT | LENT) | lit, s.y & ~UNLIT | (f.missing ? UNLIT : 0u));
+    // News: the light here is not what it was. Then it is probably old in the pixels around, too, and they ask next. When one zooms in, small waves rise and put ground in the shadow
+    // that was in the sun, and with only a few pixels looked at again in each picture that lay there like salt and pepper. This costs nothing where nothing changes.
+    if ((e >> 22 & 3u) == 1u && !f.missing && lit != (s.x & LIT)) for (int k = 0; k < 4; k++) {
+        ivec2 p = pixel + ivec2(k == 0 ? -1 : k == 1 ? 1 : 0, k == 2 ? -1 : k == 3 ? 1 : 0);
+        if (any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height) continue;
+        uvec2 w = seen[pc.at_now + place(p)];
+        if ((w.y & (UNLIT | GUESS | EMPTY)) == 0u && ((w.x ^ s.x) & LIT) == 0u) seen[pc.at_now + place(p)].y = w.y | UNLIT;
+    }
     if ((e >> 23 & 1u) != 0u) {
         ivec2 corner = pixel & ~1;
         for (int k = 0; k < 4; k++) {
             ivec2 p = corner + ivec2(k & 1, k >> 1);
             if (p == pixel) continue;
-            int j = pc.at_now + place(p);
-            uint w = seen[j].y;
-            if ((w & (UNLIT | GUESS | EMPTY)) == UNLIT) seen[j].y = w & ~(LIT | UNLIT) | lit | LENT;
+            int m = pc.at_now + place(p);
+            uvec2 w = seen[m];
+            if ((w.y & (UNLIT | GUESS | EMPTY)) == UNLIT) seen[m] = uvec2(w.x & ~LIT | lit | LENT, f.missing ? w.y : w.y & ~UNLIT);     // what this one only guesses, that one does not know either
         }
     }
 #ifdef TELL

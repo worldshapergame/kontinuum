@@ -1,0 +1,26 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Each pixel asks its patch of the world now and then how much light comes from around: one or two of 64 pixels in each picture, so each one two to four times a second.
+// scouts_x: how many of 64
+#define SEEN_W
+#include "common.glsl"
+#include "relief.glsl"
+#include "glow.glsl"
+layout(local_size_x = 64) in;
+void main() {
+    uint many = uint(pc.scouts_x), tile = gl_GlobalInvocationID.x / many, one = gl_GlobalInvocationID.x % many;
+    if (tile >= uint(pc.width * pc.height) / 64u) return;
+    uint k = (uint(pc.turn) * many + one) * 37u + mixed(uvec3(tile, 3, 9)) & 63u;
+    int i = pc.at_now + int(tile * 64u + k);
+    uvec2 s = seen[i];
+    if ((s.y & (EMPTY | GUESS)) != 0u || (s.y >> GLOW_AT & 63u) == SUN_ITSELF || deep_of(s.x) > BEYOND) return;
+    ivec2 pixel = ivec2(tile % uint(pc.width >> 3), tile / uint(pc.width >> 3)) * 8 + ivec2(k & 7u, k >> 3);
+    vec3 r;
+    int j = window_with(along(cameras[pc.now], vec2(pixel) + inside_of(s.x)) * deep_of(s.x), r);
+    uint h = mixed(uvec3(pixel, pc.turn + 4711));
+    float light = glow_at(j, cell_at(j, r), side_of(s.y), cameras[pc.now].ahead.w * length(r), h);
+    if (light < 0.0) return;
+    uint old = s.y >> GLOW_AT & 63u;
+    if (old > 0u) light = mix(glow_of(s.y), light, 0.35);
+    seen[i].y = s.y & ~(63u << GLOW_AT) | pack_glow(light, float(h >> 20) / 4096.0) << GLOW_AT;
+}

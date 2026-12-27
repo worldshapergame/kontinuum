@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: the small picture, enlarged to the screen, with a gentle sharpening. Five reads for each pixel, as a simple upscaler needs.
+// The small picture, enlarged to the screen, with a gentle sharpening. Five reads for each pixel, as a simple upscaler needs.
 // The picture may fill only the upper left part of its memory (pc.width, pc.height). reach: how high it would be if heights were not multiples of 8.
 #include "common.glsl"
 layout(location = 0) in vec2 at;

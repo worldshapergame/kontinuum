@@ -3,6 +3,8 @@
 
   phone.py on                 starts the phone (needs Linux with /dev/kvm, 3 GB of memory, 3 GB in the temporary folder). It ends by itself 20 minutes after its last use
   phone.py check [folder]     installs build/kontinuum-check-emulator.apk, runs the whole check, takes pictures on the way and saves the report
+  phone.py kosmos [folder]    Stage 1: opens the kosmos, zooms in and out, carves, adds, leaves, comes back, and lets the short test fly. Pictures on the way, and the report
+  phone.py walk [folder]      walk mode: goes ahead and takes two pictures
   phone.py leave              starts the check, goes to the home screen in the middle, comes back, and starts it again
   phone.py off                ends the phone and deletes everything about it
 
@@ -184,19 +186,33 @@ class Device:
 
     def tap(self, words):
         """Taps a button by its words."""
-        self.shell('uiautomator dump /sdcard/ui.xml')
-        tree = self.shell('cat /sdcard/ui.xml')
-        found = re.search(r'text="' + re.escape(words) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tree, re.I)
+        for _ in range(5):                                # it wants a still screen, and sometimes it says no although it did it
+            self.shell('uiautomator dump /sdcard/ui.xml', check=False)
+            tree = self.shell('cat /sdcard/ui.xml')
+            found = re.search(r'text="' + re.escape(words) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tree, re.I)
+            if found:
+                break
+            time.sleep(1)
         if not found:
             raise RuntimeError(f'no button {words!r}: {re.findall(r"text=.([^" + chr(34) + "]+)", tree)[:20]}')
         a, b, c, d = map(int, found.groups())
         self.shell(f'input tap {(a + c) // 2} {(b + d) // 2}')
 
-    def begin(self):
+    def begin(self, button='Start the check'):
         self.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
         self.shell(f'pm clear {APP}; logcat -c; am start -W -n {APP}/.CheckActivity')
         time.sleep(2)
-        self.tap('Start the check')
+        self.tap(button)
+
+    def texts(self):
+        """Every text on the screen, by reading it as a person who cannot see would."""
+        for _ in range(5):                                # it wants a still screen, and the numbers change all the time
+            if 'dumped' in self.shell('uiautomator dump /sdcard/ui.xml 2>&1', check=False):
+                break
+        return [t.replace('&#10;', '\n') for t in re.findall(r'text="([^"]+)"', self.shell('cat /sdcard/ui.xml'))]
+
+    def hold(self, x, y, seconds):
+        self.shell(f'input swipe {x} {y} {x} {y} {int(seconds * 1000)}')
 
 
 def device():
@@ -242,6 +258,91 @@ def check(folder):
     print(text)
 
 
+# Where things are on this screen of 720 x 1600: the unit is 2 pixels (android/java/KosmosActivity.java)
+NEARER, FARTHER = (650, 1186), (650, 1290)
+CARVE, ADD, LOOK = (422, 1532), (530, 1532), (314, 1532)
+
+
+def kosmos(folder):
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+    said = []
+
+    def note(what):
+        phone.shot(folder / f'{what}.png')
+        texts = [t for t in phone.texts() if ' ' in t or 'file' in t]
+        said.append(f'{what}: {texts}')
+        print(said[-1], flush=True)
+
+    phone.begin('Open the kosmos')
+    time.sleep(8)
+    note('1-start')
+    for i, seconds in enumerate((6, 12)):
+        phone.hold(*NEARER, seconds)
+        time.sleep(3)
+        note(f'2-nearer-{i}')
+    phone.shell('input tap %d %d' % CARVE)
+    for a in ((200, 700, 500, 760), (500, 760, 420, 1000), (250, 900, 260, 905)):
+        phone.shell('input swipe %d %d %d %d 900' % a)
+        time.sleep(1)
+    time.sleep(3)
+    note('3-carved')
+    phone.shell('input tap %d %d' % ADD)
+    for a in ((180, 820, 380, 620), (560, 900, 565, 905)):
+        phone.shell('input swipe %d %d %d %d 900' % a)
+        time.sleep(1)
+    time.sleep(3)
+    note('4-added')
+    phone.shell('input tap %d %d' % LOOK)
+    phone.shell('input keyevent HOME')
+    wait(phone, 'finished with 2', 60)
+    size = phone.shell(f'run-as {APP} ls -l files/', check=False)
+    print(size)
+    phone.shell(f'am force-stop {APP}; logcat -c; am start -W -n {APP}/.CheckActivity')
+    time.sleep(2)
+    phone.tap('Open the kosmos')
+    time.sleep(8)
+    note('5-opened-again')
+    phone.hold(*FARTHER, 20)
+    time.sleep(3)
+    note('6-farther')
+    phone.hold(*FARTHER, 14)
+    time.sleep(3)
+    note('7-far-out')
+    phone.tap('Test')
+    time.sleep(60)
+    for _ in range(30):                                   # the time of the test runs slower than the clock when the pictures take long
+        if any('Copy report' in t for t in phone.texts()):
+            break
+        time.sleep(2)
+    note('8-after-the-test')
+    report = '\n'.join(line.split('report| ', 1)[1] for line in phone.log().splitlines() if 'report| ' in line)
+    (folder / 'report.txt').write_text(report)
+    print(report)
+    phone.shell('input keyevent HOME')
+    wait(phone, 'finished with 2', 60)
+    (folder / 'said.txt').write_text('\n'.join(said))
+
+
+def walk(folder):
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+    phone.begin('Walk around')
+    time.sleep(3)
+    phone.shot(folder / 'walk-waits.png')                                       # the first start says what it waits for
+    for _ in range(30):
+        if any('m/s' in t for t in phone.texts()):
+            break
+        time.sleep(1)
+    time.sleep(5)
+    phone.shot(folder / 'walk-0.png')
+    phone.shell('input swipe 124 1476 124 1420 6000')
+    phone.shot(folder / 'walk-1.png')
+    print(phone.texts())
+    phone.shell('input keyevent HOME')
+    print(wait(phone, 'finished with 2', 60)[-120:])
+
+
 def leave():
     phone = device()
     phone.begin()
@@ -268,6 +369,10 @@ if __name__ == '__main__':
         switch_off()
     elif args[:1] == ['check']:
         check(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
+    elif args[:1] == ['kosmos']:
+        kosmos(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
+    elif args[:1] == ['walk']:
+        walk(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
     elif args == ['leave']:
         leave()
     else:

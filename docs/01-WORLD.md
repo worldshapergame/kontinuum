@@ -44,6 +44,11 @@ Voxels get larger only for the moments when 120 FPS needs it, and return to one 
 - No world chunks, no render distance, no last level.
 - In memory there is only the part that someone can notice now. When you zoom in, cells split. When you leave, they are forgotten, because the rule can make them again.
 
+**Built since 0.2.0:**
+
+- **Windows.** A graphics chip has only short numbers. So the tree comes in up to 14 windows around your eye, each 65,536 times as large as the one inside it. Your hand is in the smallest, the sun in one of the largest. A ray that leaves one window goes on in the next. When you zoom, a new window opens at one end and one closes at the other, and all the others stay as they are.
+- **It forgets.** In each picture the chip looks at a part of the tree. What no ray has touched for a while is given back. So the memory never fills up, however long you play. There is no stop to clean it any more.
+
 I measured this with a planet that has relief at every size (`evidence/`):
 
 - One picture needed about 1.4 to 1.9 nodes per pixel when standing, on a hill or in an aeroplane.
@@ -52,18 +57,23 @@ I measured this with a planet that has relief at every size (`evidence/`):
 
 ## How big and how small
 
-- A place is three whole numbers of 256 bits each.
-- The largest place is about 4 x 10^28 metres, some 45 times the width of the observable universe.
-- The smallest step is about 7 x 10^-49 metres, far below anything physics has a name for.
+Built since 0.2.0 (`native/far.cpp`). The first plan was much smaller: 7 x 10^-49 metres.
+
+- A place is three long whole numbers: metres, with 128 bits before the point and up to 3,968 bits behind it. Only as many bits are used as your zoom needs.
+- **The nearest you can come is 10^-1114 metres.** For comparison: an atom is 10^-10, and physics has no name for anything below 10^-35. With the + button it takes about 8 minutes to get there.
+- **The farthest is 10^30 metres,** a thousand times the width of all that can be seen from the Earth.
 - It is one constant in the source. A mod can make it longer, so there is no true end.
-- The graphics chip never sees these huge numbers. It gets places relative to your eye, one size level at a time. That is why nothing shakes far from the start point.
+- The graphics chip never sees these huge numbers. The processor works out where the eye is, exactly, and the chip gets places relative to your eye, one window at a time. That is why nothing shakes, however deep you are.
+- **It is tested against exact numbers:** for 64 places in the picture, a slow and exact program looks where the stone is and if the sun shines there. At every depth both must say the same.
+
+**The gap.** Very deep down there are too many sizes between your hand and the planet: at 10^-1114 metres, 3,700 doublings. The windows cover about 250 of them. In between lies ground that stands so far away, and is still so small against the planet, that nobody could tell its parts apart. Only its outline counts. So the processor works out **how high the land stands in 32 directions**, and the rays use this skyline.
 
 ## Zoom: your view and your hand
 
 You chose **view and hand**. When you zoom:
 
 - **your view** goes closer or farther, without end
-- **your hand** follows, so you carve a grain of sand or a mountain with the same finger
+- **your hand** follows, so you carve a grain of sand or a mountain with the same finger. What you carved stays when you go on into it: you can carve a hole, zoom into its wall until it is a landscape, and carve that
 - **your body** keeps its size and its place. You never become tiny or gigantic, and other players always see you at normal size.
 
 ## Always on the grid, also when things turn

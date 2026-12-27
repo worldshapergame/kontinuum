@@ -1,10 +1,19 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: hands the first nodes and wishes to the processor, for the report when the tree is wrong. Node 0, then nodes 16 to 79, then 4 wishes.
+// Hands the first nodes and wishes to the processor, for the report when the tree is wrong. The root of the first window, then nodes 64 to 127, then 4 wishes.
+// flags 1: what 64 pixels see, eight rows of eight: how deep, and the second word, and from 160 on the first. Before them: units of the first window in a unit of the camera. For tests.
 #define TOLD_W
 #include "common.glsl"
 layout(local_size_x = 1) in;
 void main() {
-    for (uint i = 0u; i < 65u; i++) for (uint k = 0u; k < 4u; k++) told[32u + i * 4u + k] = nodes[i == 0u ? 0u : 15u + i][k];
+    if ((pc.flags & 1) != 0) {
+        told[31] = floatBitsToUint(cameras[pc.now].home.x);
+        for (int i = 0; i < 64; i++) {
+            uvec2 s = seen[pc.at_now + place(ivec2((i & 7) * 2 + 1, (i >> 3) * 2 + 1) * ivec2(pc.width, pc.height) / 16)];
+            told[32 + 2 * i] = floatBitsToUint(deep_of(s.x)); told[33 + 2 * i] = s.y; told[160 + i] = s.x;
+        }
+        return;
+    }
+    for (uint i = 0u; i < 65u; i++) for (uint k = 0u; k < 4u; k++) told[32u + i * 4u + k] = nodes[i == 0u ? P.win[0].root : 63u + i][k];
     for (uint i = 0u; i < 4u; i++) for (uint k = 0u; k < 4u; k++) told[292u + i * 4u + k] = wish[i][k];
 }

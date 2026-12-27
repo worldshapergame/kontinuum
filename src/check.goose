@@ -1,4 +1,4 @@
-// Stage 0, the check of the phone. It answers what could break the whole plan (docs/08-STAGES.md):
+// The check of the phone, from Stage 0. It answers what could break the whole plan (docs/08-STAGES.md):
 // does the screen truly show 120 pictures a second, can the graphics chip fill them with real voxels, and may the app build and load code by itself?
 // Everything in the report was measured in this run. Nothing leaves the phone.
 import std;
@@ -9,12 +9,13 @@ import rays;
 import hold;
 import trial;
 import walk;
+import kosmos;
 
-let VERSION = "0.1.8";
+let VERSION = "0.2.0";
 let IN_TIME = 0.0125;                       // seconds: later than this after the one before, a picture missed its 120th of a second
 let BUDGET = 8.333;
 let CLEAN = 10.0;                           // per cent of the picture in blotches (rays::Match): so few are hard to see while it moves
-let SMALL_CLEAN = 4.0;                      // per cent of the picture in small blotches while walking. Two right pictures differ by 1 to 2, because the grain falls into the pixels differently
+let SMALL_CLEAN = 4.0;                      // per cent of the picture in small blotches while walking, in the light of Stage 0, for which these limits were found. Two right pictures differ by 1 to 2, because the grain falls into the pixels differently
 let SMALL_NEARLY = 8.0;                     // 0.1.6 had 12 in the sprint of the test on a PC
 let NEARLY = 25.0;                          // more than this is not clean. The first second of a fast turn had 57 in 0.1.2, and the owner saw smears and blotches
 
@@ -94,11 +95,11 @@ struct Live {
     fps: f64 = 0, in_time: f64 = 0, longest: f64 = 0, from_screen: bool = false, seconds: f64 = 0,
     width: i32 = 0, height: i32 = 0, least: i32 = 0, fine: f64 = 0,              // the usual size, the smallest, and the usual voxel in pixels
     rays: f64 = 0, made: i64 = 0, clock: f64 = 0,                                // per cent of the pixels, nodes a picture, and how fast the chip ran, of its best
-    tree: rays::Made = rays::Made { 0, 0, 0, 0, 0, false, 0 }, used: f64 = 0, early: bool = false, unsure: bool = false,    // the stone at the start; memory at the end, MB
+    tree: rays::Made = rays::Made { 0, 0, 0, 0, 0, false, 0 }, used: f64 = 0, full: bool = false, unsure: bool = false,     // the stone at the start; memory at the end, MB, and if there was ever none left
     at_end: rays::Match = NOTHING_WRONG,    // the last picture
     first: rays::Match = NOTHING_WRONG, first_unsure: bool = false              // the picture after the first second in new land
 }
-let NOTHING_WRONG = rays::Match { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+let NOTHING_WRONG = rays::Match { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 struct Way { name: u8[..40], what: u8[..90], seconds: f64 }
 fn ways(software: bool) -> Way[3] {
     let s = if software { 5.0 } else { 12.0 };
@@ -126,21 +127,20 @@ fn look_at(way: i64, name: const u8[:], h: hold::Hold&, software: bool, out: Liv
     rays::go_to(place[0]);
     if phone::begin() { rays::picture(rays::Share { .. }, true, false); phone::end(); }
     phone::say(str("5 of 5: ", name), "One second in new land. Look for smears and blotches.");
-    var pixels: f64[8] = [0; 8]; var wishes: f64[8] = [0; 8];
+    var pixels: f64[8] = [0; 8]; var shares: rays::Share[8] = [rays::Share { .. }; 8];
     for k in 120 {
         if phone::stopped() || !phone::frame() { return; }
         if k >= 3 {
             let turn = rays::world.turn - 3;
-            var ms: f64[7] = [0; 7];
-            for j in 7 { ms[j] = phone::ms(j as! i32); }
+            var ms = rays::times(0, true);
             let i = (turn & 7) as i64;
             let c = rays::count_of(turn);
-            if software { ms = hold::on_phone(c, wishes[i], pixels[i]); }
+            if software { ms = hold::on_phone(c, shares[i], pixels[i]); }
             hold::learned(h, ms, c, pixels[i], 0);
         }
         let s = hold::choose(h);
         rays::go_to(rays::moving(way, (k + 1) / 120.0));
-        pixels[(rays::world.turn & 7) as i64] = rays::world.pixels; wishes[(rays::world.turn & 7) as i64] = s.wishes;
+        pixels[(rays::world.turn & 7) as i64] = rays::world.pixels; shares[(rays::world.turn & 7) as i64] = s;
         rays::picture(s, false, false);
         let p = last_push();
         if !phone::show(false, p) { return; }
@@ -167,7 +167,7 @@ fn listens(v: const rays::View&) -> Listens {
         var k = 0;
         while phone::now() - start < 2 && !phone::stopped() {
             if !phone::frame() { break; }
-            if k >= 3 && phone::now() - start > 1 { if ask { after.push(phone::ms(5)); } else { before.push(phone::ms(5)); } }
+            if k >= 3 && phone::now() - start > 1 { let colour = rays::times(0, true)[5]; if ask { after.push(colour); } else { before.push(colour); } }
             rays::go_to(rays::pose_of(v, 0));
             rays::picture(rays::Share { check: 1024, .. }, k == 0, false);
             let p = last_push();
@@ -190,7 +190,7 @@ fn live(way: i64, w: const Way&, h: hold::Hold&) -> Live {
     var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];                    // of the last eight pictures
     var widths: f64[>..] = []; var fines: f64[>..] = []; var clocks: f64[>..] = [];
     phone::idle();
-    // Each way gets a new tree. One for all three would outgrow its memory: throwing away what nobody sees any more is work for Stage 1.
+    // Each way gets a new tree, so that all three begin alike. In the kosmos itself there is only one, and it forgets what nobody sees any more.
     phone::say(str("5 of 5: ", w.name), "Making the stone. This may take up to a minute.");
     rays::set_size(rays::world.most_width);
     let place = [rays::moving(way, 0)];
@@ -206,16 +206,14 @@ fn live(way: i64, w: const Way&, h: hold::Hold&) -> Live {
     loop {
         let now = phone::now() - start;
         if now > w.seconds || phone::stopped() { break; }
-        // A full tree cannot make the ground before the eye any more: a gray block would cover the view. So this way ends before that.
-        if phone::word(phone::CONTROL, 0) > 0.9 * rays::world.most { out.early = true; break; }
         if !phone::frame() { break; }                                            // last: a picture of the screen that is taken has to be shown, too
         if now as i64 / 3 != told { told = now as i64 / 3; phone::say(str("5 of 5: ", w.name), str(w.what, " Look for: jumps, smears, gray or black holes.\n", (w.seconds - now) as i64 + 1, " seconds left")); }
         if k >= 3 {                          // the picture three before this one is finished now
             let turn = rays::world.turn - 3;
             let i = (turn & 7) as i64;
-            var ms: f64[7] = [0; 7];
+            let ms = rays::times(0, true);
             var sum = 0.0;
-            for j in 7 { ms[j] = phone::ms(j as! i32); parts.push(ms[j]); sum += ms[j]; }
+            for x in ms { parts.push(x); sum += x; }
             parts.push(sum);
             let c = rays::count_of(turn);
             hold::learned(h, ms, c, pixels[i], rooms[i]);
@@ -248,7 +246,7 @@ fn live(way: i64, w: const Way&, h: hold::Hold&) -> Live {
     out.height = (hold::pixels_of(max(out.width, 8)) / max(out.width, 8)) as i64 as! i32;
     out.fine = numbers::middle(fines); out.clock = numbers::middle(clocks);
     out.rays = 100 * rays_all / max(counted, 1); out.made = (made / max(counted, 1)) as i64;
-    out.used = phone::word(phone::CONTROL, 0) * 16.0 / 1048576;
+    out.used = rays::part_used() * rays::world.most * 16 / 1048576; out.full = phone::word(phone::CONTROL, 2) != 0;
     phone::say(str("5 of 5: ", w.name), "Checking the last picture. This may take up to a minute.");
     if !phone::stopped() { out.at_end = rays::compared(1, true, 120); }                      // was the last picture right?
     out.unsure = rays::world.unsure;
@@ -321,7 +319,7 @@ fn failed(what: const u8[:]) -> i32 {
 export fn check() -> i32 {
     report.clear();
     let begun = phone::now();
-    line(str("KONTINUUM CHECK ", VERSION, ", stage 0"));
+    line(str("KONTINUUM CHECK ", VERSION));
     phone::about(report);
     phone::say("Getting ready", "Nothing to do for you. It takes a few minutes. Please do not leave the app.");
     phone::keep(report);
@@ -331,7 +329,7 @@ export fn check() -> i32 {
     if software { line("THIS IS NOT A REAL GRAPHICS CHIP. The speeds below say nothing about a phone."); }
     let answers_at = report.len;                                              // they go here, before the numbers
     phone::keep(report);
-    if !rays::open(software) || !rays::find_ground() { return failed("the tests could not be prepared"); }
+    if !rays::open(software, true) || !rays::find_ground() { return failed("the tests could not be prepared"); }
     if !phone::screen_open() { return failed("the window could not be opened"); }
     let ready = phone::now() - begun;
     let warm = phone::ask(phone::ASK_WARMTH);
@@ -373,7 +371,7 @@ export fn check() -> i32 {
     line(str("RAYS, ms for ", rays::world.width, " x ", rays::world.height, " pixels: middle (slowest of 20)"));
     phone::keep(report);
     let all = rays::views();
-    var slowest: f64[3] = [0; 3];                                             // from zero, as in 0.1.1, new
+    var slowest: f64[2] = [0; 2];                                             // from zero, new
     var stone = true;                                                         // is the picture right in every view?
     for v, i in all {
         if phone::stopped() { phone::gpu_close(); return 2; }
@@ -383,27 +381,21 @@ export fn check() -> i32 {
         show_view(); phone::idle();
         phone::say("3 of 5: rays", str(if i == 0 { "You should see gray stone from very near, with light and shadow." } else { "You should see gray stones and a black sky." }, "\n", where));
         let time: f64 = if software { 0.1 } else { 0.8 };
-        for w in 2 {
-            let way = rays::try(w + 1, time);
-            let told = rays::tell(w + 1);
-            slowest[w] = max(slowest[w], way.ms);
-            if w == 0 {
-                line(str(v.name, ": sky ", num(told.sky, 0), " %"));
-                let r = rays::right(i, software);
-                if !rays::is_right(told, r) {
-                    stone = false;
-                    line(str(if made.missing > 0 && told.steps > 3 { "  THE STONE WAS NOT READY IN TIME, its times are only a hint" } else { "  WRONG PICTURE, its times are worth nothing" }, ". Right: steps ", num(r.steps, 1), ", sky ", num(r.sky, 0), " %"));
-                    rays::beginning(report);
-                }
-            }
-            report.append("  "); left(if w == 0 { "every ray from zero" } else { "as in 0.1.1" }, 20); right(num(way.ms, 2), 6); right(str("(", num(way.slow, 2), ")"), 9);
-            report.append("  steps "); report.append(num(told.steps, 1));
-            if w > 0 { report.append(", differs "); report.append(num(told.wrong, 3)); report.append(" %"); }
-            line("");
+        let way = rays::try(v, time);
+        let told = rays::tell(v);
+        slowest[0] = max(slowest[0], way.ms);
+        line(str(v.name, ": sky ", num(told.sky, 0), " %"));
+        let r = rays::right(i, software);
+        if !rays::is_right(told, r) {
+            stone = false;
+            line(str(if made.missing > 0 && told.steps > 3 { "  THE STONE WAS NOT READY IN TIME, its times are only a hint" } else { "  WRONG PICTURE, its times are worth nothing" }, ". Right: steps ", num(r.steps, 1), ", sky ", num(r.sky, 0), " %"));
+            rays::beginning(report);
         }
+        report.append("  "); left("every ray from zero", 20); right(num(way.ms, 2), 6); right(str("(", num(way.slow, 2), ")"), 9);
+        line(str("  steps ", num(told.steps, 1)));
         let new = rays::try_new(v, time);
         let seeing = new.ms[0] + new.ms[1] + new.ms[2];
-        slowest[2] = max(slowest[2], seeing);
+        slowest[1] = max(slowest[1], seeing);
         report.append("  "); left("new way", 20); right(num(seeing, 2), 6);
         line(str("  = move ", num(new.ms[0], 2), " + settle ", num(new.ms[1], 2), " + rays ", num(new.ms[2], 2), ", for ", num(new.rays, 1), " % of the pixels"));
         line(str("  with light ", num(new.ms[3], 2), ", new detail ", num(new.ms[4], 2), ", colour ", num(new.ms[5], 2), ": ", num(new.ms[6], 2), " (", num(new.ms[7], 2), ")"));
@@ -446,7 +438,7 @@ export fn check() -> i32 {
         line(str("  size ", a.width, " x ", a.height, ", smallest width ", a.least, "; voxels up to ", num(a.fine, 1), " pixels; rays for ", num(a.rays, 1), " % of the pixels; ", a.made, " new nodes a picture"));
         line(str("  after 1 s in new land: ", if a.first_unsure { str(NOT_CHECKED) } else { clean_words(a.first) }));
         line(str("  its last picture:      ", if a.unsure { str(NOT_CHECKED) } else { clean_words(a.at_end) }));
-        line(str("  tree: ready after ", num(a.tree.seconds, 1), " s, ", num(a.used, 0), " of ", rays::world.most * 16 / 1048576, " MB at the end", if a.early { ". ENDED EARLY, before the memory was full" } else { "" }));
+        line(str("  tree: ready after ", num(a.tree.seconds, 1), " s, ", num(a.used, 0), " of ", rays::world.most * 16 / 1048576, " MB at the end", if a.full { ". IT WAS FULL" } else { "" }));
         phone::keep(report);
     }
     let on_foot = walks();
@@ -477,7 +469,7 @@ export fn check() -> i32 {
     line(str("Does the screen show 120? ", if held.fps > 115 { "YES" } else if best > 115 { "ONLY SOMETIMES" } else { "NO" }, ", ", num(held.fps, 1), " without touching it"));
     line(str("Is the stone right? ", if stone { "YES" } else { "NO: see WRONG PICTURE below RAYS. So the times do not count" }));
     if stone {
-        line(str("Seeing the stone: at most ", num(slowest[2], 2), " ms; as in 0.1.1 ", num(slowest[1], 2), "; from zero ", num(slowest[0], 2)));
+        line(str("Seeing the stone: at most ", num(slowest[1], 2), " ms; every ray from zero ", num(slowest[0], 2)));
     }
     var good = 0;
     for a in lives { if a.fps > 115 && a.in_time > 95 { good += 1; } }
@@ -492,9 +484,9 @@ export fn check() -> i32 {
     let clean = if worst > NEARLY || unseen > 2 { "NO" } else if worst > CLEAN || unseen > 0.5 { "ALMOST" } else { "YES" };
     line(str("Is it clean while it moves? ", clean, ", at worst ", num(worst, 1), " % in blotches (", list[where].name, if at_first { ", new land)" } else { ", at the end)" }, if unsure { ". Not all could be checked" } else { "" }));
     var small = 0.0; var small_unsure = false;
-    for a in walked { if a.first_unsure { small_unsure = true; } else { small = max(small, a.first.small); } }
-    line(str("Is it clean while it walks? ", if small > SMALL_NEARLY { "NO" } else if small > SMALL_CLEAN { "ALMOST" } else { "YES" }, ", small blotches at worst ", num(small, 1), " %", if small_unsure { ". Not all could be checked" } else { "" }));
-    for a, i in walked { line(str("  ", on_foot[i].name, ": ", if a.first_unsure { str("?") } else { num(a.first.small, 1) }, " %")); }
+    for a in walked { if a.first_unsure { small_unsure = true; } else { small = max(small, a.first.small_even); } }
+    line(str("Is it clean while it walks? ", if small > SMALL_NEARLY { "NO" } else if small > SMALL_CLEAN { "ALMOST" } else { "YES" }, ", small blotches at worst ", num(small, 1), " % in the light of Stage 0", if small_unsure { ". Not all could be checked" } else { "" }));
+    for a, i in walked { line(str("  ", on_foot[i].name, ": ", if a.first_unsure { str("?") } else { str(num(a.first.small_even, 1), " %, in the new light ", num(a.first.small, 1)) }, " %")); }
     for a, i in lives { line(str("  ", list[i].name, ": in new land ", if a.first_unsure { str("?") } else { num(a.first.blotch, 1) }, " %, at the end ", if a.unsure { str("?") } else { num(a.at_end.blotch, 1) }, " %")); }
     line(str("Does the chip run faster when asked? ", if software { "THIS CHIP CANNOT TELL" } else if faster > 1.1 { "YES" } else { "NO" }, ", ", num(faster, 2), " times as fast"));
     line(str("Does code made on this phone run? ", if own.right { "YES" } else { "NO" }));
@@ -510,10 +502,17 @@ export fn walk_about() -> i32 {
     phone::gpu_close();
     return how;
 }
+// The kosmos itself (src/kosmos.goose), Stage 1.
+export fn kosmos_play() -> i32 {
+    let how = kosmos::run(VERSION);
+    if how == 1 { var why: u8[>..] = []; phone::trouble(why); phone::say("Kosmos", why); }
+    phone::gpu_close();
+    return how;
+}
 export fn check_report() -> const u8[:] { return report; }
 let NOT_CHECKED = "could not be checked, making the stone for it was not finished";
 fn clean_words(m: const rays::Match&) -> u8[>..] {
-    return str("blotches ", num(m.blotch, 1), " %, small ones ", num(m.small, 1), " %; pixels one would see are wrong ", num(m.seen, 2), " % (light ", num(m.seen_light, 2), ", coarse ", num(m.seen_coarse, 2), "); not seen yet ", num(m.guess, 2), " %, waiting for a ray ", num(m.later, 2), " %");
+    return str("blotches ", num(m.blotch, 1), " %, small ones ", num(m.small, 1), " % (in the light of Stage 0: ", num(m.even, 1), " and ", num(m.small_even, 1), " %); pixels one would see are wrong ", num(m.seen, 2), " % (light ", num(m.seen_light, 2), ", coarse ", num(m.seen_coarse, 2), "); not seen yet ", num(m.guess, 2), " %, waiting for a ray ", num(m.later, 2), " %");
 }
 fn match_words(m: const rays::Match&) -> u8[>..] {
     return str("wrong by more than a pixel: shape ", num(m.far_shape, 2), " %, light ", num(m.far_light, 2), " %; not seen yet ", num(m.guess, 2), " %, still coarse ", num(m.later, 2), " %");

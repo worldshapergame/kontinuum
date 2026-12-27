@@ -1,10 +1,8 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0, the two old ways to find out what each pixel sees. They stay as a yardstick for the new one (move, settle, ray, sun).
-//   WAY=1  from zero          every ray starts at the eye and goes down from the whole cube
-//   WAY=2  last picture       every ray starts where the last picture knew that nothing is in the way (carry.comp). The way of 0.1.1
-//   flags 128: as the new way does it, the ray goes on from the cell to the ground itself. For the comparison only, so the times are those of the old ways
-//   ASKS   puts missing detail on the list for make.comp       TELL   also counts steps, and compares with the other picture
+// The first way to find out what each pixel sees: every ray starts at the eye and goes down from the largest cells. It stays as a yardstick for the quick one (move, settle, ray, sun).
+//   flags 128: as the quick way does it, the ray goes on from the cell to the ground itself. For the comparison only, so the times are those of the old way
+//   ASKS   puts missing detail on the list for make.comp       TELL   also counts steps
 #ifdef ASKS
 #define NODES_W
 #define CONTROL_W
@@ -20,35 +18,15 @@ layout(local_size_x = 8, local_size_y = 8) in;
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     Camera c = cameras[pc.now];
-    vec3 d = look_along(c, vec2(pixel) + 0.5);
-    float size = c.ahead.w, start = 0.0;
-    bool sky = false;
-#if WAY != 1
-    ivec2 block = pixel >> 2;
-    uint known = blocks[block.y * (pc.width >> 2) + block.x];
-    if (known != 0xffffffffu && ((block.x & 3) | (block.y & 7) << 2) != (pc.turn & 31)) {     // one block of 32 looks again from zero each time
-        start = uintBitsToFloat(known);
-        sky = start > 1e29;
-        start *= 1.0 - 4.0 * size;
-    }
-#endif
     int i = place(pixel);
-    Found f = Found(SKY, 0u, false, 0, 0, 0);
-    if (!sky) f = walk(uvec3(c.eye.xyz), d, start, 0.0, size * pc.fine, 30);
-    if ((pc.flags & 128) != 0 && f.t < 1e29) {
-        float cell = float(1u << f.shift), off;
-        if (cell < 8.0 * size * f.t) f.look = on_ground(uvec3(c.eye.xyz), pc.reach, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
-    }
-    far[pc.at_now + i] = f.t;
+    Found f = walk(0, vec3(0.0), look_along(c, vec2(pixel) + 0.5), 0.0, 0.0, c.ahead.w * pc.fine);
+    if ((pc.flags & 128) != 0 && f.t < 1e29) f.look = to_ground(f.window, look_along(c, vec2(pixel) + 0.5), f.t, f.look, f.shift, c.ahead.w);
+    far[pc.at_now + i] = f.t < 1e29 ? min(f.t * P.win[f.window].unit / c.home.x, FARTHEST) : SKY;      // units of the camera
     look[pc.at_now + i] = f.look;
 #ifdef TELL
-    float other = far[pc.at_before + i];                                        // the same picture, traced from zero
-    bool wrong = (other > 1e29) != (f.t > 1e29) || (other < 1e29 && abs(other - f.t) > 0.03 * other);
     atomicAdd(told[0], uint(f.steps));
     atomicAdd(told[1], uint(f.reads));
     atomicAdd(told[2], f.t < 1e29 ? 1u : 0u);
-    atomicAdd(told[3], wrong ? 1u : 0u);
     atomicMax(told[4], uint(f.steps));
-    atomicAdd(told[5], start == 0.0 && !sky && f.steps > 0 ? 1u : 0u);
 #endif
 }

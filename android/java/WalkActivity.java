@@ -4,24 +4,24 @@ package com.brainiac.kontinuum;
 
 import android.app.Activity;
 import android.content.Context;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Display;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
-import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+
+import com.brainiac.kontinuum.Controls.Arrow;
+import com.brainiac.kontinuum.Controls.Finger;
+import com.brainiac.kontinuum.Controls.Stick;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -41,27 +41,19 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
     private Pad controls;
     private TextView words;
     private boolean visible;
+    private long since;
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        Display display = display();
-        Display.Mode is = display.getMode(), best = is;            // the fastest mode of the screen, as in the check
-        for (Display.Mode m : display.getSupportedModes())
-            if (m.getPhysicalWidth() == is.getPhysicalWidth() && m.getPhysicalHeight() == is.getPhysicalHeight() && m.getRefreshRate() > best.getRefreshRate()) best = m;
-        WindowManager.LayoutParams how = getWindow().getAttributes();
-        how.preferredDisplayModeId = best.getModeId();
-        getWindow().setAttributes(how);
-
-        Point size = new Point();
-        display.getRealSize(size);
+        Controls.fastest(this);
+        Point size = Controls.size(this);
         SurfaceView picture = new SurfaceView(this);
         picture.getHolder().setFixedSize(960, Math.round(960f * size.y / size.x) & ~1);
         picture.getHolder().addCallback(this);
         FrameLayout root = new FrameLayout(this);
         root.addView(picture, new FrameLayout.LayoutParams(-1, -1));
-        controls = new Pad(this, Math.max(1f, Math.min(size.x, size.y) / 360f));
+        controls = new Pad(this, Controls.unit(this));
         root.addView(controls, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
     }
@@ -69,7 +61,7 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
     @Override
     public void onWindowFocusChanged(boolean has) {
         super.onWindowFocusChanged(has);
-        if (has) hideBars();
+        if (has) Controls.hideBars(this);
         else controls.letGo();
     }
 
@@ -82,6 +74,7 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
         visible = true;
         want();
         CheckActivity.begin(holder.getSurface(), getApplicationInfo().nativeLibraryDir, getFilesDir().getPath());
+        since = SystemClock.uptimeMillis();
         clock.post(tick);
     }
 
@@ -97,9 +90,10 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
+            CheckActivity.look(WalkActivity.this);
             String said = CheckActivity.text(1);
             boolean failed = CheckActivity.state() == FAILED;
-            String now = failed ? "Walk mode did not work. " + said : said.isEmpty() ? speedWords(speed()) : said;
+            String now = failed ? "Walk mode did not work. " + said : said.isEmpty() ? speedWords(speed()) : SystemClock.uptimeMillis() - since < 1000 ? "" : said;
             if (!now.contentEquals(words.getText())) words.setText(now);
             if (!failed) clock.postDelayed(this, 100);
         }
@@ -129,9 +123,9 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
         Pad(Context context, float unit) {
             super(context);
             u = unit;
-            stick = new Stick(context);
-            up = new Arrow(context, true);
-            down = new Arrow(context, false);
+            stick = new Stick(context, u);
+            up = new Arrow(context, u, true);
+            down = new Arrow(context, u, false);
             addView(stick, at(Gravity.BOTTOM | Gravity.LEFT, 124, 124, 0, 0));                  // its middle is 62 from the left and from below
             addView(up, at(Gravity.BOTTOM | Gravity.RIGHT, 46, 46, 12, 66));
             addView(down, at(Gravity.BOTTOM | Gravity.RIGHT, 46, 46, 12, 14));
@@ -139,7 +133,8 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
             words.setTextColor(Color.WHITE);
             words.setTextSize(15);
             words.setShadowLayer(4, 0, 0, Color.BLACK);
-            addView(words, at(Gravity.BOTTOM | Gravity.LEFT, 230, 24, 0, 126));
+            words.setGravity(Gravity.BOTTOM);                    // the speed is one line, but what went wrong or what it waits for can be five
+            addView(words, at(Gravity.BOTTOM | Gravity.LEFT, 230, 120, 0, 130));
             words.setPadding(Math.round(u * 24), 0, 0, 0);
             TextView back = new TextView(context);
             back.setText("Back");
@@ -230,102 +225,5 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
             down.set(on(down) != null);
             pad(x, y, up.held, down.held);
         }
-
-        private class Stick extends View {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private float x, y;
-            private boolean held;
-
-            Stick(Context context) { super(context); }
-
-            void set(float toRight, float ahead, boolean now) {
-                float far = Math.max(1, (float) Math.hypot(toRight, ahead));             // the knob stops at the ring
-                toRight /= far;
-                ahead /= far;
-                if (toRight == x && ahead == y && now == held) return;
-                x = toRight;
-                y = ahead;
-                held = now;
-                invalidate();
-            }
-
-            @Override
-            protected void onDraw(Canvas canvas) {
-                float middle = 62 * u, ring = 38 * u;
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(Color.argb(70, 0, 0, 0));
-                canvas.drawCircle(middle, middle, ring, paint);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(u);
-                paint.setColor(Color.argb(90, 255, 255, 255));
-                canvas.drawCircle(middle, middle, ring, paint);
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(Color.argb(held ? 150 : 100, 255, 255, 255));
-                canvas.drawCircle(middle + x * ring, middle - y * ring, ring * 0.42f, paint);
-            }
-        }
-
-        private class Arrow extends View {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final boolean pointsUp;
-            private boolean held;
-
-            Arrow(Context context, boolean pointsUp) {
-                super(context);
-                this.pointsUp = pointsUp;
-            }
-
-            void set(boolean now) {
-                if (now == held) return;
-                held = now;
-                invalidate();
-            }
-
-            @Override
-            protected void onDraw(Canvas canvas) {
-                float w = getWidth(), line = Math.max(1, u * 0.6f), m = w * 0.25f;
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(Color.argb(90, 0, 0, 0));
-                canvas.drawRect(0, 0, w, w, paint);
-                if (pointsUp) {                                  // Trivox shows with this green that one is flying
-                    paint.setColor(Color.argb(90, 98, 168, 84));
-                    canvas.drawRect(2 * u, 2 * u, w - 2 * u, w - 2 * u, paint);
-                }
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(line);
-                paint.setColor(Color.argb(held ? 200 : 90, 255, 255, 255));
-                canvas.drawRect(line / 2, line / 2, w - line / 2, w - line / 2, paint);
-                Path p = new Path();
-                p.moveTo(w / 2, pointsUp ? m : w - m);
-                p.lineTo(m, pointsUp ? w - m : m);
-                p.lineTo(w - m, pointsUp ? w - m : m);
-                p.close();
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(Color.argb(held ? 240 : 170, 255, 255, 255));
-                canvas.drawPath(p, paint);
-            }
-        }
-    }
-
-    private static class Finger {
-        final float fromX, fromY;
-        final View owner;
-        float x, y;
-        boolean moved;
-
-        Finger(float x, float y, View owner) {
-            this.x = fromX = x;
-            this.y = fromY = y;
-            this.owner = owner;
-        }
-    }
-
-    @SuppressWarnings("deprecation")
-    private Display display() { return getWindowManager().getDefaultDisplay(); }
-
-    @SuppressWarnings("deprecation")
-    private void hideBars() {
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }
 }

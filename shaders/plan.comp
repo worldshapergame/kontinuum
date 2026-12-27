@@ -1,47 +1,98 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: small work for one thread, between the large ones. flags 1: start a new tree. flags 4: groups for the wishes, and the numbers of this picture
-// for the processor. flags 8: begin a picture: empty lists, and the nodes around the eye.
+// Small work for one thread, between the large ones. flags 1: start with empty memory. flags 2: which roots have to be made again. flags 128: the next level below them.
+// flags 8: begin a picture: empty lists, and the nodes around the eye. flags 4: groups for the wishes, and the numbers of this picture for the processor.
 #define NODES_W
 #define CONTROL_W
 #define WISH_W
 #define TOLD_W
 #include "common.glsl"
 layout(local_size_x = 1) in;
+void empty_next() { for (uint i = 0u; i < AGAIN_FIRST; i++) wish[AT_NEXT + i].w = NO_NODE; }
+uint again_room(int least) { return min(uint(max(pc.lead_x - pc.lead_x / 4 + least - int(control.again_done), least)), AGAIN_ROOM - AGAIN_FIRST); }
 void main() {
-    if ((pc.flags & 1) != 0) {                                                  // node 0 is the whole cube; it is the first wish
-        control.nodes_used = FIRST_CHILD; control.nodes_full = 0u; control.asked_lost = 0u; control.made = 0u;
-        nodes[0] = uvec4(0u, 0u, ASKED, 0u);
-        wish[0] = uvec4(0u, 0u, 0u, 0u);
-        control.asked = 1u; control.late = 0u;
+    if ((pc.flags & 1) != 0) {
+        control.nodes_used = FIRST_FREE; control.nodes_full = control.asked_lost = control.made = control.live = control.freed = control.asked = control.late = 0u;
+        control.again_next = control.again_from = control.again_done = 0u;
+        control.exposure = 0.0;                                                 // a new place: nobody knows how light it is
+        empty_next();
+        for (int i = 0; i < SIZES; i++) control.spare_count[i] = 0;
+    }
+    if ((pc.flags & 2) != 0) {                                                  // a root holds the 64 largest cells of its window. 256: the windows moved since the last picture
+        uint n = 0u;
+        for (uint j = 0u; j < P.windows; j++) {
+            uint root = P.win[j].root;
+            if (P.changes == 0 && ((pc.flags & 256) == 0 || P.moved[root].w == 0)) continue;
+            wish[AT_AGAIN + n] = uvec4(0u, 0u, 0u, pack_node(root, int(j), 32));
+            n++;
+        }
+        control.again_from = 0u; control.again_next = 0u; control.again_count = n;
+        control.again_x = n; control.again_y = control.again_z = 1u;
+        control.again_done = n; control.again_room = again_room(0);
+        empty_next();
+    }
+    if ((pc.flags & 128) != 0) {
+        uint n = min(control.again_next, control.again_room);
+        control.again_from = 1u - control.again_from; control.again_next = 0u; control.again_done += n; control.again_room = again_room(0);
+        n += AGAIN_FIRST;
+        control.again_count = n;
+        control.again_x = min(n, 1024u); control.again_y = (n + 1023u) / 1024u; control.again_z = 1u;
+        empty_next();
     }
     if ((pc.flags & 8) != 0) {
         control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = 0u;
         control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = 1u;
-        control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = 0u;
-        uvec3 p = uvec3(cameras[pc.now].eye.xyz);
-        uint node = 0u;
-        int shift = 30;
-        for (; shift >= 0; shift -= 2) {
-            control.path[shift >> 1] = node;
-            uvec4 n = nodes[node];
-            uvec3 c = p >> shift & 3u;
-            bool high = c.z > 1u;
-            uint word = high ? n.y : n.x, bit = c.x | c.y << 2 | (c.z & 1u) << 4, below = (1u << bit) - 1u;
-            if (shift == 0 || n.z < FIRST_CHILD || (word >> bit & 1u) == 0u) break;
-            node = n.z + (high ? uint(bitCount(n.x) + bitCount(n.y & below)) : uint(bitCount(n.x & below)));
-            if (nodes[node].z < LAST) break;
+        control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.stale = control.lent = control.scouts = control.scouts_missing = 0u;
+        // Rays may ask for what a hand has changed and nobody has made again yet: for as many nodes as are left of this picture's share, and for a quarter of it in any case
+        control.again_next = 0u; control.again_room = again_room(pc.lead_x / 4);
+        // Where the hand is, the next picture is another one again. So a quarter of the rays goes there, and the others look at what waits behind it. Up to now all of them went there, and
+        // because there were too few even for that, the lower part of the picture waited until the hand stood still.
+        control.hit_share = uint(min(16384.0 * float(pc.room) / float(control.hits > 0u ? control.hits : uint(pc.width * pc.height / 24)), 65536.0)); control.hits = 0u;
+        for (int j = 0; j < int(P.windows); j++) {
+            uvec3 p = P.win[j].eye;
+            uint node = P.win[j].root, age = now_age() << AGE_AT;
+            int shift = 30;
+            control.path_old[j] = 0u;
+            for (; shift >= 0; shift -= 2) {
+                control.path[j * 16 + (shift >> 1)] = node;
+                uvec4 n = nodes[node];
+                nodes[node].w = n.w & ~(63u << AGE_AT) | age;
+                if ((n.w & OLD) != 0u && control.path_old[j] == 0u) {           // the eye went into such a place, where no ray would ask for it
+                    wish[AT_NEXT + uint(j)] = uvec4(p, pack_node(node, j, shift + 2));
+                    nodes[node].w |= LISTED;                                    // a ray of light that comes through here does not put it on the list once more
+                    control.path_old[j] = uint(shift) + 3u;
+                }
+                uvec3 c = p >> shift & 3u;
+                bool high = c.z > 1u;
+                uint word = high ? n.y : n.x, bit = c.x | c.y << 2 | (c.z & 1u) << 4, below = (1u << bit) - 1u;
+                if (shift == 0 || n.z < FIRST_CHILD || (word >> bit & 1u) == 0u) break;
+                node = n.z + (high ? uint(bitCount(n.x) + bitCount(n.y & below)) : uint(bitCount(n.x & below)));
+                if (nodes[node].z < LAST) break;
+            }
+            control.path_low[j] = uint(max(shift, 0));
         }
-        control.path_low = uint(max(shift, 0));
+        // The eye opens in the dark: slowly, as a real one does, and so far that it can see by the light of the stars. In bright light it closes quicker.
+        // Only the second picture of a new place opens it at once: who opens a kosmos in a dark pit saw nothing for a second and a half.
+        // reach: 120ths of a second since the picture before.
+        if (control.bright_count > 0u) {
+            float light = float(control.bright) / 16384.0 / float(control.bright_count), want = clamp(0.1 / max(light, 0.00001), 1.0, 200.0);
+            control.exposure = control.exposure < 1.0 || (pc.flags & 16) != 0 ? want : control.exposure * exp2(want > control.exposure ? min(log2(want / control.exposure), 1.0) * min(0.04 * pc.reach, 1.0) : max(log2(want / control.exposure), -3.0) * min(0.08 * pc.reach, 1.0));
+        }
+        control.bright = control.bright_count = 0u;
+        if (control.glow_count > 0u) control.mean_glow = mix(control.mean_glow, float(control.glow_sum) / 32768.0 / float(control.glow_count), control.mean_glow == 0.0 ? 1.0 : 0.05);
+        control.glow_sum = control.glow_count = 0u;
     }
     if ((pc.flags & 4) != 0) {
         uint asked = control.asked + control.late, first = min(control.asked, WISH_PART), n = first + min(control.late, WISH_PART);
-        control.make_count = n; control.make_first = first; control.make_most = uint(pc.wishes);      // the coarsest places first
+        control.make_count = n; control.make_first = first; control.make_most = uint(max(pc.wishes - int(control.again_done), pc.wishes / 4));      // the coarsest places first
         control.make_x = min(n, 1024u); control.make_y = (n + 1023u) / 1024u; control.make_z = 1u;
         control.asked = control.late = 0u;
+        told[640u + uint(pc.turn & 7)] = control.again_done;
+        control.again_done = 0u;
         uint at = 512u + uint(pc.turn & 7) * 16u;                               // the last eight pictures
         told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
         told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;
-        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 12u] = control.fills;
+        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing;
+        told[at + 12u] = control.live; told[at + 13u] = control.nodes_used; told[at + 14u] = floatBitsToUint(control.exposure); told[at + 15u] = control.fills;
     }
 }

@@ -1,9 +1,9 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0, the new way, after 3 of 4: pixels between two others that are known. When the eye walks, the ground in front of it spreads, and between two old pixels a new one
-// opens: 4 of 100 pixels in each picture. Up to 0.1.6 they showed a copy of the pixel beside them, at the wrong distance, until a ray had time for them. More of them came
-// than rays could mend, so a fifth of the picture was made of copies. Now the rule of the ground itself says what is between the two (relief.glsl), at once and without a
-// ray. Where everything is new, at the edge of a turning picture, every second pixel gets a ray and this finds the others.
+// After 3 of 4: pixels between two others that are known. When the eye walks or zooms, the ground in front of it spreads, and between two old pixels a new one opens: 4 of 100
+// pixels in each picture while one walks. Up to 0.1.7 they showed a copy of the pixel beside them, at the wrong distance, until a ray had time for them. More of them came than
+// rays could mend, so a fifth of the picture was made of copies. Now the rule of the ground itself says what is between the two (relief.glsl), at once and without a ray. Where
+// everything is new, at the edge of a turning picture, every second pixel gets a ray and this finds the others. Where a hand has been, the copy stays and a ray has to look.
 #define CONTROL_W
 #define SEEN_W
 #define LIST_W
@@ -18,34 +18,39 @@ void main() {
     barrier();
     if (job < control.fills) {
         uint e = list[AT_SUN - 1u - job];
-        ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u), side = (e >> 21 & 1u) != 0u ? ivec2(0, 1) : ivec2(1, 0);
+        ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u), beside = (e >> 21 & 1u) != 0u ? ivec2(0, 1) : ivec2(1, 0);
         int i = pc.at_now + place(pixel);
-        uvec2 a = seen[pc.at_now + place(pixel - side)], b = seen[pc.at_now + place(pixel + side)];
+        uvec2 a = seen[pc.at_now + place(pixel - beside)], b = seen[pc.at_now + place(pixel + beside)];
         uint one = a.y | b.y, both = a.y & b.y;
-        if ((both & EMPTY) != 0u && (one & GUESS) == 0u) seen[i] = uvec2(0u, EMPTY);
+        if ((both & EMPTY) != 0u && (one & GUESS) == 0u) seen[i] = uvec2(0u, EMPTY | one & (POOR | STALE));
         else if ((one & GUESS) == 0u) {
             float near = deep_of(a.x), far = deep_of(b.x), apart = max(near, far) / min(near, far);
             bool found = false;
-            if ((one & EMPTY) == 0u && apart < 1.7) {                           // not one hill behind the other
+            // Not one hill behind the other, not the sun, not farther than the depth of a pixel can tell
+            if ((one & EMPTY) == 0u && ((a.x | b.x) & BY_HAND) == 0u && apart < 1.7 && max(near, far) < 2.6e8 && (a.y >> GLOW_AT & 63u) != SUN_ITSELF && (b.y >> GLOW_AT & 63u) != SUN_ITSELF) {
                 Camera c = cameras[pc.now];
-                vec3 d = along(c, vec2(pixel) + 0.5);
-                float len = length(d), t = 2.0 * len / (1.0 / near + 1.0 / far), off;
-                d /= len;
-                uint look = on_ground(uvec3(c.eye.xyz), pc.reach, d, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, off);
-                vec3 n = direction(look);
-                found = abs(off) < 2.0 && dot(n, d) < 0.0;
+                vec3 way = along(c, vec2(pixel) + 0.5), r;
+                float len = length(way), off;
+                int j = window_with(way * (2.0 / (1.0 / near + 1.0 / far)), r);
+                float t = length(r), size = c.ahead.w;
+                uint look = on_ground(j, way / len, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * size * t, 2.0 * size, FILL_TRIES, off);
+                vec3 n = side_of(look);
+                found = abs(off) < 2.0 && dot(n, way) < 0.0;
                 if (found) {
                     vec3 sun = vec3(pc.a, pc.b, pc.c);                          // a stone that faces away from the sun is dark, but that says nothing about shadow here
-                    bool away_a = dot(direction(a.y), sun) <= 0.0, away_b = dot(direction(b.y), sun) <= 0.0;
-                    uint light = LENT | one & POOR | (away_a && !away_b ? b.y : away_b && !away_a ? a.y : both) & LIT | one & UNLIT;
-                    if (dot(n, sun) <= 0.0) light = one & POOR;
-                    else if ((away_a && away_b || !away_a && !away_b && ((a.y ^ b.y) & LIT) != 0u) && (one & UNLIT) == 0u) { light = UNLIT | one & POOR; mine[atomicAdd(many, 1u)] = e & 0x1fffffu; }     // one is in the light, the other is not
-                    seen[i] = uvec2(pack_where(t / len, vec2(0.5)), look | light | (abs(off) > 0.25 ? POOR : 0u));      // half a pixel off: a ray has to look
+                    bool away_a = dot(side_of(a.y), sun) <= 0.0, away_b = dot(side_of(b.y), sun) <= 0.0;
+                    uint light = LENT | (away_a && !away_b ? b.x : away_b && !away_a ? a.x : a.x & b.x) & LIT, marks = one & (POOR | UNLIT | STALE);
+                    if (dot(n, sun) <= 0.0) { light = 0u; marks &= POOR | STALE; }
+                    else if ((away_a && away_b || !away_a && !away_b && ((a.x ^ b.x) & LIT) != 0u) && (one & UNLIT) == 0u) {      // one is in the light, the other is not
+                        light &= LIT; marks |= UNLIT; mine[atomicAdd(many, 1u)] = e & 0x1fffffu;
+                    }
+                    uint around = ((pixel.x + pixel.y + pc.turn & 2) != 0 ? a.y : b.y) & 63u << GLOW_AT;
+                    seen[i] = uvec2(pack_where(t * P.win[j].unit / c.home.x / len, vec2(0.5)) | light, look | around | marks | (abs(off) > 0.25 ? POOR : 0u));      // half a pixel off: a ray has to look
                 }
             }
             if (!found) {                                                       // the farther of the two: what comes into sight was behind. And a ray has to look
                 uvec2 s = (a.y & EMPTY) != 0u || ((b.y & EMPTY) == 0u && far > near) ? b : a;
-                seen[i] = uvec2(pack_where(deep_of(s.x), vec2(0.5)), s.y | POOR | LENT);
+                seen[i] = uvec2(pack_where(deep_of(s.x), vec2(0.5)) | s.x & (LIT | BY_HAND) | LENT, s.y | POOR);
             }
         }
     }

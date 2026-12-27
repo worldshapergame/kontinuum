@@ -1,0 +1,31 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// The stone forgets. Each picture looks at some nodes in turn. If no ray was at the children of a node for a while, and none of them has children of its own, their block is given
+// back and the node is LAST again: when somebody looks there, it is made anew, and it will be the same. So the memory never fills up, however long one plays.
+// lead_x: the first node, lead_y: how many, scouts_x: so old is old, in steps of 32 pictures. 64 and more: nothing is old, only what is buried goes.
+#define NODES_W
+#define CONTROL_W
+#define SPARE_W
+#include "common.glsl"
+#include "memory.glsl"
+layout(local_size_x = 64) in;
+void main() {
+    uint i = uint(pc.lead_x) + gl_GlobalInvocationID.x;
+    if (i >= min(control.nodes_used, uint(nodes.length())) || gl_GlobalInvocationID.x >= uint(pc.lead_y)) return;
+    uvec4 n = nodes[i];
+    bool buried = (n.w & (BURIED | OLD)) == BURIED;
+    if (n.z >= FIRST_CHILD) {
+        uint age = now_age() - (n.w >> AGE_AT) & 63u;
+        if (!buried && age < uint(pc.scouts_x)) return;
+        uint many = uint(bitCount(n.x) + bitCount(n.y));
+        for (uint k = 0u; k < many; k++) {
+            uvec4 m = nodes[n.z + k];
+            if (m.z >= FIRST_CHILD || m.z == ASKED || m.z == SPLIT) return;       // the smallest ones go first
+            if (!buried && (now_age() - (m.w >> AGE_AT) & 63u) < uint(pc.scouts_x) && m.z != NEW) return;
+        }
+        for (uint k = 0u; k < many; k++) nodes[n.z + k] = uvec4(0u);
+        if (!give_block(n.z, many)) return;
+        nodes[i].z = LAST;
+    }
+    if (buried && (i & 3u) == 0u) { nodes[i] = uvec4(0u); give_block(i, 1u); }
+}

@@ -55,12 +55,19 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 - New detail may take 0.7 to 1.4 ms of a picture. So when much new land comes into view, it starts coarse and gets fine. In a fast turn that was too slow in 0.1.2.
 - **Since 0.1.4 it looks ahead:** up to 18 % of the work for rays goes past the edge of the screen, to the side where you turn. So the stone there is ready, or nearly, when you see it.
 - **It keeps the chip awake.** It tells Android after each picture how long it took. While the chip runs slower than it can, a picture may fill 94 % of its time instead of 84. If the chip is hot, that cannot help, and the app stops trying after half a second.
-- **Since 0.1.8 the ground's own rule fills the pixels that open while you walk.** That costs about a fifth of a ray, by my count. So rays are left for what is truly new.
+- **Since 0.1.8 the ground's own rule fills the pixels that open while you walk.** That costs about a fifth of a ray, by my count. So rays are left for what is truly new. Since 0.2.0 the zoom does the same: there, too, pixels open between the old ones, 7 of 100 in each picture.
 - If a picture would come too late for the screen, a few of the newest pixels at the edge wait for the next one.
+- **Since 0.2.0 it also shares out bounced light:** about a tenth of the work for rays. When time is short, it takes a third of that, and the bounced light settles a little later.
+- **The hand never waits.** What you carve is written to the disk by a second thread. In a picture, the work for your finger stops after 2 ms and goes on in the next one.
+- **A stroke has its fixed portion, too.** One move of a large brush touches up to 90,000 pieces of stone. That would take your phone more than 30 ms. So the large pieces are made again at once, and a small one waits until a ray comes by. Nobody sees a wrong hole: a ray that meets old stone knows it, and its pixel looks again a moment later. The hand gets at most three quarters of the time for stone, and at least a quarter stays for new land. In the same way a quarter of the rays goes to the place under your finger, and the others look at the rest.
 
 **3. Least noticed first.** Fast-moving areas, dark areas, far things and the edge of the screen lose detail first. What you hold or look at loses it last.
 
 **4. Watches the heat.** Android can say how close the phone is to slowing down. We lower detail gently before that happens.
+
+**Built since 0.2.0.** The app asks once a second. Android answers with a number, and at 1 the phone slows down. From 0.8 on, each picture gets less work, down to three quarters. A warm phone is also not asked to run faster. Your phone said 0.33 in run 3, so this may never be needed.
+
+**5. Watches the memory.** The stone has 128 MB. What nobody looks at is forgotten, a small part of the tree in each picture. When more than half is in use, new detail gets less time, so voxels are a little larger for a while. The memory cannot get full.
 
 ## What it may lower
 
@@ -90,6 +97,8 @@ Larger voxels still sit on the world grid. So when detail drops, the world looks
 ## When is it "120"?
 
 After ten minutes of play on your phone, at least 99 of 100 pictures arrive in time. Each stage has to pass this. If one cannot, I tell you the real number instead of hiding it.
+
+**Since 0.2.0 the app can measure this itself:** the button "Test" in the kosmos flies for ten minutes over the ground, deep down, up again and out into space. The report has a line for each minute. [Your part](08-STAGES.md#your-part-in-stage-1).
 
 There are no made-up pictures in between. Each of the 120 is a real one: it shows where everything is at that moment. What the app already knows from the picture before may be used again at its new place. What is new, or has changed, is traced.
 

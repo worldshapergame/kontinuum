@@ -1,4 +1,4 @@
-// The thin C layer of Stage 0: Vulkan. Goose says what to do (src/), these functions only do it.
+// The thin C layer: Vulkan. Goose says what to do (src/), these functions only do it.
 // Goose sees them through src/phone.goose. All of them are called from one thread, and they wait until the work is done.
 #pragma once
 #include <stdbool.h>
@@ -21,7 +21,12 @@ static inline void out_text(Out out, const char *text) { out_bytes(out, text, (i
 void trouble(const char *how, ...) __attribute__((format(printf, 1, 2)));
 extern char trouble_text[2048];
 
+double k_now(void);
+void k_write(int32_t buffer, int64_t offset, Bytes from);
+void k_camera(int32_t index, const void *camera);
+
 // What the starter gives: the window of the phone, or nothing when it runs without one.
+extern char gpu_files[512];
 extern void *gpu_window;
 bool k_stopped(void);
 void hurry_told(double start, double cpu, double gpu);              // native/hurry.c: after each picture that was shown, seconds

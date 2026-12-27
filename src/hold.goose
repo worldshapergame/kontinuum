@@ -1,4 +1,4 @@
-// Stage 0: holds 120 pictures a second. After each finished picture it learns what a pixel, a ray and a new node of the tree cost on this chip, now.
+// Holds 120 pictures a second. After each finished picture it learns what a pixel, a ray and a new node of the tree cost on this chip, now.
 // Then it decides how much the next picture may do: how many rays, how large the voxels, how large the picture. It can always do less; it never waits.
 import std;
 import math;
@@ -12,22 +12,27 @@ let LATE = 1.13;                            // times the goal, 7.9 ms: a picture
 let WAKING = 1.12;                          // A chip with time to spare lowers its clock. In 0.1.2 the app then did less, and the two held each other down at half the speed. So
                                             // while the chip runs slower than it can, a picture may take this much longer: 94 % of the time, and the chip has a reason to hurry
 fn goal_now(h: Hold&) -> f64 {
+    if warmth > COOL { h.slow = 0; return goal * clamp(1 - (warmth - COOL) * 1.25, 0.75, 1); }             // a warm phone is not asked for more
     h.slow = if h.colour > 1.15 * h.best { (h.slow + 1) % 1440 } else { 0 };
     if h.slow == 1 { h.slow_at = h.colour; }
     if h.slow == 60 && h.colour > 0.93 * h.slow_at { h.slow = 240; }              // half a second, and it is not faster: a hot chip stays slow, however much it has to do
     return if h.slow > 0 && h.slow < 240 { goal * WAKING } else { goal };         // for 2 seconds at most, and 10 seconds later again
 }
-let FILL = 0.2;                            // the work to fill a crack, in rays
-let MISSING = 0.12;                         // When fewer rays than that miss their stone, every second new pixel gets no ray but is filled. Else each one asks for its stone, or a
-                                            // coarse hill would stand before the sky for longer
+// Android says how close the phone is to slowing down: 1 is there. From COOL on, pictures do less and less, down to three quarters, so that it does not get that far.
+var warmth: f64 = -1;                       // below 0: it does not say. Whoever holds the pictures asks for it about once a second
+let COOL = 0.8;
 let AGAIN = 0.008;                          // at least this share of the pixels is looked at again in each picture: each one about once a second
 let MOST_AGAIN = 0.04;
 let FOR_SCOUTS = 0.18;                       // so much of the work for rays may look ahead, to land that will soon come into view
+let FOR_BOUNCES = 0.1;                      // and so much of it looks for light that comes from the stone around
+let FILL = 0.2;                            // the work to fill a crack, in rays
+let MISSING = 0.12;                         // When fewer rays than that miss their stone, every second new pixel gets no ray but is filled. Else each one asks for its stone, or a
+                                            // coarse hill would stand before the sky for longer
 let FOR_NODES = 0.2;                        // so much of the time may new detail take: 1.4 ms of 7. When rays for new places need the time, as little as this:
 let LEAST_NODES = 0.1;
 // When more than half of the memory for the stone is used, new detail gets less time, down to a third when 85 % are used: larger voxels for a while are better than a full memory.
 fn sparing() -> f64 { return clamp(1 - (used() - 0.5) / 0.35 * 0.67, 0.33, 1); }
-fn used() -> f64 { phone::word(phone::CONTROL, 0) as f64 / rays::world.most }
+fn used() -> f64 { rays::part_used() }
 
 struct Hold {
     known: bool = false,
@@ -35,6 +40,7 @@ struct Hold {
     holes: f64 = 0, poor: f64 = 0, lent: f64 = 0, fills: f64 = 0,       // share of the pixels
     missing: f64 = 1,                       // share of the rays that met stone that is not made yet
     asked: f64 = 0,                         // nodes that the last pictures asked for
+    again: f64 = 0,                         // and nodes that were made again because a hand had changed them
     for_nodes: f64 = 0.2,                   // the share of the time that new detail may take now
     colour: f64 = 0, best: f64 = 0,         // ms to colour a pixel, now and at best: the work is always the same, so this shows the clock of the chip
     fine: f64 = 1,                          // the largest voxel, in pixels
@@ -54,7 +60,7 @@ fn learn(old: f64&, new: f64, up: f64) { old += (new - old) * (if new > old { up
 fn learned(h: Hold&, ms: const f64[:], c: rays::Count, pixels: f64, room: f64) {
     let pixel = (ms[0] + ms[1] + ms[5]) / pixels;
     let ray = (ms[2] + ms[3]) / (c.load + FILL * c.fills + 0.001 * pixels);
-    let made = min(c.wishes as f64, limit(h));
+    let made = made_of(c.wishes, c.again, limit(h));
     let colour = ms[5] / pixels;
     var sum = 0.0;
     for x in ms { sum += x; }
@@ -64,24 +70,26 @@ fn learned(h: Hold&, ms: const f64[:], c: rays::Count, pixels: f64, room: f64) {
     if made * 5600 > rays::world.room { if h.node == 0 { h.node = ms[4] / made; } learn(h.node, ms[4] / made, up); }
     h.best = min(h.best * 1.0002, h.colour);
     h.holes = max(c.holes / pixels, h.holes * 0.7); h.poor = max(c.poor / pixels, h.poor * 0.7); h.lent = max(c.lent / pixels, h.lent * 0.7); h.fills = max(c.fills / pixels, h.fills * 0.7);
-    h.asked = max(c.wishes as f64, h.asked * 0.7);
     // Without new places nobody knows if the stone beside the picture is ready. So a turn begins with a ray for each new pixel.
     h.missing = if c.holes < 0.002 * pixels { 1.0 } else { max(c.missing as f64 / max(c.rays, 1), h.missing * 0.95) };
+    h.asked = max(c.wishes as f64, h.asked * 0.7); h.again = max(c.again as f64, h.again * 0.7);
 }
+// How many nodes a picture makes that may make so many. Those that a hand has changed come first, but a quarter is left for the others: plan.comp.
+fn made_of(asked: f64, again: f64, nodes: f64) -> f64 { return again + min(asked, max(nodes - again, nodes / 4)); }
 // What this much work would take on the owner's phone, in ms for each part. The prices are those of its report, run 3 in docs/11, with its chip at full speed. For chips made of
-// software, which have other prices: so a test there has as little time as a phone. Since 0.1.8 a ray also asks the rule of the ground (about 40 waves), and a crack asks it (28
+// software, which have other prices: so a test there has as little time as a phone. Since 0.2.0 a ray also asks the rule of the ground (about 40 waves), and a crack asks it (28
 // waves). Those two are not measured but counted: a wave is about 156 simple sums, and the phone did 124 of them in a ns.
-let RAY_NS = 50.0;
-let FILL_NS = 35.0;
-fn on_phone(c: rays::Count, wishes: f64, pixels: f64) -> f64[7] {
+let RAY_NS = 187.0; let FILL_NS = 40.0;
+fn on_phone(c: rays::Count, s: const rays::Share&, pixels: f64) -> f64[7] {
     let ns = 0.000001 * 569344 / rays::world.room;                               // to ms. Pictures here may be smaller than those of the phone
     let n = pixels;
-    let out: f64[7] = [2.0 * n * ns, 3.6 * n * ns, (c.rays * (137.0 + RAY_NS) + c.fills * FILL_NS) * ns, 0.03 + (c.suns + c.scouts) * 137.0 * ns, 0.02 + min(c.wishes as f64, wishes) * 390.0 * ns, 0.8 * n * ns, 0.68];
+    let out: f64[7] = [2.0 * n * ns, 3.6 * n * ns, (c.rays * RAY_NS + c.fills * FILL_NS) * ns, 0.03 + (c.suns + c.scouts + 128.0 * s.bounces) * 137.0 * ns + n / 64 * (s.warms * 25.0) * ns,
+        0.02 + made_of(c.wishes, c.again, s.wishes) * 390.0 * ns, 0.8 * n * ns, 0.68];
     return out;
 }
 // Nodes for one picture: what fits into its time, and into the memory that is left. A node takes 2 to 3 places there, and three pictures are on their way at once.
 fn limit(h: const Hold&) -> f64 {
-    let left = max((0.95 * rays::world.most - phone::word(phone::CONTROL, 0)) / 9, 0);
+    let left = max((0.95 * rays::world.most - phone::word(phone::CONTROL, 20)) / 9, 0);
     if h.node == 0 { return min(rays::world.room / 280.0, left); }
     return min(clamp(h.for_nodes * sparing() * goal / max(h.node, 0.000001), rays::world.room / 2800.0, 100000), left);
 }
@@ -91,7 +99,7 @@ fn least_work(h: const Hold&) -> f64 { 2.2 * h.holes + FILL * h.fills + 0.25 * m
 // ms for a picture of this width with that.
 fn least_ms(h: const Hold&, width: i32) -> f64 {
     let n = pixels_of(width);
-    return h.last + min(h.node * min(h.asked, limit(h)), LEAST_NODES * goal) + n * (h.pixel + h.ray * least_work(h));
+    return h.last + min(h.node * made_of(h.asked, h.again, limit(h)), LEAST_NODES * goal) + n * (h.pixel + h.ray * least_work(h));
 }
 
 // Voxels grow when more new detail is asked for than fits, the more the faster, and shrink again slowly.
@@ -100,7 +108,7 @@ fn finer(fine: f64, asked: f64, nodes: f64) -> f64 { return if asked > nodes { m
 // The next picture: its size is set, and its rays are given back.
 fn choose(h: Hold&) -> rays::Share {
     var width = rays::world.width;
-    if !h.known { return rays::Share { check: 512, wishes: rays::world.room / 280, .. }; }
+    if !h.known { return rays::Share { check: 512, wishes: rays::world.room / 280, bounces: max(rays::world.room / 65536, 1), .. }; }
     let step = step_size();
     let goal = goal_now(h);
     let most = rays::world.most_width;
@@ -113,7 +121,7 @@ fn choose(h: Hold&) -> rays::Share {
         while least_ms(h, width) > goal && width > least_size() { width -= step; }
         h.calm = 0;
         if h.since < 120 { h.wait = min(h.wait * 2, 7680); }                   // the last attempt was one too many: wait longer next time
-    } else if h.trial == 0 && width < most {
+    } else if h.trial == 0 && width < most && h.again < 64 {                   // not while a hand is at work: its share of the time comes and goes. A window that moves makes one or a few nodes again
         h.calm = if least_ms(h, width + step) < 0.95 * goal { h.calm + 1 } else { 0 };
         if h.calm > 60 { width += step; h.calm = 0; }
         else if h.colour > 1.12 * h.best && h.since > h.wait && least_ms(h, width + step) < 1.2 * goal {
@@ -131,7 +139,7 @@ fn choose(h: Hold&) -> rays::Share {
     h.fine = finer(h.fine, h.asked, nodes);
 
     let n = rays::world.pixels as f64;
-    let others = h.last + h.node * min(h.asked, nodes) + n * h.pixel;             // ms for everything but rays
+    let others = h.last + h.node * made_of(h.asked, h.again, nodes) + n * h.pixel;             // ms for everything but rays
     let good = least_work(h) * n;
     var can = max((goal - others) / h.ray, good);                                 // work for rays
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
@@ -139,10 +147,15 @@ fn choose(h: Hold&) -> rays::Share {
     if others + can * h.ray > late { can = max((late - others) / h.ray, 0.6 * good); }
     can = max(can - FILL * h.fills * n, 0.5 * can);                               // the cracks are filled whatever happens
     let scouts = clamp(FOR_SCOUTS * can / 100, 2, 64) as i64;                     // looking ahead comes first. A group is 64 rays, and light rays from half of them
-    let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), 0.25, 1);   // then new places: they show nothing right yet
-    var left = max(can - 100 * scouts - 2 * holes * h.holes * n, 0.05 * can);
+    // Then light that bounces. A group is 64 rays, and each of them asks the sun where it lands. If time is short, the light may settle later. Less than one group: not in each picture.
+    let short = least_ms(h, rays::world.width) > goal;
+    let bounces = clamp(FOR_BOUNCES * (if short { 0.3 } else { 1.0 }) * can / 128 + (rays::world.turn & 7) / 8.0, 0, 32) as i64;
+    let warms: i32 = if short { rays::world.turn & 1 } else { 2 };
+    let before = 100 * scouts + rays::light_load(bounces, warms);
+    let holes = clamp((can - before) / max(2 * h.holes * n, 1), 0.25, 1);         // then new places: they show nothing right yet
+    var left = max(can - before - 2 * holes * h.holes * n, 0.05 * can);
     let poor = clamp(0.7 * left / max(h.poor * n, 1), 0.02, 1);
     left = max(left - poor * h.poor * n, 0);
     let again = clamp(left / n / (1 + 4 * h.lent), 0.5 * AGAIN, MOST_AGAIN);
-    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: (can * 1.2) as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, half: h.missing < MISSING, .. };
+    return rays::Share { holes: (holes * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: min(can * 1.2, 1e9) as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32, bounces: bounces as! i32, warms: warms, half: h.missing < MISSING, .. };
 }

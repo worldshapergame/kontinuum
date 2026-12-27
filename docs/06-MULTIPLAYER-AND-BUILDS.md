@@ -41,11 +41,15 @@ On Linux, with Python 3 and nothing else installed:
 
 ```
 python3 scripts/build.py          the app for the phone
-python3 tests/run.py              the ray tests, on a graphics chip made of software
+python3 tests/run.py              all short tests, on a graphics chip made of software
+python3 tests/run.py zoom         only the zoom, the hand and the file: from 10^-1114 m to 10^30 m
+python3 tests/run.py far          only the exact numbers and the kosmos file. It needs no graphics chip
 python3 tests/run.py swift        the same with another compiler (also: newer, checked, large)
 python3 tests/run.py replay       the moving parts, with the times that your phone reported
 python3 tests/phone.py on         a virtual phone with Android 16
 python3 tests/phone.py check      the whole check on it
+python3 tests/phone.py kosmos     zooms, carves, adds, leaves, comes back, and lets the short test fly
+python3 tests/phone.py walk       walk mode
 ```
 
 - The scripts fetch every tool in one fixed version (`tools/pins.json`).

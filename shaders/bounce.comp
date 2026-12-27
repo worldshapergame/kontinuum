@@ -1,0 +1,88 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Light bounces: from some places that are on the screen one ray goes to a random side, more often straight up from the ground than along it. Where it meets stone, a second one asks
+// if the sun shines there. What both find goes into the memory of the patch where they began (glow.glsl).   scouts_x: groups
+#ifdef ASKS
+#define NODES_W
+#define WISH_W
+#endif
+#define CONTROL_W
+#define GLOW_W
+#define DARK
+#include "walk.glsl"
+#include "relief.glsl"
+#include "glow.glsl"
+layout(local_size_x = 64) in;
+shared uint sum, many;
+
+void add_glow(uvec2 key, float light) {
+    uint at = key.x, oldest = 0u, best = 9u;
+    for (uint i = 0u; i < 4u; i++) {
+        uvec4 g = glow[key.x + i];
+        if (g.x == key.y) { best = i; break; }
+        uint age = g.x == 0u ? 0x7fffffffu : uint(pc.turn) - g.w & 0x7fffffffu;
+        if (age >= oldest) { oldest = age; at = key.x + i; }
+    }
+    if (best < 4u) {
+        at = key.x + best;
+        uint n = atomicAdd(glow[at].z, 1u);
+        atomicAdd(glow[at].y, uint(light * GLOW_ONE));
+        if (n == GLOW_STEADY) { atomicAdd(glow[at].z, 0u - GLOW_STEADY / 2u); atomicAdd(glow[at].y, 0u - glow[at].y / 2u); }
+        glow[at].w = uint(pc.turn);
+    } else {
+        uint was = glow[at].x;
+        if (atomicCompSwap(glow[at].x, was, key.y) == was) { glow[at].y = uint(light * GLOW_ONE); glow[at].z = 1u; glow[at].w = uint(pc.turn); }
+    }
+}
+
+void main() {
+    uint me = gl_LocalInvocationIndex, job = gl_GlobalInvocationID.x;
+    if (me == 0u) sum = many = 0u;
+    barrier();
+    uint h = mixed(uvec3(job, pc.turn, 77));
+    uvec2 s = uvec2(0u, EMPTY);
+    ivec2 pixel = ivec2(0);
+    for (int go = 0; go < 4 && (s.y & (EMPTY | GUESS)) != 0u; go++) {
+        h = glow_mix(h, uint(go));
+        pixel = ivec2(int((h & 0xffffu) * uint(pc.width) >> 16), int((h >> 16) * uint(pc.height) >> 16));
+        s = seen[pc.at_now + place(pixel)];
+    }
+    if ((s.y & (EMPTY | GUESS)) == 0u && (s.y >> GLOW_AT & 63u) != SUN_ITSELF && deep_of(s.x) < BEYOND) {
+        Camera c = cameras[pc.now];
+        vec3 n = side_of(s.y), sun = vec3(pc.a, pc.b, pc.c), eye_ray = along(c, vec2(pixel) + inside_of(s.x)), r;
+        int j = window_with(eye_ray * deep_of(s.x), r);
+        float wide = c.ahead.w * length(r);
+        h = glow_mix(h, 11u);
+        float z = 1.0 - 2.0 * (float(h & 0xffffu) + 0.5) / 65536.0, turn = float(h >> 16) * (6.2831853 / 65536.0), flat_part = sqrt(max(1.0 - z * z, 0.0));
+        vec3 d = n * 1.001 + vec3(flat_part * cos(turn), flat_part * sin(turn), z), from = r + n * (11.0 * wide + 3.0);
+        d = normalize(d);
+        most_windows = 1;
+        Found f = walk(j, from, d, 0.0, 4.0 * wide, 0.06);
+        float light = starlight(d);
+        if (f.t < 1e29) {
+            light = 0.0;
+            vec3 there = from * (P.win[j].unit * P.win[f.window].over) + d * f.t, m = direction(f.look);
+            if (dot(m, d) > 0.0) m = -m;
+            float cells = float(1u << min(f.shift, 30)), open = dot(m, sun);
+            uvec3 p = cell_at(f.window, there);
+            h = glow_mix(h, 12u);
+            light = max(glow_at(f.window, p, m, c.ahead.w * length(there), h), 0.0);
+            if (open > 0.0) {
+                to_sun = true;
+                Found g = walk(f.window, there + m * (2.0 * cells + 3.0), sun, 0.0, 2.0 * cells, 0.06);
+                if (g.t > 1e29) light += open;
+            }
+            light *= BOUNCED;
+        }
+        light = min(light, 4.0);
+        uvec3 p = cell_at(j, r);
+        int size = glow_size(wide);
+        uvec3 dice = uvec3(glow_mix(h, 21u), glow_mix(h, 22u), glow_mix(h, 23u));
+        int side = glow_side(n, glow_mix(h, 24u));
+        add_glow(glow_key(glow_cube(j, p, size, dice), n, side), light);
+        add_glow(glow_key(glow_cube(j, p, min(size + 2, 30), dice.yzx), n, side), light);
+        atomicAdd(sum, uint(light * GLOW_ONE)); atomicAdd(many, 1u);
+    }
+    barrier();
+    if (me == 0u && many > 0u) { atomicAdd(control.glow_sum, sum); atomicAdd(control.glow_count, many); }
+}

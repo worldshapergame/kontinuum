@@ -52,8 +52,13 @@ The knob stops at the ring, as in Trivox, but your finger may go on.
 - **The sun comes along,** so it never gets dark.
 - **Hills are up to about 1.5 km high.** Hold ▲ for some seconds before you go fast, or you race through the inside of them.
 - **The highest place is 98 km up.** The cube that holds the stone ends there.
-- **The finest detail is half a millimetre.** Endless zoom is Stage 1.
-- **A short stop now and then.** The memory for the stone holds 128 MB. When it is nearly full, the stone is made anew around you, usually in about a quarter of a second.
+- **The finest detail is a quarter of a millimetre.** For the endless zoom, open [the kosmos](08-STAGES.md#stage-1-the-endless-stone).
+- **No stops any more,** since 0.2.0. Before that, the stone was made anew when its memory was nearly full, and that took about a quarter of a second. Now it forgets a little in every picture.
+
+## What changed in 0.2.0
+
+- **Steering and speed are the same.** Nothing of that was touched.
+- **The picture is that of the kosmos now:** light that bounces from stone to stone, a black sky, and an eye that opens in the dark. The repair of 0.1.8 is in it, and [there are fewer blotches still](11-PHONE-MEASUREMENTS.md#walking-looking-and-turning-with-the-new-light).
 
 ## What changed in 0.1.8
 

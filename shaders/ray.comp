@@ -1,7 +1,9 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0, the new way, 3 of 4: one ray for each pixel on the list. It starts just before the nearest thing that its neighbours see.
+// 3 of 4: one ray for each pixel on the list. It starts just before the nearest thing that its neighbours see.
 // ASKS   puts missing detail on the list for make.comp       TELL   also counts
+// flags 64: only the stone is wanted, not the picture.
+// What a pixel on the list wants: bit 21: start at the eye. 22: ask the sun. 23: nothing was known here. 24: its light is that of its neighbour. 25: a hand has changed this place
 #ifdef ASKS
 #define NODES_W
 #define WISH_W
@@ -12,6 +14,7 @@
 #define TOLD_W
 #include "walk.glsl"
 #include "relief.glsl"
+#include "glow.glsl"
 layout(local_size_x = 64) in;
 shared uint many, first, missing, mine[64];
 
@@ -24,42 +27,71 @@ void main() {
         ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u);
         Camera c = cameras[pc.now];
         vec3 d = along(c, vec2(pixel) + 0.5);
-        float size = c.ahead.w, len = length(d), start = 0.0;
+        float size = c.ahead.w, len = length(d), start = 0.0;                   // start: units of the camera, along the ray
         d /= len;
         if ((e >> 21 & 1u) == 0u) {
             uint near = NOBODY;
             int n = 0;
-            if ((pc.flags & 16) == 0) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+            if ((pc.flags & 16) == 0 && control.stale == 0u) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
                 ivec2 p = pixel + ivec2(x, y);
                 if (any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height) continue;
                 uint w = blocks[place(p)];
                 if (w != NOBODY) { n++; near = min(near, w); }
             }
-            if (n >= 5) start = exp2(float(near >> 16) / 1024.0) * len * (0.999 - 4.0 * size);
+            if (n >= 5) start = depth_from(near >> 16 << 1) * len * (0.999 - 4.0 * size);
             else start = uintBitsToFloat(list[AT_START + uint((pixel.y >> 3) * (pc.width >> 3) + (pixel.x >> 3))]);
         }
-        uvec3 eye = uvec3(c.eye.xyz);
-        Found f = Found(SKY, 0u, false, 0, 0, 0);
-        if (start < 1e29) f = walk(eye, d, start, 0.0, size * pc.fine, common_with(eye, eye + uvec3(ivec3(floor(d * start)))));
+        Found f = Found(SKY, 0u, false, 0, 0, 0, 0);
+        if (start < 1e29) {
+            vec3 at;
+            int j = window_with(d * start, at);
+            f = walk(j, vec3(0.0), d, start * c.home.x * P.win[j].over, 0.0, size * pc.fine);
+        }
+        bool old_stone = met_old;                                              // what it saw is not what is there now: it looks again soon
         int i = pc.at_now + place(pixel);
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);
+        bool hole = (e >> 23 & 1u) != 0u, asks = (e >> 22 & 1u) != 0u, changed = (e >> 25 & 1u) != 0u, keep = false;
         if (f.t < 1e29) {
-            float cell = float(1u << f.shift), off;
-            if (cell < 8.0 * size * f.t) f.look = on_ground(eye, pc.reach, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
-            else f.look = fine_look(eye + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * size * f.t);        // still very coarse: the true ground is too far away to be found from here
-            float z = f.t / len;
-            bool hole = (e >> 23 & 1u) != 0u, asks = (e >> 22 & 1u) != 0u;
-            bool same = !hole && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - z) < 0.02 * z;
-            s = uvec2(pack_where(z, vec2(0.5)), f.look | was.y & (LIT | LENT));
-            if (f.missing) { s.y |= POOR; atomicAdd(missing, 1u); }
-            // Light is never copied along from old pixels: in 0.1.2 a new pixel took it from the one beside it, and shadows were pulled over the screen. Now each group of
-            // 2 x 2 new pixels asks the sun, and so does every pixel whose stone has just become fine: what it knew was the light on the coarse stone.
-            bool fine_now = !hole && (was.y & POOR) != 0u && !f.missing && (e >> 24 & 1u) == 0u;
-            if (dot(direction(f.look), vec3(pc.a, pc.b, pc.c)) <= 0.0) s.y &= ~(LIT | LENT);
-            else if (asks || fine_now) mine[atomicAdd(many, 1u)] = e;
-            else if (hole || !same) s.y |= UNLIT;
+            // Up to 0.1.7 the pixel remembered the front of the voxel. Now it goes on to the true ground in there: see to_ground
+            bool by_hand = (f.look & HAND) != 0u;
+            // While only the stone is made (flags 64), nobody sees the picture, and the front is good enough. But the first and the last round (16) are looked at.
+            uint side = (pc.flags & 80) == 64 && !by_hand ? fine_look(f.window, d * f.t, cell_at(f.window, d * f.t), f.look, f.shift, 2.0 * size * f.t) : to_ground(f.window, d, f.t, f.look, f.shift, size);
+            float z = min(f.t * P.win[f.window].unit / c.home.x / len, FARTHEST), wide = size * f.t;
+            // Detail is still missing, but this pixel knew something good: it stays. So nothing gets coarse when one zooms and the next window has to be made.
+            // But where the true ground was found, that is better than what the pixel knew: it was found from farther away, when the small waves did not count yet.
+            bool exact = !by_hand && pow2(f.shift) < 8.0 * wide;
+            keep = f.missing && !hole && !changed && !exact && (was.y & (POOR | EMPTY | GUESS)) == 0u;
+            if (!keep) {
+                bool same = !hole && !changed && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - z) < 0.02 * z;
+                if ((f.look & GLOWS) != 0u) s = uvec2(pack_where(z, vec2(0.5)), pack_side(-d, 7u) | SUN_ITSELF << GLOW_AT);
+                else {
+                    vec3 r = d * f.t;
+                    uvec3 p = cell_at(f.window, r);
+                    uint h = mixed(uvec3(pixel, pc.turn + 99));
+                    vec3 n = side_of(side);
+                    float light = glow_at(f.window, p, n, wide, h);
+                    uint around = was.y & 63u << GLOW_AT;
+                    if (light >= 0.0) around = pack_glow(same && around != 0u ? mix(glow_of(was.y), light, 0.4) : light, float(h >> 20) / 4096.0) << GLOW_AT;
+                    else if (hole || around == 63u << GLOW_AT) around = pack_glow(control.mean_glow, 0.5) << GLOW_AT;
+                    s = uvec2(pack_where(z, vec2(0.5)) | was.x & (LIT | LENT) | (by_hand ? BY_HAND : 0u), side | around);
+                    if (f.missing) { s.y |= POOR; atomicAdd(missing, 1u); }
+                    else if (old_stone) atomicAdd(missing, 1u);
+                    // Light of the sun is never copied along from old pixels: in 0.1.2 a new pixel took it from the one beside it, and shadows were pulled over the screen. Now each
+                    // group of 2 x 2 new pixels asks the sun, and so does every pixel whose stone has just become fine: what it knew was the light on the coarse stone.
+                    bool fine_now = !hole && (was.y & POOR) != 0u && !f.missing && (e >> 24 & 1u) == 0u;
+                    if (dot(n, vec3(pc.a, pc.b, pc.c)) <= 0.0) s.x &= ~(LIT | LENT);
+                    else if (z > BEYOND) {
+                        s.x = pack_where(f.t / len, vec2(0.5)) | s.x & LIT;
+                        mine[atomicAdd(many, 1u)] = e & 0x03ffffffu | uint(f.window + 1) << 26;
+                    }
+                    else if (old_stone) s.y |= was.y & UNLIT;                    // it looks once more, and only then the light counts
+                    else if (asks || fine_now) mine[atomicAdd(many, 1u)] = e;
+                    else if (hole || !same) s.y |= UNLIT;
+                }
+            }
         }
-        seen[i] = s;
+        if (old_stone) { if (keep) s = was; s.y |= POOR | STALE; keep = false; }
+        if (!keep) seen[i] = s;
 #ifdef TELL
         atomicAdd(told[0], uint(f.steps)); atomicAdd(told[1], uint(f.reads)); atomicAdd(told[2], 1u); atomicAdd(told[3], start == 0.0 ? 1u : 0u);
 #endif
