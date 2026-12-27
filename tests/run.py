@@ -6,8 +6,10 @@ Stage 1, the endless stone:
   run.py numbers      the long numbers, the strokes and the kosmos file: without a graphics chip, in a few seconds
   run.py endless [N]  nine still views, from 10^-30 m above the stone to half a million km away. Each is compared with rays from zero and with the rule itself. Also with: large, checked,
                       newer, swift. N from 20: as many zeros below a metre, 45 is 10^-25 m
-  run.py ways [N] [seconds]   twelve journeys: look around, turn fast, walk, zoom in, zoom out, carve, fly, out into space and home, and (9 to 12) stand still, 0.9, 2.5 and 8 m/s straight ahead; 8 is the first moment after the start. The detail control decides as on the phone, with the times that the phone reported
+  run.py ways [N] [seconds]   thirteen journeys: look around, turn fast, walk, zoom in, zoom out, carve, fly, out into space and home, and (9 to 12) stand still, 0.9, 2.5 and 8 m/s straight ahead; 8 is the first moment after the start. The detail control decides as on the phone, with the times that the phone reported
                       ways 2 20.0 is a walk of 20 seconds: does the memory stay as it is?
+                      14 is eleven seconds long: out into space until all stone is forgotten, and then home. Is the planet there again?
+                      ways 13 600.0 are ten minutes of play, in about an hour: walk, turn, zoom, carve, look, out into space, home, again and again. Each minute is counted for itself
   run.py home         "Back to my body" from 27 places, from 10^-200 m above the stone to 10^30 m away and behind the planet. No pictures, a few seconds
 
 Stage 0. The last moving picture of each view is saved as build/test/small/view0.png and so on.
@@ -68,7 +70,7 @@ def main():
     if home:
         jobs, together = [0], 1
     elif endless or ways:
-        jobs, together = only or (list(range(9)) if endless else [*range(8), *range(9, 13)]), 1 if large and ways or 'swift' in args else 2 if large else cores
+        jobs, together = only or (list(range(9)) if endless else [*range(8), *range(9, 13), 14]), 1 if large and ways or 'swift' in args else 2 if large else cores
     else:
         jobs, together = only or ([120, 210, 315] if replay else list(range(4 if large else 8))), cores if replay else 2 if large else cores
     driver = build.part('lavapipe') / 'usr'
@@ -92,7 +94,7 @@ def main():
         if home:
             line = ['endless', '1', '0', '0']
         if ways:
-            line = ['endless', str(100 * large + 10 + job), clock if clock != '0' else '3', '0']
+            line = ['endless', str(100 * large + 10 + job), clock if clock != '0' else '11' if job == 14 else '3', '0']
         done = subprocess.run([program, *line], cwd=out, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
         return done.returncode, done.stdout
     bad = 0
