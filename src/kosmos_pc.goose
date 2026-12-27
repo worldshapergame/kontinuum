@@ -108,6 +108,36 @@ fn light_against_rule(step: i32) -> f64 {
     return 100 * wrong / max(many, 1);
 }
 
+// Right after `against_rule`, too: does the picture know which way the stone leans there, and if a hand made it? Without this, one stroke could look like another one: nothing of that is in the
+// distance or in the shadows. Per cent of the stone. An edge may be off by a pixel.
+fn lean_against_rule(step: i32) -> f64 {
+    let w = &rays::world;
+    let across = (w.width + step - 1) / step;
+    let half = step / 2;
+    var wrong = 0.0; var many = 0.0;
+    for y in w.height / step { for x in w.width / step {
+        let look = phone::word(phone::TOLD, 1024 + 2 * (y * across + x) + 1);
+        if (look >> 30 & 1) != 0 || (look >> 22 & 7) == 7 { continue; }
+        many += 1;
+        let e1 = (look & 2047) / 2047.0 * 2 - 1; let e2 = (look >> 11 & 2047) / 2047.0 * 2 - 1;      // as `direction` in shaders/common.glsl
+        let e3 = 1 - abs(e1) - abs(e2); let back = max(-e3, 0);
+        let lean = rays::unit(rays::Vec { e1 + (if e1 >= 0 { -back } else { back }), e2 + (if e2 >= 0 { -back } else { back }), e3 });
+        let worked = (look >> 22 & 7) >= 5;
+        var fits = false;
+        for k in 9 {
+            let px = x * step + half + 0.5 + (k % 3 - 1); let py = y * step + half + 0.5 + (k / 3 - 1);
+            let d = rays::unit(kosmos::you.ahead + kosmos::you.right * ((px - w.width / 2.0) * w.size) - kosmos::you.up * ((py - w.height / 2.0) * w.size));
+            let list = far::list(d);
+            if far::trace(kosmos::DRAWN, list, w.size, 1e30, 2147483647) < 0 { continue; }
+            var n: f64[3] = [0; 3];
+            far::hit_lean(n);
+            if (far::hit() >= 2) == worked && rays::dot(rays::unit(far::vec(n)), lean) > 0.8 { fits = true; break; }
+        }
+        if !fits { wrong += 1; if debug && wrong < 400 && wrong % 40 == 1 { print("    leans wrong at ", x * step, ",", y * step, " worked ", worked, " lean ", lean); } }
+    } }
+    return 100 * wrong / max(many, 1);
+}
+
 fn beginning(from: i32) {
     var p = rays::push(rays::world.eye, rays::world.eye);
     p.flags = 1; p.lead_y = from;
@@ -273,12 +303,13 @@ fn works(size: f64, name: i64) -> i32 {
     rest(24);
     save(str("hand", name, "_2"));
     let bad, sky = against_rule(5);
+    let leans = lean_against_rule(5);
     let m = compared(1);
     let long = kept::whole_file(far::strokes());
     var points = 0;
     for i: i32 in 0..far::strokes() { points += far::stroke(i, 3); }
-    print("size ", size, " m: ", far::strokes(), " strokes, ", points, " points, file ", plain, " -> ", long, " bytes; wrong ", bad, " % against the rule, ", m.far_shape, " % shape and ", m.far_light, " % light against a new picture; at most ", redone, " nodes again in one picture");
-    if bad > 3 || m.far_shape > 1 { wrong += 1; print("  WRONG: the stone is not what the strokes say"); }
+    print("size ", size, " m: ", far::strokes(), " strokes, ", points, " points, file ", plain, " -> ", long, " bytes; wrong ", bad, " % against the rule, ", m.far_shape, " % shape and ", m.far_light, " % light against a new picture; leans wrong ", leans, " %; at most ", redone, " nodes again in one picture");
+    if bad > 3 || leans > 5 || m.far_shape > 1 { wrong += 1; print("  WRONG: the stone is not what the strokes say"); }
     // The file: load it, and the picture has to be the same as without that, both made from nothing.
     let file = copy(kept::file);
     kosmos::forget_all = true; kosmos::anchored = false;
@@ -303,6 +334,18 @@ fn works(size: f64, name: i64) -> i32 {
     var broken = copy(file);
     broken[broken.len / 2] = broken[broken.len / 2] ^ 16;
     if kept::from_file(broken[..]) { wrong += 1; print("  WRONG: a damaged file was read"); }
+    // Eight times closer, into the strokes, and out again.
+    if !kept::from_file(file[..]) { return 1; }
+    kosmos::forget_all = true; kosmos::anchored = false;
+    kosmos::measure();
+    for i in 60 { kosmos::zoom(0.5, 0.42, -0.05); one(rays::Share { .. }, false); }
+    rest(40);
+    save(str("hand", name, "_6"));
+    let bad3, sky3 = against_rule(5);
+    let leans3 = lean_against_rule(5);
+    print("  eight times closer: wrong ", bad3, " %, leans wrong ", leans3, " %");
+    if bad3 > 5 || leans3 > 5 { wrong += 1; print("  WRONG"); }
+    for i in 60 { kosmos::zoom(0.5, 0.42, 0.05); one(rays::Share { .. }, false); }
     // Undo everything.
     kept::follow(far::strokes());
     let strokes = far::strokes();
@@ -479,8 +522,24 @@ fn light_in_grooves() -> i32 {
         let m = compared(1);
         save(str("groove", s, "_right"));
         let bad1, sky1 = against_rule(3);
+        let leans = lean_against_rule(3);
+        print("  leans wrong in a new picture ", leans, " %");
+        if leans > 5 { wrong += 1; print("  WRONG"); }
         print(if s < 4 { "stroke " } else { "opened again " }, s, ": against the rule: shape ", bad, " % wrong, light ", dark, " % wrong; against a new picture: ", m.far_shape, " % and ", m.far_light, " %; the new picture against the rule: ", bad1, " % and ", light_against_rule(3), " %");
         if bad > 5 || dark > 2 { wrong += 1; print("  WRONG"); }
+    }
+    // Closer, with the fingers on a groove: the same questions, right after the zoom and a little later.
+    for s in 4 {
+        for i in 60 { kosmos::zoom(0.5, 0.62, -2.3 / 60); one(rays::Share { .. }, false); }
+        for later in 2 {
+            if later > 0 { rest(60); }
+            save(str("closer", s, "_", later));
+            let bad, sky = against_rule(3);
+            let leans = lean_against_rule(3);
+            let dark = light_against_rule(3);
+            print("  closer ", s, if later > 0 { ", after half a second" } else { "" }, ": view 2^", kosmos::reach() - 11, " m, shape ", bad, " % wrong, leans ", leans, " % wrong, light ", dark, " % wrong");
+            if bad > 5 || leans > 5 || dark > 4 { wrong += 1; print("  WRONG"); }
+        }
     }
     return wrong;
 }
@@ -516,10 +575,11 @@ export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
         let step: i32 = if software { 5 } else { 16 };
         let bad, sky = against_rule(step);
         let dark = light_against_rule(step);
+        let leans = lean_against_rule(step);
         let near = kosmos::you.near; let low = kosmos::you.low;
-        print("size ", size, " m: eye 2^", low, " x ", near, " units from the stone; ", rounds, " pictures, ", phone::word(phone::CONTROL, 0), " nodes, sky ", sky, " %, wrong ", bad, " %, light wrong ", dark, " %; way there ", ready - start, " s, all ", phone::now() - start, " s");
+        print("size ", size, " m: eye 2^", low, " x ", near, " units from the stone; ", rounds, " pictures, ", phone::word(phone::CONTROL, 0), " nodes, sky ", sky, " %, wrong ", bad, " %, light wrong ", dark, " %, leans wrong ", leans, " %; way there ", ready - start, " s, all ", phone::now() - start, " s");
         if bad > 50 || debug { beginning(16); if debug { beginning(80); beginning(144); beginning(208); } }
-        if rounds < 0 || bad > 3 || dark > 3 { print("  WRONG"); wrong += 1; }
+        if rounds < 0 || bad > 3 || dark > 3 || leans > 5 { print("  WRONG"); wrong += 1; }
     }
     text.clear();
     phone::trouble(text);

@@ -2,7 +2,8 @@
 // the grain of the stone into soft spots. Here the ground has waves without an end, and strokes of the brush in it.
 #define RAY_TRIES 4
 #define FILL_TRIES 2
-#define NEAR_MOST 6             // so many pieces of strokes may meet at one place. If there are more, the newest count
+#define NEAR_MOST 6             // so many pieces of strokes may meet at one place. If there are more, the nearest count
+#define HIGHS 40
 
 // One wave at a place of frame f: how it leans, and how high it is there. more: the rest of the place below one unit.
 vec4 wave_at(uvec3 p, uvec3 p1, uvec3 p2, vec3 more, int k, int f) {
@@ -24,13 +25,26 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
     vec3 rest = f > 0 ? vec3(ivec3(EYE.at[f - 1].xyz & 0xffffu) - ivec3(RULE.at[f - 1].xyz & 0xffffu)) * exp2(-16.0) : vec3(0.0);        // what is below one unit of this frame
     vec3 eye_rest = f > 0 ? vec3(EYE.at[f - 1].xyz & 0xffffu) * exp2(-16.0) : vec3(0.0), x = vec3(ivec3(eye - anchor)) + rest + d * t;
     Surface ball = RULE.bodies[0];
+    vec4 long_ones = vec4(0.0);
     int longest = ball.powers.w >> 4, waves = RULE.waves + 1;
     // Waves up to `direct` are worked out at the place itself, the longer ones are straight between the anchor and here.
     int direct = clamp(int(ceil(log2(max(length(x), 1.0)))) + 12 + base, base + 2, max(waves, base + 2));
     direct = min(direct, base + 46);
     int least = clamp(int(ceil(log2(max(two_pixels * t, 1.0)))), 1, 24), some = clamp(int(ceil(log2(4.0 * way))), least + 1, max(least + 1, direct - base));
-    // The pieces of strokes near here, in the order in which they were made.
+    vec3 at = d * t + eye_rest, whole = floor(at), first = x, slope = vec3(0.0);
+    uvec3 p = eye + uvec3(ivec3(whole)), p1 = up(p, f), p2 = up(p1, f + 1);
+    int end = min(longest + 1, direct), from_here = base + some;
+    float high_at[HIGHS];                                                       // how high all waves from `from_here` up to one of them are here, together
+    high_at[0] = 0.0;
+    for (int i = from_here; i < end; i++) {
+        long_ones += wave_at(p, p1, p2, at - whole, i - base, f);
+        if (RULE.strokes > 0) high_at[min(i + 1 - from_here, HIGHS - 1)] = long_ones.w;
+    }
+    // The pieces of strokes near here, in the order in which they were made. How high each one is above this place is nearly exact: only the waves shorter than 4 * way are left out, and those
+    // are flat. A stroke whose own surface is far away can still count: in the middle of a wide groove there is air, whatever was there before, and inside of a thick ridge there is stone. So such
+    // a stroke makes all earlier ones and the ground itself forgotten here. Before a test asked which way the stone leans, it was left out, and the ground stood in the groove as if nobody had carved.
     int near[NEAR_MOST], many = 0;
+    float near_by[NEAR_MOST], held = 0.0;                                        // held: 1 a stroke made air of all this, -1 it made stone of it
     if (RULE.strokes > 0) {
         int l = RULE.tops - 1, g = 0;
         for (int guard = 0; guard < 2000; guard++) {
@@ -44,32 +58,43 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
                 else for (int q = g * 8; q < min(g * 8 + 8, RULE.strokes); q++) {
                     Surface s = RULE.strokes_at[q];
                     if ((s.powers.w & 4) != 0) continue;
-                    float su = power(s.powers.y + down), r = 1.0 / max(scaled(s.ends.z, s.powers.z - down), 1e-30);
-                    if (r < two_pixels * t) continue;                            // smaller than a pixel
-                    float along = clamp(dot(x, s.axis.xyz) + s.axis.w * su, s.ends.x * su, s.ends.y * su);
-                    vec3 y = x - s.axis.xyz * along;
-                    float side = (s.powers.w & 1) != 0 ? 1.0 : -1.0;
-                    float about = scaled(s.normal.w, s.powers.x + down) + side * (dot(s.normal.xyz, y) + 0.5 * dot(y, y) / r) + scaled(RULE.wave[min((s.powers.w >> 4) + 1, waves)].w, min((s.powers.w >> 4) + 1, waves) - base);
-                    if (abs(about) > way + 0.2 * r) continue;
-                    if (many == NEAR_MOST) { for (int k = 1; k < NEAR_MOST; k++) near[k - 1] = near[k]; many--; }
-                    near[many] = q; many++;
+                    float su = power(s.powers.y + down), bend = scaled(s.ends.z, s.powers.z - down);
+                    if (bend * two_pixels * t > 1.0) continue;                   // smaller than a pixel
+                    int to = min((s.powers.w >> 4) + 1, direct);
+                    vec3 y = x - s.axis.xyz * clamp(dot(x, s.axis.xyz) + s.axis.w * su, s.ends.x * su, s.ends.y * su);
+                    vec4 all_ones = RULE.wave[(s.powers.w >> 4) + 1], some_ones = RULE.wave[to];
+                    float side = (s.powers.w & 1) != 0 ? 1.0 : -1.0, high = scaled(s.normal.w, s.powers.x + down) + scaled(some_ones.w, to - base) - high_at[clamp(min(to, end) - from_here, 0, HIGHS - 1)] - dot(all_ones.xyz - some_ones.xyz, x)
+                               + side * (dot(s.normal.xyz, y) + 0.5 * dot(y, y) * bend);
+                    if (abs(high) > 2.0 * way) {
+                        if (side * high < 0.0) { held = sign(high); many = 0; }
+                        continue;
+                    }
+                    high = abs(high);
+                    if (many == NEAR_MOST) {                                     // too many: the farthest one goes
+                        int worst = 0;
+                        for (int k = 1; k < NEAR_MOST; k++) if (near_by[k] > near_by[worst]) worst = k;
+                        if (near_by[worst] <= high) continue;
+                        for (int k = worst + 1; k < NEAR_MOST; k++) { near[k - 1] = near[k]; near_by[k - 1] = near_by[k]; }
+                        many--;
+                    }
+                    near[many] = q; near_by[many] = high; many++;
                 }
             }
             if (!deeper) { g++; while ((g & 7) == 0 && l < RULE.tops - 1) { g >>= 3; l++; } }
         }
     }
     int until[NEAR_MOST];                                                        // waves up to here are on this stroke
-    vec4 long_ones = vec4(0.0), long_part[NEAR_MOST], part[NEAR_MOST];
-    for (int k = 0; k < many; k++) { until[k] = min((RULE.strokes_at[near[k]].powers.w >> 4) + 1, direct); long_part[k] = vec4(0.0); }
-
-    vec3 at = d * t + eye_rest, whole = floor(at), first = x, slope = vec3(0.0);
-    uvec3 p = eye + uvec3(ivec3(whole)), p1 = up(p, f), p2 = up(p1, f + 1);
-    int end = min(longest + 1, direct);
-    for (int i = base + some; i < end; i++) {
-        for (int k = 0; k < many; k++) if (until[k] == i) long_part[k] = long_ones;
-        long_ones += wave_at(p, p1, p2, at - whole, i - base, f);
+    vec4 long_part[NEAR_MOST], part[NEAR_MOST];
+    for (int k = 0; k < many; k++) { until[k] = min((RULE.strokes_at[near[k]].powers.w >> 4) + 1, direct); long_part[k] = until[k] >= end ? long_ones : vec4(0.0); }
+    if (many > 0) {                                                              // the same long waves once more, now with their slopes, for those strokes that do not have all of them
+        int last = 0;
+        for (int k = 0; k < many; k++) if (until[k] < end) last = max(last, until[k]);
+        vec4 sum = vec4(0.0);
+        for (int i = from_here; i < last; i++) {
+            sum += wave_at(p, p1, p2, at - whole, i - base, f);
+            for (int k = 0; k < many; k++) if (until[k] == i + 1) long_part[k] = sum;
+        }
     }
-    for (int k = 0; k < many; k++) if (until[k] >= end) long_part[k] = long_ones;
     bool worked = false;
     vec4 far_ones = RULE.wave[longest + 1], near_ones = RULE.wave[end];
     float straight = scaled(ball.normal.w, ball.powers.x + down) + scaled(near_ones.w, end - base), turn = scaled(ball.ends.z, ball.powers.z - down);
@@ -96,7 +121,8 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
         float size = max(length(slope), 1.0);
         off = (straight - sum.w - dot(far_ones.xyz - near_ones.xyz, x) + dot(ball.normal.xyz, x) + 0.5 * dot(x, x) * turn) / size;
         slope = (slope - (far_ones.xyz - near_ones.xyz) - sum.xyz) / size;
-        worked = false;
+        worked = held != 0.0;
+        if (worked) off = 4.0 * way * held;
         for (int k = 0; k < many; k++) {
             Surface s = RULE.strokes_at[near[k]];
             float su = power(s.powers.y + down), side = (s.powers.w & 1) != 0 ? 1.0 : -1.0, bend = scaled(s.ends.z, s.powers.z - down);

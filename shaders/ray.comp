@@ -60,7 +60,12 @@ void main() {
         if (f.t < 1e29) {
 #ifdef KOSMOS
             float cell = f.shift > 30 ? 2147483648.0 : float(1u << f.shift), off;
-            if (cell < 8.0 * size * f.t && (f.look >> 22 & 7u) != SUN) f.look = on_ground(f.f, d, f.t, max(f.t - 2.0 * cell, 1.0), f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
+            if (cell < 8.0 * size * f.t && (f.look >> 22 & 7u) != SUN) {
+                uint front = f.look;
+                float at = f.t;
+                f.look = on_ground(f.f, d, f.t, max(f.t - 2.0 * cell, 1.0), f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
+                if (off > 8.0) { f.t = at; f.look = fine_look(EYE.at[f.f].xyz + uvec3(ivec3(floor(d * at))), f.f, front, f.shift, 2.0 * size * at); }       // it found nothing: then what the tree knows
+            }
             else f.look = fine_look(EYE.at[f.f].xyz + uvec3(ivec3(floor(d * f.t))), f.f, f.look, f.shift, 2.0 * size * f.t);
             float z = whole_way(f) / len;
 #else

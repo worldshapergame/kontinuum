@@ -634,9 +634,11 @@ extern "C" double k_field(int32_t spot, double *n) {
 extern "C" double k_field_at(const double *x, int32_t least, double *n) { return field(x, least, 1 << 30, n, NULL); }
 // A ray from this place: how far to the first stone, in 2^low units. pixel: how wide it gets. Below 0: nothing there. skip: pieces from this one on do not count.
 static int hit;
+static double hit_n[3];
 extern "C" int32_t k_hit(void) { return hit; }
+extern "C" void k_hit_lean(double *n) { for (int k = 0; k < 3; k++) n[k] = hit_n[k]; }
 extern "C" double k_trace(int32_t spot, const double *d, double pixel, double most, int32_t skip) {
-    double o[3], x[3], n[3], t = 0;
+    double o[3], x[3], *n = hit_n, t = 0;
     for (int k = 0; k < 3; k++) { Long e = spots[spot].at[k]; sub(e, a.at.at[k]); o[k] = to_double(e, a.low); }
     double last = 0, f = 0, wide = 0;
     for (int go = 0; go < 400; go++) {
