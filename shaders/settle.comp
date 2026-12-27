@@ -76,7 +76,7 @@ void main() {
     if (me == 0u) { many = load = lent = holes = poor = cracks = checks = fills = 0u; light[0] = light[1] = 0u; }
     barrier();
 
-    uvec2 s = uvec2(0u, EMPTY | GUESS | UNLIT);
+    uvec2 s = uvec2(0u, EMPTY | GUESS | UNLIT | ((pc.flags & 1024) != 0 ? LIT : 0u));      // nobody knows anything yet. Most stone of the day side is in the sun, so that is the best guess
     bool hole = (pc.flags & 16) != 0, crack = false, fill = false, fresh = false;
     uint across = 0u;                                                           // 1: it lies between the pixels above and below, not left and right
     ivec2 from = ivec2(-9);                                                     // the old pixel that this one comes from

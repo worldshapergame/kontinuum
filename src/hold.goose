@@ -55,14 +55,16 @@ fn learn(old: f64&, new: f64, up: f64) { old += (new - old) * (if new > old { up
 // `ms`: move, settle, rays, light, make, colour, enlarge, of a finished picture with so many pixels and room for so much work.
 fn learned(h: Hold&, ms: const f64[:], c: rays::Count, pixels: f64, room: f64) {
     let pixel = (ms[0] + ms[1] + ms[5]) / pixels;
-    let ray = (ms[2] + ms[3]) / (c.load + FILL * c.fills + BOUNCE * c.bounces + 0.001 * pixels);
-    let made = min(c.wishes as f64, limit(h));
+    let small = if goal > 50 { rays::world.room / 100.0 } else { 0.0 };             // a chip made of software (goal: 250 ms) takes long for the smallest job. Else few rays would seem dear, and it would send fewer and fewer
+    let ray = (ms[2] + ms[3]) / (c.load + FILL * c.fills + BOUNCE * c.bounces + 0.001 * pixels + small);
+    let made = min(c.wishes as f64, limit(h)) + small;
     let colour = ms[5] / pixels;
     var sum = 0.0;
     for x in ms { sum += x; }
     let up = if sum > goal * 1.1 { 0.7 } else { 0.3 };                           // too late already: believe it at once
-    if !h.known { h.pixel = pixel; h.ray = ray; h.last = ms[6]; h.colour = colour; h.best = colour; h.known = true; }
-    learn(h.pixel, pixel, up); learn(h.ray, ray, up); learn(h.last, ms[6], up); learn(h.colour, colour, up);
+    let last = if goal > 50 { 0.0 } else { ms[6] };                                // and to show a picture takes it longer than all the rest
+    if !h.known { h.pixel = pixel; h.ray = ray; h.last = last; h.colour = colour; h.best = colour; h.known = true; }
+    learn(h.pixel, pixel, up); learn(h.ray, ray, up); learn(h.last, last, up); learn(h.colour, colour, up);
     if made * 5600 > rays::world.room { if h.node == 0 { h.node = ms[4] / made; } learn(h.node, ms[4] / made, up); }
     h.best = min(h.best * 1.0002, h.colour);
     h.holes = max(c.holes / pixels, h.holes * 0.7); h.poor = max(c.poor / pixels, h.poor * 0.7); h.lent = max(c.lent / pixels, h.lent * 0.7); h.fills = max(c.fills / pixels, h.fills * 0.7);
@@ -139,6 +141,7 @@ fn choose(h: Hold&) -> rays::Share {
     // If that would be too late for the screen, a few of the newest pixels, at the edge, wait for one more picture. Better than a late picture.
     let late = (if rays::world.kosmos { 1.09 } else { LATE }) * hold::goal;
     if others + can * h.ray > late { can = max((late - others) / h.ray, (if rays::world.kosmos { 0.25 } else { 0.6 }) * good); }     // while you zoom out, all four edges are new at once
+    if rays::world.kosmos && hold::goal > 50 { can = max(can, 0.3 * n); }           // made of software: it may take as long as it likes, but it has to come to an end
     let bounces = if rays::world.kosmos && !rays::world.tiny { clamp(FOR_BOUNCES * (if h.poor > 0.1 { 0.3 } else { 1.0 }) * can / BOUNCE, n / 64 / 64, n / 64 / 3) } else { 0.0 };
     can = max(can - BOUNCE * bounces, 0.5 * can);
     can = max(can - FILL * h.fills * n, 0.5 * can);                               // the cracks are filled whatever happens

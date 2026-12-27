@@ -160,7 +160,7 @@ fn move(h: const Hands&, dt: f64) {
     if going_home > 0 {
         if h.pinch || h.right != 0 || h.ahead != 0 || h.rise != 0 { going_home = 0; } else { fly_home(); return; }
     }
-    pinch(h);
+    pinch(h, dt);
     stick(h, dt, above, free);
     // The horizon comes to lie straight again, gently, where there is one to see.
     let p2 = planet();
@@ -180,15 +180,15 @@ fn move(h: const Hands&, dt: f64) {
 }
 
 // Two fingers hold a place of the stone. Opening them brings it nearer, and it stays under them; moving them goes around it. There is no smallest and no largest.
-let FASTEST_IN = 0.056; let FASTEST_OUT = 0.043;                                    // so many doublings in one picture at most, about 100 times and 35 times a second: more new stone than that no picture could show in time. What the fingers did beyond that follows right after
+let FASTEST_IN = 0.056; let FASTEST_OUT = 0.043;                                    // so many doublings in a 120th of a second at most, about 100 times and 35 times a second: more new stone than that no picture could show in time. What the fingers did beyond that follows right after
 var was_down: bool = false; var pending: f64 = 0;                                   // two fingers were down in the last picture; and doublings that are still to come
-fn pinch(h: const Hands&) {
+fn pinch(h: const Hands&, dt: f64) {
     if h.pinch && !was_down { held = true; holds = false; pending = 0; hold_since = rays::world.turn; }
     was_down = h.pinch;
     pending += log2(clamp(h.grow, 0.25, 4));
     if !h.pinch && (!held || abs(pending) < 0.002) { holds = false; held = false; pending = 0; return; }
     if !holds { holds = under(UNDER, 0, hold_since, -1); }
-    let grow = clamp(pending, -FASTEST_OUT, FASTEST_IN);
+    let grow = clamp(pending, -FASTEST_OUT * dt * 120, FASTEST_IN * dt * 120);
     pending -= grow;
     if !holds {                              // nothing but sky there: then it is the nearest stone. When the planet is only a dot far away, it comes, and the eye turns to it
         places::copy(UNDER, EYE);
@@ -457,7 +457,13 @@ fn run(version: const u8[:]) -> i32 {
             let last = minute.last;
             minute = Minute { from: now, last: last, .. }; times.clear();
         }
-        if k == 120 { report(words); }
+        if k == 30 || k == 120 || (software && k % 120 == 0) {
+            var more: u8[>..] = copy(words);
+            more.append(str("picture ", k, " after ", now - start, " s: ms for move, settle, rays, light, stone, colour, screen"));
+            for j in 7 { more.append(" "); numbers::put(more, phone::ms(j as! i32), 2); }
+            more.append(str("; stone asked ", h.asked, ", allowed ", hold::limit(h), ", rays that missed ", h.missing, "\n"));
+            report(more);
+        }
     }
     keep(); places::saved();
     return 2;

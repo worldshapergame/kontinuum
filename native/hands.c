@@ -1,5 +1,6 @@
 // Kosmos mode on Android: what the fingers do (android/java/KosmosActivity.java) on its way to src/kosmos.goose, and what the screen should say on its way back.
 #include "gpu.h"
+#include <android/log.h>
 #include <jni.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -36,7 +37,7 @@ void k_kosmos_report(Bytes text) {
     pthread_mutex_lock(&lock);
     free(report);
     report = malloc((size_t)text.len + 1);
-    if (report) { memcpy(report, text.data, (size_t)text.len); report[text.len] = 0; }
+    if (report) { memcpy(report, text.data, (size_t)text.len); report[text.len] = 0; __android_log_print(ANDROID_LOG_INFO, "kontinuum", "%s", report); }
     pthread_mutex_unlock(&lock);
 }
 
