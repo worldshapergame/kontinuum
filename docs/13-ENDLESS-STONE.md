@@ -8,7 +8,7 @@ Stage 1, version 0.2.0. One bare planet, one sun, and no end in either direction
 | --- | --- | --- | --- |
 | ![Standing on the planet](pictures/stone-1-stand.jpg) | ![A carved line and an added one](pictures/stone-2-made.jpg) | ![The same lines after closing and opening the game](pictures/stone-3-opened-again.jpg) | ![The whole planet, half in the light of the sun](pictures/stone-4-planet.jpg) |
 
-From the virtual phone, whose picture is only 128 pixels wide. Yours has at least 384 as long as the chip is fast enough. The carved and the added line are in a view 0.7 millimetres wide. In the last picture the view is 3,900 km wide.
+From the virtual phone, whose picture is only 128 pixels wide. Yours has at least 384 as long as the chip is fast enough. The carved and the added line are in a view 21 millionths of a metre wide. In the last picture the view is 3,900 km wide.
 
 ## Your test
 
@@ -58,7 +58,7 @@ Please tell me about: stutter, blocks, smears, flicker, a warm phone, and if the
 
 **Each pixel remembers its true place on the ground.** A ray meets a voxel first, up to a voxel and a half before the ground itself. So it goes on and asks the rule where the ground is. That matters when you walk: a point at the wrong distance slides over the ground, and that made the [blotches in version 0.1.6](11-PHONE-MEASUREMENTS.md#version-018-blotches-while-walking). New pixels that open between two old ones ask the rule, too, without a ray. Both ideas come from version 0.1.8. The one exception is stone near your carvings: there the point still stays at the front of its voxel.
 
-**What the hand did is a list.** A stroke is a row of points with a size. The surface of what you make gets its own small waves and craters, so you can zoom into it without end, too. In the picture after a touch, only the nodes that the touch reaches are made anew.
+**What the hand did is a list.** A stroke is a row of points with a size. The surface of what you make gets its own small waves and craters, so you can zoom into it without end, too. In the picture after a touch, only the nodes that the touch reaches are made anew. If a picture comes late and your finger is already gone, the stroke still gets its end.
 
 **The file** holds the start number of the planet, your strokes, and where you are.
 
@@ -84,37 +84,37 @@ The goal is 8.33 ms for a picture, for 99 of 100 pictures. This table has the si
 
 | Journey | A picture takes | Slowest of 100 | In time | Picture width | Visibly wrong |
 | --- | --- | --- | --- | --- | --- |
-| Looking around | 6.95 ms | 7.33 ms | 100 % | 384 | 1.8 % |
-| Turning fast, 90 degrees a second | 6.72 ms | 7.36 ms | 100 % | 321 | 1.8 % |
-| The same, after 2.5 s | 7.20 ms | 7.43 ms | 100 % | 352 | 4.0 % |
-| Walking, 5 m/s | 6.51 ms | 7.57 ms | 100 % | 384 | 0.5 % |
-| Zooming in, ten times nearer each second | 6.52 ms | 7.36 ms | 100 % | 324 | 1.7 % |
-| Zooming out, ten times farther each second | 6.50 ms | 6.79 ms | 100 % | 258 | 3.0 % |
-| Carving and adding | 5.23 ms | 6.76 ms | 100 % | 384 | 0.0 % |
-| Flying low, twice as fast each second | 6.45 ms | 7.29 ms | 100 % | 335 | 1.9 % |
-| 10^17 metres out into space and home again, all in 1.45 s | 4.08 ms | 7.30 ms | 98.8 % (2 of 163 late) | 299 | 1.1 % |
+| Looking around | 6.97 ms | 7.29 ms | 100 % | 384 | 1.7 % |
+| Turning fast, 90 degrees a second | 6.81 ms | 7.27 ms | 100 % | 321 | 1.7 % |
+| The same, after 2.5 s | 6.93 ms | 7.65 ms | 100 % | 343 | 1.5 % |
+| Walking, 5 m/s | 6.50 ms | 7.71 ms | 100 % | 384 | 0.4 % |
+| Zooming in, ten times nearer each second | 6.53 ms | 7.35 ms | 100 % | 325 | 1.6 % |
+| Zooming out, ten times farther each second | 6.48 ms | 7.20 ms | 100 % | 275 | 4.7 % |
+| Carving and adding | 5.23 ms | 6.78 ms | 100 % | 384 | 0.0 % |
+| Flying low, twice as fast each second | 6.40 ms | 7.30 ms | 100 % | 335 | 2.2 % |
+| 10^17 metres out into space and home again, all in 1.45 s | 3.91 ms | 7.39 ms | 99.4 % (1 of 163 late) | 303 | 1.2 % |
 
 **If the chip gets hot.** In run 3 the chip of your phone ran at 45 to 69 % of its best speed. So I pretended that:
 
 | Journey, after 1.2 s | A picture takes | Slowest of 100 | In time | Picture width | Visibly wrong |
 | --- | --- | --- | --- | --- | --- |
-| Turning fast, chip at 60 % | 7.23 ms | 7.62 ms | 100 % | 257 | 4.6 % |
-| Turning fast, chip at 45 % | 7.77 ms | 7.93 ms | 100 % | 256 | 5.9 % |
-| Walking, chip at 45 % | 7.12 ms | 7.78 ms | 100 % | 257 | 1.3 % |
+| Turning fast, chip at 60 % | 6.87 ms | 7.77 ms | 100 % | 257 | 1.7 % |
+| Turning fast, chip at 45 % | 7.59 ms | 7.96 ms | 100 % | 256 | 4.2 % |
+| Walking, chip at 45 % | 7.17 ms | 8.17 ms | 99.2 % | 260 | 1.1 % |
 
-So 120 should hold even then. The price is a softer picture, and at 45 % in a fast turn 7 % of the pixels are not seen yet.
+So 120 should hold even then. The price is a softer picture. At 45 %, 1.5 % of the pixels in a fast turn are not seen yet, and while walking one picture of 133 comes late.
 
 The same journeys in a small picture, 3 seconds each. Here you see how much stays wrong when the first moment is over:
 
 | Journey | Visibly wrong | Largest voxels, on average |
 | --- | --- | --- |
-| Looking around | 0.1 % | 1.0 pixel |
-| Turning fast | 0.1 % | 1.0 |
+| Looking around | 0.2 % | 1.0 pixel |
+| Turning fast | 0.2 % | 1.0 |
 | Walking | 0.5 % | 1.0 |
-| Zooming in | 0.1 % | 1.0 |
-| Zooming out | 0.1 % | 1.0 |
+| Zooming in | 0.2 % | 1.0 |
+| Zooming out | 0.2 % | 1.0 |
 | Carving and adding | 0.0 % | 1.0 |
-| Flying low, twice as fast each second | 2.7 % | 1.3 |
+| Flying low, twice as fast each second | 1.0 % | 1.2 |
 | Out into space and home | 0.0 % | 1.4 |
 
 - **Visibly wrong:** more than 12 of 255 steps too bright or too dark, also against the pixels around. Stage 0 had 7.3 % in the first second of a fast turn.
@@ -135,11 +135,11 @@ You saw blotches while walking in version 0.1.6, and 0.1.8 repaired them in Stag
 | Straight ahead, after 1 s | Endless stone, before | **Endless stone, now** | Stage 0, version 0.1.8 |
 | --- | --- | --- | --- |
 | Standing still | 0.0 % | **0.0 %** | 0.5 % |
-| Slow, 0.9 m/s | 0.6 % | **0.7 %** | 2.1 % |
+| Slow, 0.9 m/s | 0.6 % | **0.6 %** | 2.1 % |
 | Jog, 2.5 m/s | 1.2 % | **0.9 %** | 2.8 % |
-| Sprint, 8 m/s | 3.9 % | **2.4 %** | 2.8 % |
-| Sprint, after 2 s | 6.5 % | **4.7 %** | 3.8 % |
-| Turning fast | 18.2 % | **8.5 %** | 5.6 % |
+| Sprint, 8 m/s | 3.9 % | **2.2 %** | 2.8 % |
+| Sprint, after 2 s | 6.5 % | **4.3 %** | 3.8 % |
+| Turning fast | 18.2 % | **7.5 %** | 5.6 % |
 
 - **It never gets to 0 while you move, and that is right:** two correct pictures already differ by 1 to 2 %, because the grain is finer than a pixel.
 - **The two columns at the right do not compare exactly.** The stone of Stage 0 is another one.
@@ -148,7 +148,7 @@ You saw blotches while walking in version 0.1.6, and 0.1.8 repaired them in Stag
 ### Is it right? (counted)
 
 - **Nine still views**, from 10^-30 metres above the stone to 500,000 km away. The picture is compared with one where every ray starts from zero: at most 0.003 % of the pixels differ visibly.
-- **The rule itself** was asked for up to 1,500 points of each view, with all 1,024 bits. No point was wrong, also in the last picture of each of the twelve journeys. Typically a point is 0.02 to 0.3 pixels beside the true stone. That was 0.5 to 1 before the rays went on to the ground itself.
+- **The rule itself** was asked for up to 1,500 points of each view, with all 1,024 bits. No point was wrong, also in the last picture of each of the twelve journeys. Only in the first moment after opening the app, 14 of 1,500 points were up to 9 pixels off. After half a second there was none. Typically a point is 0.02 to 0.3 pixels beside the true stone. That was 0.5 to 1 before the rays went on to the ground itself.
 - **Three translators for shaders** give the same picture: two versions of lavapipe, and SwiftShader. In 0.1.2 one of them had shown a mistake that the others hid.
 - **Vulkan's own checker** finds no mistake.
 - **Coming home** was tried from 27 places: from 10^-200 metres above the ground, from 10^30 metres away, and from behind the planet. It takes 1 to 1.8 seconds, and you always arrive.
@@ -165,7 +165,7 @@ You saw blotches while walking in version 0.1.6, and 0.1.8 repaired them in Stag
 
 ### No loading?
 
-- The app works for **about a third of a second** (calculated) before it shows the first picture: at least 4 rounds, because after one round nearly everything is still noise. Then it goes on making the ground finer while you look. In the first pictures 5 % of the pixels are visibly wrong, after half a second 2.8 %, after one second 0.8 %.
+- The app works for **about a third of a second** (calculated) before it shows the first picture: at least 4 rounds, because after one round nearly everything is still noise. Then it goes on making the ground finer while you look. In the first pictures 5 % of the pixels are visibly wrong, after half a second 1.8 %, after one second 1.0 %.
 - From nothing, a whole view is ready after 6 to 21 rounds. It was up to 211 before I let the tree grow straight down to the eye.
 - **The very first start** after an installation takes longer, because the phone has to translate the shaders once. Then it keeps them. How long that is I cannot measure here.
 
