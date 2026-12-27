@@ -55,7 +55,7 @@ In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On you
 | Light from far away | One ray for each band of sizes to the sun, and one in any direction. Averaged over some hundred pictures. So a hill that is a billion times larger than your view still throws its light on you |
 | Colour | Bounced light takes the colour of the stone. All stone is gray in Stage 1, so the effect is small |
 
-**Is it right?** It is compared with a slow program that follows every path to its end, up to 8 bounces, on the same stone. [The numbers](14-STAGE-1-NUMBERS.md#is-the-light-right). The room from Specter, in which everything must come out at exactly 1, gives 0.972.
+**Is it right?** It is compared with a slow program that follows every path to its end, up to 8 bounces, on the same stone. [The numbers](14-STAGE-1-NUMBERS.md#is-the-light-right). The room from Specter, in which everything must come out at exactly 1, gives 0.971.
 
 **4. It splits like everything else.**
 Light starts in blocks of 8 x 8 pixels. A block splits only where the light changes: at edges and shadow borders. An even wall stays in large blocks. Stage 1 does not split yet: all blocks have 8 x 8 pixels, and only the sun is sharp to the pixel. So a dark corner that is smaller than a block is too bright.

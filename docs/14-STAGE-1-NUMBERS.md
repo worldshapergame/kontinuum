@@ -12,7 +12,7 @@ Version 0.2.0, "The endless stone". It waits for your phone. [How to play it, an
 | Goal of Stage 1 | Measured or calculated here |
 | --- | --- |
 | 120 pictures a second | Calculated: 6.4 to 7.5 ms for a picture, of 8.33. None came later |
-| ... after ten minutes | **Not known.** Ten minutes of play on the virtual phone: no crash, the app stayed at 37 to 40 MB of its own memory |
+| ... after ten minutes | **Not known.** Ten minutes of play on the virtual phone: no crash, the app stayed at 38 to 41 MB of its own memory |
 | The zoom has no end | From 10^-259 m above the stone to 10^37 m. The picture was compared at six sizes, from 10^-250 to 10^21 m |
 | No loading | The place is there at once and gets finer while you look |
 | The file is a few KB | 50 bytes untouched, 8,056 bytes after 60 long strokes |
@@ -64,7 +64,7 @@ The last picture after 2.4 seconds of moving, compared with the right one. Wrong
 | Zooming out for 6 seconds | | | **4.1 %** | | | **1.9 %** |
 | Pulling and turning | 22 % | 4.7 % | **2.4 %** | 18 % | 7.1 % | **4.0 %** |
 | Carving | 11 % | 5.2 % | **3.3 %** | 13 % | 14 % | **7.7 %** |
-| Half a second after carving | | 3.4 % | **2.3 %** | | 8.3 % | **4.3 %** |
+| Half a second after carving | | | **2.3 %** | | | **4.3 %** |
 | Standing in a cave | | 0.4 % | **0.04 %** | | 2.5 % | **1.9 %** |
 
 - **What 0.1.8 brought:** a ray goes on to the true ground, and small gaps are filled by the rule that makes the ground. Each ray does more work for that, so the zoom buttons slow down more.
@@ -76,14 +76,14 @@ The last picture after 2.4 seconds of moving, compared with the right one. Wrong
 
 | | 0.1.8 | 0.2.0 | A picture, 0.2.0 | Slowest of 100 |
 | --- | --- | --- | --- | --- |
-| Standing still | 0.5 % | 0.04 % | 6.53 ms | 7.41 ms |
-| Slow, 0.9 m/s | 2.1 % | 2.1 % | 6.65 ms | 7.34 ms |
-| Jog, 2.5 m/s | 2.8 % | 2.7 % | 6.74 ms | 7.49 ms |
-| Sprint, 8 m/s | 2.8 % | 2.9 % | 6.83 ms | 7.74 ms |
-| Looking around, after 2 s | 4.9 % | 5.4 % | 6.59 ms | 7.60 ms |
-| Turning fast | 5.6 % | 5.4 % | 7.10 ms | 7.75 ms |
+| Standing still | 0.5 % | 0.02 % | 6.56 ms | 7.22 ms |
+| Slow, 0.9 m/s | 2.1 % | 2.1 % | 6.67 ms | 7.34 ms |
+| Jog, 2.5 m/s | 2.8 % | 2.7 % | 6.84 ms | 7.34 ms |
+| Sprint, 8 m/s | 2.8 % | 2.4 % | 6.93 ms | 7.53 ms |
+| Looking around, after 2 s | 4.9 % | 4.6 % | 6.80 ms | 7.47 ms |
+| Turning fast | 5.6 % | 5.0 % | 7.58 ms | 8.05 ms |
 
-No picture was later than 8.33 ms there.
+No picture was later than 8.33 ms there. A picture takes up to half a millisecond longer than before the last repairs, because a ray does more work.
 
 ## Is the hand right?
 
@@ -91,12 +91,12 @@ After 24 strokes the picture is compared with one where all stone was made anew 
 
 | At | Wrong shape | Wrong light |
 | --- | --- | --- |
-| 1.7 m | 0.07 % | 0.2 % |
-| 10^-20 m | 0.1 % | 0.1 % |
-| 3,000 km | 0 % | 0.2 % |
-| 10^-100 m | 0.5 % | 0.3 % |
+| 1.7 m | 0.04 % | 0.1 % |
+| 10^-20 m | 0.06 % | 0.06 % |
+| 3,000 km | 0 % | 0.01 % |
+| 10^-100 m | 0.4 % | 0.1 % |
 
-- Strokes that got too small to be seen, and then came near again: 1.1 % wrong shape, right after the zoom.
+- Strokes that got too small to be seen, and then came near again: 0.6 % wrong shape, right after the zoom.
 - **A mistake that this found:** in the rounded edge where two strokes meet, the zoom ended at 10^-17 m, and from 10^-12 m on the picture was wrong. Now the picture lies within 2.1 pixels of the exact land in all four edges tested, down to 10^-120 m. The long numbers alone go down into 24 edges to 10^-259 m.
 
 ## Is the light right?
@@ -105,12 +105,12 @@ Compared with a slow program that follows every path to its end, up to 8 bounces
 
 | Where | Bounced light here | Right | Patches beside it, on average |
 | --- | --- | --- | --- |
-| On the open ground | 0.0154 | 0.0120 | 29 % |
-| In a carved cave with low sun | 0.0387 | 0.0398 | 18 % |
+| On the open ground | 0.0151 | 0.0120 | 26 % |
+| In a carved cave with low sun | 0.0391 | 0.0399 | 21 % |
 | In a place of 10^-12 m | 0.103 | 0.103 | 1 % |
-| The furnace: white stone, white sky. All must be 1 | 0.972 | 0.999 | 3 % |
+| The furnace: white stone, white sky. All must be 1 | 0.971 | 0.999 | 3 % |
 
-**Honest:** single patches of 8 x 8 pixels are still off by a quarter where little light comes. On open ground the bounced light is 29 % too bright. It is about a hundredth of the light in the sun, so it only shows in shadows.
+**Honest:** single patches of 8 x 8 pixels are still off by a quarter where little light comes. On open ground the bounced light is 26 % too bright. It is about a hundredth of the light in the sun, so it only shows in shadows.
 
 ## The kosmos file
 
@@ -128,7 +128,7 @@ Opened again, all 1,830 pieces are the same to the last bit. Every broken file i
 
 ## Played on the virtual phone
 
-Its graphics chip is made of software and shows 6 to 15 pictures a second. So it says nothing about speed, only whether it works.
+Its graphics chip is made of software and shows 4 to 15 pictures a second. So it says nothing about speed, only whether it works.
 
 | What | Result |
 | --- | --- |
@@ -137,9 +137,9 @@ Its graphics chip is made of software and shows 6 to 15 pictures a second. So it
 | Zoom out to 23 million km, then Go home | Works. Out there a thin ring marks the moon. The version before was taken out to 0.9 light years |
 | Two fingers: apart, together, turned, both up or down | Works |
 | Two fingers while Carve is chosen | They zoom and do not draw |
-| Ten minutes of 117 random moves, zooms and strokes, down to 10^-32 m | No crash. Memory of the app 37 to 40 MB. The file grew from 48 bytes to 1.6 KB |
+| Ten minutes of 108 random moves, zooms and strokes, while this computer was busy with other tests, too | No crash. Memory of the app 38 to 41 MB. The file grew from 48 bytes to 1.3 KB. In the version before, the same went down to 10^-32 m |
 | Walk around, from Stage 0 | Works: looking around, and walking with the stick |
-| The check, from Stage 0 | Works to its end. The stone is right, and walking is clean: small blotches at worst 3.9 %, with the work held to what your phone has time for |
+| The check, from Stage 0 | Works to its end. The stone is right, and walking is clean: small blotches at worst 3.5 %, with the work held to what your phone has time for |
 | Leave the check in the middle, come back, start again | Works |
 
 **While zooming out** the lower edge is clean now. In the version before, a coarse or bright patch grew there. The skyline is a little uneven while it moves, and now and then a single grain hangs above it for some pictures. That was seen at 5 pictures a second. At 120 it should be gone in a small part of a second. Please look at it on your phone.
@@ -154,7 +154,7 @@ The start took about 5 seconds there, and "Getting ready" stands on the screen m
 - **The first picture of a deep place was dark for half a second**, until light from far hills was known. Now it is worked out before the first picture.
 - **A smooth bright patch that grew from the lower edge while zooming out.** After 4.8 seconds it covered 13 % of the picture, and its points lay far below the ground. Two mistakes together: new pixels in the lowest row asked the pixel below for the ground, and that one is outside of the picture. And where no ground was found, the copy of a neighbour was carried on like a true point, and then copied again. Both came from 0.1.8. **They are still in it, also on `main`.** Here both are repaired (`across` and `GUESS` in `shaders/settle.comp`, `GUESS` in `shaders/fill.comp`). With the first mistake put back on purpose, 7 to 44 wrong pixels are left instead of 3,442.
 - **Thin streaks above hills, and a skyline 2 to 4 pixels too high.** Nine of ten came from rays that ended in the air, at a coarse voxel above a crest. Now such a ray goes on (`shaders/see.glsl`). And single points climbed half a pixel in each picture. Now they may not do that at a crest.
-- **A fresh groove stayed coarse for more than a second.** While a finger draws, voxels are up to 4 pixels large. Pixels in the groove counted as done, so nobody looked again. Now they do.
+- **A fresh groove stayed coarse for more than a second.** While a finger draws, voxels are up to 4 pixels large. Pixels in the groove counted as done, so nobody looked again. Now they do. Half a second after the finger was lifted, 8.3 % of the patches were wrong, and now 4.3 %.
 - **Closing the app showed the crash page** at the next start. Android reports that a person closed it, and the app looks at that now.
 - **The ring around the moon vanished** beyond a thousand million light years: a number was too large for the chip.
 
