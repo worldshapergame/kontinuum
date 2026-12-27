@@ -41,8 +41,8 @@ import java.util.List;
 public class CheckActivity extends Activity implements SurfaceHolder.Callback, Choreographer.FrameCallback {
     static { System.loadLibrary("kontinuum"); }
 
-    static native void begin(Object surface, String programs, String files);
-    static native void stop();
+    static native int begin(Object surface, String programs, String files);                   // the number of this run
+    static native void stop(int run);
     static native int state();
     private static native int wanted();
     static native String text(int which);
@@ -54,6 +54,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     private SurfaceView picture;
     private TextView title, words;
     private boolean running, visible;
+    private int run;                                             // the number of what the native part does for this screen
     private String report = "";
     private int fulfilled;                                       // the wish that is in force
     private final double[] values = { -1, -1, -1, -1, -1, -1, -1, -1 };
@@ -142,7 +143,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         if (width == 960 && running && !visible) {               // it also comes once before the size is right
             visible = true;
             look();
-            begin(holder.getSurface(), getApplicationInfo().nativeLibraryDir, getFilesDir().getPath());
+            run = begin(holder.getSurface(), getApplicationInfo().nativeLibraryDir, getFilesDir().getPath());
         }
     }
 
@@ -150,7 +151,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     public void surfaceDestroyed(SurfaceHolder holder) {
         if (!visible) return;
         visible = false;
-        stop();                                                  // comes back when nothing draws any more
+        stop(run);                                               // comes back when nothing draws any more
     }
 
     private final Runnable tick = new Runnable() {
@@ -173,6 +174,20 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
             clock.postDelayed(this, 200);
         }
     };
+
+    // How warm the phone is and how full its battery, for Stage 1 (StoneActivity.java): the detail control does less before a warm phone slows down.
+    static void feel(Context context) {
+        double[] v = { -1, -1, -1, -1, -1, -1, -1, -1 };
+        PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        if (Build.VERSION.SDK_INT >= 30) {
+            float warmth = power.getThermalHeadroom(0);
+            if (!Float.isNaN(warmth)) v[1] = warmth;
+        }
+        v[2] = power.getCurrentThermalStatus();
+        v[3] = ((BatteryManager) context.getSystemService(Context.BATTERY_SERVICE)).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        v[4] = power.isPowerSaveMode() ? 1 : 0;
+        numbers(v);
+    }
 
     // What only Java can find out. The order is that of phone.goose (ASK_…).
     private void look() {
