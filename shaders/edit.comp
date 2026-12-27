@@ -1,0 +1,79 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// A stroke has new pieces, and the tree is changed where they are. Small work for one thread. First: which nodes does it begin with? It goes down from the node that holds the
+// stroke and the eye, as long as every cell that the stroke reaches is there already and is much larger than the brush. flags 1024: the next level of the tree.
+#define NODES_W
+#define CONTROL_W
+#define HEAP_W
+#include "common.glsl"
+#include "heap.glsl"
+#include "dirty.glsl"
+layout(local_size_x = 1) in;
+void groups(uint n) { control.edits = n; control.edit_x = min(n, 1024u); control.edit_y = (n + 1023u) / 1024u; control.edit_z = 1u; }
+uint list_at[8], many = 0u;
+uvec3 corner_at[8];
+
+void main() {
+    if ((pc.flags & 1024) != 0) { groups(min(control.edits_next, MOST_EDITS)); control.edits_next = 0u; return; }
+    control.edits_next = 0u;
+    groups(0u);
+    if (HERE.strokes.x == 0 || HERE.count.x == 0) return;
+    vec3 lo = vec3(1e30), hi = vec3(-1e30);
+    float brush = 1e30;
+    for (int k = 0; k < HERE.strokes.x; k++) {
+        vec4 a = HERE.dirty[k * 2]; vec3 b = HERE.dirty[k * 2 + 1].xyz;
+        lo = min(lo, min(a.xyz, b) - a.w * 1.1); hi = max(hi, max(a.xyz, b) + a.w * 1.1); brush = min(brush, a.w);
+    }
+    float reach = max(max(max(abs(lo.x), abs(lo.y)), abs(lo.z)), max(max(abs(hi.x), abs(hi.y)), abs(hi.z)));
+    int w = 0;
+    while (w < HERE.count.x - 1 && reach * exp2(-16.0 * float(w)) > 268435456.0) w++;
+    for (; w < HERE.count.x; w++) {
+        float s = exp2(-16.0 * float(w));
+        uvec3 eye = uvec3(HERE.eyes[w].xyz), a = eye + uvec3(ivec3(floor(lo * s)) - 1), b = eye + uvec3(ivec3(ceil(hi * s)) + 1), other = (eye ^ a) | (eye ^ b);
+        int shift = max(findMSB(other.x | other.y | other.z) & ~1, int(control.path_low[w]));
+        list_at[0] = control.path[w * 16 + (shift >> 1)];
+        corner_at[0] = shift == 30 ? uvec3(0u) : eye >> (shift + 2) << (shift + 2);
+        many = 1u;
+        bool lost = false;                                                      // a cell of the root of this window is empty: the next window knows the node around it
+        for (; shift >= 2; shift -= 2) {
+            float c = exp2(float(shift));
+            uint next_at[8], next = 0u;
+            uvec3 next_corner[8];
+            bool stop = c * exp2(16.0 * float(w)) <= 16.0 * brush;
+            bool copies = false;                                                // nodes without an original: they cannot be changed, only passed
+            for (uint k = 0u; k < many; k++) if (list_at[k] < FREE && control.origin[list_at[k]] == 0u) copies = true;
+            if (stop && !copies) break;
+            stop = false;
+            for (uint k = 0u; k < many && !stop; k++) {
+                uvec4 n = nodes[list_at[k]];
+                uint rank = 0u;
+                bool copy = list_at[k] < FREE && control.origin[list_at[k]] == 0u;
+                for (uint i = 0u; i < 64u && !stop; i++) {
+                    bool is = (n[i >> 5] >> (i & 31u) & 1u) != 0u;
+                    uvec3 at = corner_at[k] + (uvec3(i & 3u, i >> 2 & 3u, i >> 4) << shift);
+                    vec3 r = (shift > 24 ? vec3(at) - vec3(eye) : vec3(ivec3(at - eye))) + 0.5 * c;
+                    if (near_new(w, r, 0.5 * c)) {
+                        if (!is) { if (copy) { if (w < HERE.count.x - 1) { lost = true; stop = true; } } else stop = true; }
+                        else if (n.z < FIRST_CHILD || nodes[n.z + rank].z < LAST || next == 8u) stop = true;
+                        else { next_at[next] = n.z + rank; next_corner[next++] = at; }
+                    }
+                    if (is) rank++;
+                }
+            }
+            if (stop || next == 0u) break;
+            many = next;
+            for (uint k = 0u; k < many; k++) { list_at[k] = next_at[k]; corner_at[k] = next_corner[k]; }
+        }
+        if (lost) continue;
+        uint n = 0u;
+        for (uint k = 0u; k < many; k++) {
+            uint real = list_at[k] < FREE ? control.origin[list_at[k]] : list_at[k];
+            if (real == 0u || nodes[real].z < LAST) continue;
+            uvec4 v = pack_wish(real, corner_at[k], shift + 2, w);
+            uint at = EDITS + n++ * 4u;
+            heap[at] = v.x; heap[at + 1u] = v.y; heap[at + 2u] = v.z; heap[at + 3u] = v.w;
+        }
+        groups(n);
+        return;
+    }
+}

@@ -1,7 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0, the new way, 3 of 4: one ray for each pixel on the list. It starts just before the nearest thing that its neighbours see.
-// ASKS   puts missing detail on the list for make.comp       TELL   also counts
+// The new way, 3 of 4: one ray for each pixel on the list. It starts just before the nearest thing that its neighbours see.
+// ASKS   puts missing detail on the list for make.comp       TELL   also counts       ROAM   the endless stone: does not wait for detail (closer.glsl)
 #ifdef ASKS
 #define NODES_W
 #define WISH_W
@@ -12,6 +12,7 @@
 #define TOLD_W
 #include "walk.glsl"
 #include "relief.glsl"
+#include "closer.glsl"
 layout(local_size_x = 64) in;
 shared uint many, first, missing, mine[64];
 
@@ -24,7 +25,7 @@ void main() {
         ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u);
         Camera c = cameras[pc.now];
         vec3 d = along(c, vec2(pixel) + 0.5);
-        float size = c.ahead.w, len = length(d), start = 0.0;
+        float size = c.ahead.w, len = length(d), start = -1.0;                  // log2 of where it starts
         d /= len;
         if ((e >> 21 & 1u) == 0u) {
             uint near = NOBODY;
@@ -35,33 +36,65 @@ void main() {
                 uint w = blocks[place(p)];
                 if (w != NOBODY) { n++; near = min(near, w); }
             }
-            if (n >= 5) start = exp2(float(near >> 16) / 1024.0) * len * (0.999 - 4.0 * size);
+            if (n >= 5 && HERE.strokes.x == 0) start = from_order(near >> 16) + log2(len * (0.999 - 4.0 * size));
             else start = uintBitsToFloat(list[AT_START + uint((pixel.y >> 3) * (pc.width >> 3) + (pixel.x >> 3))]);
         }
-        uvec3 eye = uvec3(c.eye.xyz);
-        Found f = Found(SKY, 0u, false, 0, 0, 0);
-        if (start < 1e29) f = walk(eye, d, start, 0.0, size * pc.fine, common_with(eye, eye + uvec3(ivec3(floor(d * start)))));
+        Found f = NOTHING;
+#ifdef ROAM
+        int w = start < 29.0 ? 0 : window_at(start);
+        if (start < 1e29) f = walk_closer(w, vec3(0.0), d, start < 0.0 ? 0.0 : steps_in(start, w), 0.0, size, last_for(d, size), (pc.flags & 16) != 0 ? 400 : 48);      // the very first picture knows nothing yet and may look closely, once
+#else
+        if (start < 1e29) f = look_out(d, start, size * pc.fine, last_for(d, size));
+#endif
         int i = pc.at_now + place(pixel);
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);
         if (f.t < 1e29) {
-            float cell = float(1u << f.shift), off;
-            if (cell < 8.0 * size * f.t) f.look = on_ground(eye, pc.reach, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
-            else f.look = fine_look(eye + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * size * f.t);        // still very coarse: the true ground is too far away to be found from here
-            float z = f.t / len;
+#ifndef ROAM
+            // From the cell to the true ground behind it. Where the stone is still very coarse, that is too far away to be found from here.
+            float cell = exp2(float(f.shift)), off;
+            if (cell < 8.0 * size * f.t && (f.look >> 22 & 7u) != SHADE_SUN) f.look = on_ground(f.w, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
+            else
+#else
+            if (asked_rule) f.look = look_closer(asked_near, d * f.t, 2.0 * size * f.t);
+            else
+#endif
+            {
+                vec3 r = d * f.t;
+                vec4 up = HERE.windows[f.w].up;
+                f.look = fine_look(f.w, uvec3(HERE.eyes[f.w].xyz) + uvec3(ivec3(floor(r))), unit_of(up.xyz + r * up.w), f.look, f.shift, 2.0 * size * f.t);
+            }
+            float deep = deep_at(f) - log2(len);
             bool hole = (e >> 23 & 1u) != 0u, asks = (e >> 22 & 1u) != 0u;
-            bool same = !hole && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - z) < 0.02 * z;
-            s = uvec2(pack_where(z, vec2(0.5)), f.look | was.y & (LIT | LENT));
+            bool same = !hole && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - deep) < 0.0286;
+            s = uvec2(pack_where(deep, vec2(0.5), 0.5), f.look | was.y & (LIT | LENT));
             if (f.missing) { s.y |= POOR; atomicAdd(missing, 1u); }
             // Light is never copied along from old pixels: in 0.1.2 a new pixel took it from the one beside it, and shadows were pulled over the screen. Now each group of
             // 2 x 2 new pixels asks the sun, and so does every pixel whose stone has just become fine: what it knew was the light on the coarse stone.
             bool fine_now = !hole && (was.y & POOR) != 0u && !f.missing && (e >> 24 & 1u) == 0u;
-            if (dot(direction(f.look), vec3(pc.a, pc.b, pc.c)) <= 0.0) s.y &= ~(LIT | LENT);
+            if ((f.look >> 22 & 7u) == SHADE_SUN) s.y = s.y & ~LENT | LIT;
+            else if (dot(direction(f.look), vec3(pc.a, pc.b, pc.c)) <= 0.0) s.y &= ~(LIT | LENT);
             else if (asks || fine_now) mine[atomicAdd(many, 1u)] = e;
             else if (hole || !same) s.y |= UNLIT;
         }
+#ifdef ROAM
+        // It skimmed over the ground for too long: nobody knows yet. Then the pixel shows what it showed, or what is beside it, and asks again in the next picture.
+        else if (f.missing) s = (was.y & EMPTY) != 0u ? uvec2(0u, EMPTY | POOR) : uvec2(was.x, was.y & ~GUESS | POOR);
+#endif
         seen[i] = s;
+#ifdef ROAM
+        if ((pc.flags & 128) != 0 && (e >> 22 & 3u) == 3u && (s.y & GUESS) == 0u && (f.t < 1e29 || !f.missing)) {      // it stands for the new pixels beside it that got no ray
+            uvec2 same_as = uvec2(s.x, s.y | POOR | ((s.y & EMPTY) == 0u && (f.look >> 22 & 7u) != SHADE_SUN && dot(direction(f.look), vec3(pc.a, pc.b, pc.c)) > 0.0 ? UNLIT : 0u));       // UNLIT: sun.comp gives them its light
+            for (int k = 0; k < 4; k++) {
+                int j = pc.at_now + place((pixel & ~1) + ivec2(k & 1, k >> 1));
+                if (j != i && (seen[j].y & (GUESS | POOR)) == (GUESS | POOR)) seen[j] = same_as;
+            }
+        }
+#endif
 #ifdef TELL
-        atomicAdd(told[0], uint(f.steps)); atomicAdd(told[1], uint(f.reads)); atomicAdd(told[2], 1u); atomicAdd(told[3], start == 0.0 ? 1u : 0u);
+        atomicAdd(told[0], uint(f.steps)); atomicAdd(told[1], uint(f.reads)); atomicAdd(told[2], 1u); atomicAdd(told[3], start < 0.0 ? 1u : 0u);
+#ifdef ROAM
+        atomicAdd(told[16], asked_waves); atomicAdd(told[18], asked_too_often);
+#endif
 #endif
     }
     barrier();

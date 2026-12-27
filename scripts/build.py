@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds Stage 0 of Kontinuum, the check of the phone. Everything it needs is fetched in fixed versions (tools/pins.json).
+"""Builds Kontinuum: the endless stone of Stage 1, with walk mode and the check of Stage 0. Everything it needs is fetched in fixed versions (tools/pins.json).
 
   build.py              the app for the phone: build/kontinuum-check.apk
   build.py emulator     the same app for the virtual phone of a PC (x86-64): build/kontinuum-check-emulator.apk
@@ -29,10 +29,16 @@ SHADERS = {                                    # name in the app: file and switc
     'trace_zero': ('trace.comp', 'WAY=1'), 'trace_zero_ask': ('trace.comp', 'WAY=1', 'ASKS'), 'trace_zero_tell': ('trace.comp', 'WAY=1', 'TELL'),
     'trace_last': ('trace.comp', 'WAY=2'), 'trace_last_tell': ('trace.comp', 'WAY=2', 'TELL'),
     'ray': ('ray.comp', 'ASKS'), 'ray_tell': ('ray.comp', 'ASKS', 'TELL'), 'thick': ('thick.comp',), 'thick_tell': ('thick.comp', 'TELL'), 'sun': ('sun.comp', 'ASKS'), 'sun_tell': ('sun.comp', 'ASKS', 'TELL'), 'scout': ('scout.comp', 'ASKS'), 'scout_tell': ('scout.comp', 'ASKS', 'TELL'),
-    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'fill', 'shade', 'compare', 'ground', 'peek')},
+    'ray_roam': ('ray.comp', 'ASKS', 'ROAM'), 'ray_roam_tell': ('ray.comp', 'ASKS', 'ROAM', 'TELL'), 'sun_roam': ('sun.comp', 'ASKS', 'ROAM'), 'sun_roam_tell': ('sun.comp', 'ASKS', 'ROAM', 'TELL'),
+    'make': ('make.comp',), 'make_strokes': ('make.comp', 'STROKES'), 'make_edit': ('make.comp', 'EDIT'), 'shade': ('shade.comp',), 'shade_roam': ('shade.comp', 'ROAM'), 'light': ('light.comp',), 'bounce': ('bounce.comp',), 'bounce_tell': ('bounce.comp', 'TELL'), 'gc': ('gc.comp',), 'gc_orphans': ('gc.comp', 'ORPHANED'),
+    **{n: (f'{n}.comp',) for n in ('carry', 'roots', 'edit', 'plan', 'move', 'settle', 'fill', 'compare', 'ground', 'peek')},
     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
 }
+
+
+PLACES = ('deep', 'kosmos')                    # in C++: places with a thousand digits, what the hand did, and the kosmos file
+CPP = ('-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', '-ffp-contract=off', '-fno-exceptions', '-fno-rtti')
 
 
 class Failed(Exception):
@@ -97,7 +103,10 @@ def pc():
     out = BUILD / 'pc'
     out.mkdir(parents=True, exist_ok=True)
     include = ['-I', BUILD / 'gen', '-I', part('vulkan-headers') / 'include', '-I', ROOT / 'native']
-    run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', code, '-ldl', '-lm', '-lpthread'], 'the ray tests')
+    run(['cc', '-std=gnu11', '-O2', '-w', '-ffp-contract=off', *include, '-c', '-o', out / 'pc.o', ROOT / 'native/pc.c'], 'the ray tests')
+    many([(run, ['cc', '-std=gnu11', '-O2', '-w', '-ffp-contract=off', *include, '-c', '-o', out / f'{f.stem}.o', f], 'the ray tests') for f in (ROOT / 'native/gpu.c', code)]
+         + [(run, ['c++', *CPP, *include, '-c', '-o', out / f'{f}.o', ROOT / f'native/{f}.cpp'], f) for f in PLACES])
+    run(['c++', '-o', out / 'check', *(out / f'{f}.o' for f in ('pc', 'gpu', code.stem, *PLACES)), '-ldl', '-lm', '-lpthread'], 'the ray tests')
     return out / 'check'
 
 
@@ -137,12 +146,13 @@ def libraries(abi):
     tcc, maker = source / 'third_party/tinycc', maker_parts()
     aim = [f'--target={CPU[abi]}-linux-android{LEAST}', '-fPIC', '-O2']
     pages = ['-Wl,-z,max-page-size=16384', '-Wl,--no-undefined', '-Wl,--build-id=none', '-s']
-    code = [native / f for f in ('phone.c', 'walk.c', 'hurry.c', 'gpu.c', 'make.c')]
+    code = [native / f for f in ('phone.c', 'walk.c', 'play.c', 'hurry.c', 'gpu.c', 'make.c')]
+    places = many([(compiled, out / f'{f}.o', [tools / 'clang++', *aim, *CPP, '-fvisibility=hidden', '-I', native, '-c', native / f'{f}.cpp'], [native / n for n in (f'{f}.cpp', 'deep.h', 'big.h', 'rule.h', 'gpu.h')]) for f in PLACES])
     of_goose = [f for f in files_in(source / 'src') if f.suffix in ('.h', '.c')]
     return dict(zip(('libkontinuum.so', 'libmaker.so', 'libgoosec.so'), many([
         (compiled, out / 'libkontinuum.so', [tools / 'clang', *aim, '-std=gnu11', '-ffp-contract=off', '-fvisibility=hidden', '-w', '-shared', '-Wl,-soname,libkontinuum.so', *pages,
-                                             '-I', gen, '-I', headers, *code, gen / 'check.c', '-landroid', '-llog', '-lm', '-ldl'],
-         [*code, native / 'gpu.h', native / 'make.h', gen / 'check.c', gen / 'check.h', gen / 'shaders.inc']),
+                                             '-I', gen, '-I', headers, *code, gen / 'check.c', *places, '-Wl,-Bstatic', '-lc++_static', '-lc++abi', '-Wl,-Bdynamic', '-landroid', '-llog', '-lm', '-ldl'],
+         [*code, *places, native / 'gpu.h', native / 'hand.h', native / 'built.h', native / 'make.h', gen / 'check.c', gen / 'check.h', gen / 'shaders.inc']),
         (compiled, out / 'libmaker.so', [tools / 'clang', *aim, '-std=gnu11', '-fvisibility=hidden', '-w', '-shared', '-Wl,-soname,libmaker.so', *pages, '-D_GNU_SOURCE', '-DONE_SOURCE=1',
                                          f'-DTCC_TARGET_{"ARM64" if abi == "arm64-v8a" else "X86_64"}', '-I', maker, '-I', source / 'src', '-I', tcc, native / 'maker.c', tcc / 'libtcc.c', '-lm', '-ldl'],
          [native / 'maker.c', native / 'make.h', maker / 'config.h', maker / 'jit_symbols.inc']),

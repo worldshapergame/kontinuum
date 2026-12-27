@@ -1,0 +1,85 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// The light from the stone around, 2 of 2: a ray from a pixel of the tile into any direction. Where it meets stone: does the sun reach that place? And how much light falls there from
+// the stone around it? That one knows from the picture, if the place is in it: so light goes on from stone to stone, as often as it likes. The rays may meet cells much larger
+// than a pixel, because nobody sees them, only their light.
+#define ASKS
+#define NODES_W
+#define WISH_W
+#define CONTROL_W
+#define TOLD_W
+#define TILES_W
+#define ROAM
+#include "walk.glsl"
+#include "relief.glsl"
+#include "closer.glsl"
+#include "sunray.glsl"
+#include "light.glsl"
+layout(local_size_x = 64) in;
+#define WIDE 0.06               // of a ray: cells may be so large, for each step of the way
+
+float mirrored(vec3 d, float deep, vec3 n) {                                      // the light that falls on a place somewhere, if it is in the picture. If not: what is usual in it
+    Camera c = cameras[pc.now];
+    float z = dot(d, c.ahead.xyz);
+    if (z > 0.01) {
+        ivec2 p = ivec2(floor(vec2(dot(d, c.right.xyz), -dot(d, c.up.xyz)) / (z * c.ahead.w) + vec2(pc.width, pc.height) * 0.5));
+        if (all(greaterThanEqual(p, ivec2(0))) && p.x < pc.width && p.y < pc.height) {
+            Tile t = tile_of(tiles[tiles_at(true) + (p.y >> 3) * (pc.width >> 3) + (p.x >> 3)]);
+            if (t.count > 2.0 && abs(t.deep - deep - log2(z)) < 0.2) return falls(t.light, n);
+        }
+    }
+    return HERE.light.w;
+}
+
+void main() {
+    uint job = gl_GlobalInvocationID.x;
+    if (job >= control.lights) return;
+    uint t = list[AT_LIGHT + job];
+    ivec2 tile = ivec2(t % uint(pc.width >> 3), t / uint(pc.width >> 3));
+    uvec2 s = uvec2(0u, EMPTY);
+    ivec2 pixel = ivec2(0);
+    uint h = mixed(uvec3(tile, pc.turn));
+    for (int k = 0; k < 6 && (s.y & (EMPTY | GUESS)) != 0u; k++) { pixel = tile * 8 + ivec2(h & 7u, h >> 3 & 7u); s = seen[pc.at_now + place(pixel)]; h = mixed(uvec3(h, k, 7)); }
+    if ((s.y & (EMPTY | GUESS)) != 0u) return;
+    Camera c = cameras[pc.now];
+    vec3 n = direction(s.y), q = along(c, vec2(pixel) + inside_of(s.x));
+    // Directions that lie well apart from each other, a new row for each tile.
+    uint own = mixed(uvec3(tile, 3));
+    vec2 u = fract(vec2(own & 0xffffu, own >> 16) / 65536.0 + float(pc.turn & 4095) * vec2(0.7548777, 0.5698403));
+    float a = u.y * 6.2831853, r = sqrt(max(1.0 - u.x * u.x, 0.0));
+    vec3 x = normalize(abs(n.z) < 0.9 ? cross(n, vec3(0.0, 0.0, 1.0)) : cross(n, vec3(1.0, 0.0, 0.0))), y = cross(n, x), d = x * (r * cos(a)) + y * (r * sin(a)) + n * u.x;
+
+    float deep = deep_of(s.x);
+    int w = window_at(deep + log2(length(q)));
+    vec3 at = q * steps_in(deep, w);
+    float size = c.ahead.w * length(at);
+    vec3 from = at + n * (8.0 * size + 3.0);
+    int last = w > HERE.count.y ? HERE.count.z : HERE.count.y;
+    Found f = walk_closer(w, from, d, 0.0, 4.0 * size, WIDE, last, 16);
+    float comes = HERE.light.y;                                                   // the stars
+    int reads = f.reads;
+    if (f.t < 1e29) {
+        vec3 hit = from * exp2(16.0 * float(w - f.w)) + d * f.t, stone = direction(asked_rule ? look_closer(asked_near, from * exp2(16.0 * float(w - f.w)) + d * f.t, 8.0 * size * exp2(16.0 * float(w - f.w)) + 2.0 * WIDE * f.t) : f.look);          // in steps of the window where it met something
+        float far = length(hit);
+        if (dot(stone, d) > 0.0) stone = normalize(stone - d * dot(stone, d) * 1.05);
+        vec3 sun = vec3(pc.a, pc.b, pc.c);
+        float lit = max(dot(stone, sun), 0.0);
+        if (lit > 0.0) {
+            float cell = asked_rule ? 4.0 * size * exp2(16.0 * float(w - f.w)) + WIDE * f.t : exp2(float(f.shift));
+            Found g = walk_closer(f.w, hit + stone * (2.0 * cell) + sun * cell, sun, 0.0, cell, WIDE, f.w > HERE.count.y ? HERE.count.z : HERE.count.y, 16);
+            reads += g.reads;
+            if (g.t < 1e29) lit = 0.0;
+        }
+        comes = STONE * (SUNLIGHT * lit + mirrored(hit / far, log2(far) + 16.0 * float(f.w), stone));
+    }
+    int to = tiles_at(true) + int(t);
+    Tile now = tile_of(tiles[to]);
+    now.count = max(now.count, 0.0);
+    comes = min(comes, 0.05 + 10.0 * max(HERE.light.w, now.light.w));           // one lucky ray must not make a spot of light
+    now.light = mix(now.light, vec4(d * comes, comes), 1.0 / (now.count + 1.0));
+    now.count = min(now.count + 1.0, 64.0);
+    tiles[to] = pack_tile(now);
+#ifdef TELL
+    atomicAdd(told[15], uint(reads)); atomicAdd(told[17], asked_waves);
+#endif
+}

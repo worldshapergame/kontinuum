@@ -1,0 +1,95 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Puts the windows onto the tree, anew for each picture. A window begins anywhere, so none of its 64 largest cells has to be a cell of the tree above it. Each of the 64 threads takes
+// one of them, goes down from the root of the next window to the node there, and puts a copy of it below the root of this window. So the tree itself never changes when one zooms,
+// and nothing has to be made anew. Then: which nodes are around the eye? And what is missing on the way goes on the list of things to make.
+#define NODES_W coherent
+#define CONTROL_W coherent
+#define WISH_W
+#define ASKS
+#include "walk.glsl"
+#include "heap.glsl"
+layout(local_size_x = 64) in;
+shared uint full[2];
+
+void touch(uint i) { uint w = nodes[i].w; if (w >> 25 != uint(HERE.memory.x)) nodes[i].w = w & 0x1ffffffu | uint(HERE.memory.x) << 25; }
+
+void main() {
+    uint me = gl_LocalInvocationIndex;
+    int many = HERE.count.x;
+    uvec3 which = uvec3(me & 3u, me >> 2 & 3u, me >> 4);
+    if (me < 2u) control.origin[me == 0u ? 0u : ROOT] = me == 0u ? 0u : ROOT;
+    for (int w = many - 1; w >= 0; w--) {
+        uint home = WINDOW_ROOT(w), at = 0u, look = 0u;
+        if (me < 2u) full[me] = 0u;
+        barrier();
+        if (w == many - 1) {                                                    // the last window: the root of everything lies in one of its cells, and nothing else
+            uvec3 begins = HERE.root.xyz;
+            if (which == begins >> 30) {
+                int size = int(HERE.root.w);                                    // of the root: 2^size steps
+                at = ROOT;
+                if (size < 30) {                                                // nodes with one cell each, down to its size
+                    int last = (30 - size) / 2;                                 // so many of them
+                    for (int k = 0; k < last; k++) {
+                        uvec3 c = begins >> (28 - 2 * k) & 3u;
+                        uint bit = c.x | c.y << 2 | (c.z & 1u) << 4;
+                        nodes[CHAIN + uint(k)] = uvec4(c.z > 1u ? 0u : 1u << bit, c.z > 1u ? 1u << bit : 0u, CHAIN + uint(k) + 1u, stamp());
+                        control.origin[CHAIN + uint(k)] = 0u;
+                    }
+                    nodes[CHAIN + uint(last)] = nodes[ROOT];
+                    control.origin[CHAIN + uint(last)] = ROOT;
+                    at = CHAIN;
+                }
+                touch(ROOT);
+            }
+        } else {
+            uvec3 p = HERE.windows[w].into.xyz + (which << 14) + 8192u;          // the middle of the cell, in the next window
+            uint node = WINDOW_ROOT(w + 1);
+            for (int shift = 30; shift >= 14; shift -= 2) {
+                uvec4 n = nodes[node];
+                uvec3 c = p >> shift & 3u;
+                bool high = c.z > 1u;
+                uint bit = c.x | c.y << 2 | (c.z & 1u) << 4;
+                if (((high ? n.y : n.x) >> bit & 1u) == 0u) { at = 0u; break; }
+                look = n.w & 0x1ffffffu;
+                if (n.z < FIRST_CHILD) { ask(node, LAST, SPLIT, p, shift + 2, w + 1, true); at = 1u; break; }
+                uint next = child(n, high, bit);
+                if (nodes[next].z < LAST) { ask(next, NEW, ASKED, p, shift, w + 1, true); at = 1u; break; }
+                node = at = next;
+                uint real = node < FREE ? control.origin[node] : node;
+                if (real != 0u) touch(real);
+            }
+        }
+        if (at != 0u) atomicOr(full[me >> 5], 1u << (me & 31u));
+        barrier();
+        if (at != 0u) {
+            uint below = uint(me > 31u ? bitCount(full[0]) + bitCount(full[1] & (1u << (me & 31u)) - 1u) : bitCount(full[0] & (1u << me) - 1u)), to = home + 1u + below;
+            uint real = at < FREE ? control.origin[at] : at;
+            nodes[to] = at == 1u ? uvec4(0u, 0u, ASKED, look) : nodes[at] & uvec4(~0u, ~0u, ~0u, 0x1ffffffu) | uvec4(0u, 0u, 0u, stamp());
+            control.origin[to] = at == 1u ? 0u : real;
+        }
+        if (me == 0u) {
+            nodes[home] = uvec4(full[0], full[1], home + 1u, stamp());
+            control.origin[home] = 0u;
+        }
+        memoryBarrierBuffer();
+        barrier();
+    }
+    // The nodes around the eye, a window for each thread. In the larger windows only down to where the window before begins.
+    if (int(me) < many) {
+        uvec3 p = uvec3(HERE.eyes[me].xyz);
+        uint node = WINDOW_ROOT(me);
+        int shift = 30, least = me > 0u ? 12 : 0;
+        for (; shift >= least; shift -= 2) {
+            control.path[me * 16u + uint(shift >> 1)] = node;
+            uvec4 n = nodes[node];
+            uvec3 c = p >> shift & 3u;
+            bool high = c.z > 1u;
+            uint word = high ? n.y : n.x, bit = c.x | c.y << 2 | (c.z & 1u) << 4;
+            if (shift == least || n.z < FIRST_CHILD || (word >> bit & 1u) == 0u) break;
+            node = child(n, high, bit);
+            if (nodes[node].z < LAST) break;
+        }
+        control.path_low[me] = uint(max(shift, least));
+    }
+}

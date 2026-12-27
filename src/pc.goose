@@ -5,6 +5,7 @@ import rays;
 import numbers;
 import math;
 import hold;
+import journey;
 
 // Gives back how many things were wrong. `only`: 0 to 3 one view, 4 to 7 a pretend phone, 8 to 10 the memory, from 100 on a replay (all below), -1 all views.
 // `fine`: the largest voxel, in pixels.
@@ -94,11 +95,11 @@ fn fits(way: i64) -> i32 {
         let c = rays::count_of(rays::world.turn - 1);
         all += min(c.wishes, four); finest += fine;
         for again in 4 { fine = hold::finer(fine, c.wishes, four); }
-        if i % 60 == 59 { print("  after ", (i + 1) / 30, " s: ", phone::word(phone::CONTROL, 0) * 16 / 1048576, " MB, ", all as i64, " new nodes, voxels ", floor(100 * finest / (i + 1)) / 100, " pixels"); }
+        if i % 60 == 59 { print("  after ", (i + 1) / 30, " s: ", phone::word(phone::CONTROL, 20) * 16 / 1048576, " MB, ", all as i64, " new nodes, voxels ", floor(100 * finest / (i + 1)) / 100, " pixels"); }
     }
     if phone::word(phone::CONTROL, 2) != 0 { print("  WRONG: the memory is full"); return 1; }
     let m = rays::compared(fine, true, 10000);     // as the app does at the end
-    print("  its last picture, wrong %: shape ", m.far_shape, " light ", m.far_light, ", not seen yet ", m.guess, "; the check took ", rays::world.rounds, " rounds and ", phone::word(phone::CONTROL, 0) * 16 / 1048576, " MB");
+    print("  its last picture, wrong %: shape ", m.far_shape, " light ", m.far_light, ", not seen yet ", m.guess, "; the check took ", rays::world.rounds, " rounds and ", phone::word(phone::CONTROL, 20) * 16 / 1048576, " MB");
     if rays::world.unsure || m.guess > 0.5 { print("  WRONG"); return 1; }
     return 0;
 }
@@ -183,8 +184,9 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
     var cost: f64[>..] = []; var pixels: f64[>..] = []; var counts: rays::Count[>..] = []; var rooms: f64[>..] = [];
     var sums: f64[>..] = [];
     var speed = if clock > 0 { clock } else { 1.0 };
-    var halves = 0; var share = 0.0; var least = 1.0; var fine = 0.0; var asked = 0.0; var width = 0.0; var late = 0.0; var drawn = 0.0; var scouts = 0.0; var unready = 0.0;
+    var halves = 0; var share = 0.0; var least = 1.0; var fine = 0.0; var asked = 0.0; var width = 0.0; var late = 0.0; var drawn = 0.0; var scouts = 0.0; var unready = 0.0; var reads = 0.0; var light_reads = 0.0; var suns = 0.0;
     let many = (seconds * 120) as i64 + 1;
+    var drawn_all = 0.0;
     for i in many {
         if counts.len >= 4 { let n = counts.len - 3; hold::learned(h, cost[n * 7..n * 7 + 7], counts[n], pixels[n], rooms[n]); }
         var s = hold::choose(h);
@@ -195,6 +197,7 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
         if !phone::end() { return 1; }
         let c = rays::count_of(rays::world.turn - 1);
         let n = rays::world.pixels as f64;
+        reads += phone::word(phone::TOLD, 1) + phone::word(phone::TOLD, 9); light_reads += phone::word(phone::TOLD, 5); drawn_all += c.rays; suns += c.suns;
         let one = hold::on_phone(c, s.wishes, n);
         var sum = 0.0;
         for x in one { sum += x / speed; cost.push(x / speed); }
@@ -206,7 +209,7 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
     let k = max(many - 4, 1) as f64;
     phone::begin(); phone::copy_picture(false, phone::TOLD); phone::end();
     phone::save(phone::TOLD, rays::world.room as i64 * 4, str("replay", way, "_", rays::world.width, "_new.rgba"));
-    let used = phone::word(phone::CONTROL, 0) * 16.0 / 1048576;
+    let used = phone::word(phone::CONTROL, 20) * 16.0 / 1048576;
     let last = counts[counts.len - 1];
     let n = rays::world.pixels / 100.0;
     let m = rays::compared(1, true, 10000);
@@ -215,6 +218,7 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
              last.holes / n, last.poor / n, m.far_shape, m.far_light, m.guess, m.later, m.seen, m.seen_light, m.seen_coarse, m.blotch, phone::word(phone::TOLD, 31) * 16 / n, phone::word(phone::TOLD, 32) / n, phone::word(phone::TOLD, 33) / n, last.cracks / n, last.fills / n, last.checks / n, last.suns / n, last.lent / n, last.rays / n, 100.0 * halves / k, 100 * h.missing];
     let t: const u8[:][35] = [" ", " s, clock ", " -> ", ": ms ", " slowest ", " late % ", " | width ", " voxel ", " nodes ", " MB ", " rays % ", " ahead ", " unready % ", " holes done, least % ",
                                " | last: holes ", " poor ", " | shape ", " light ", " unseen ", " coarse ", " | SEEN ", " light ", " coarse ", " BLOTCHES ", " SMALL ", " | off: waiting ", " others ", " cracks ", " filled ", " checks ", " | light rays ", " borrowed ", " rays ", " half % ", " missing % "];
+    text.append(str("reads for each ray ", (reads / max(drawn_all, 1)) as i64, ", for each light ray ", (light_reads / max(suns, 1)) as i64, "\n"));
     text.append(names[way]);
     for x, j in v { text.append(t[j]); numbers::put(text, x, if j == 0 { 1 } else { 2 }); }
     print(text);

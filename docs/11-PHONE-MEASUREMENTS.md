@@ -2,6 +2,55 @@
 
 Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). Newest first. Each run says what counts and what does not.
 
+## Version 0.2.0, the endless stone, waiting for your phone
+
+**No number in this part is from your phone.** The work of each picture is counted by the real shaders on the test chip here, and the times are calculated from it, with what your phone needed for each piece of work in run 3. They hold only if the chip of your phone runs at full speed. The pictures here are half or a quarter as wide as on your phone. The times are already calculated up to the size of your phone.
+
+### In short
+
+| What the made-up hand does | In time | Time for a picture | Slowest of 100 |
+| --- | --- | --- | --- |
+| Zooms in for 8 seconds | 100 % | 5.4 to 6.6 ms | 6.6 to 7.3 ms |
+| Carves and adds | 100 % | 5.6 to 6.1 ms | 6.6 to 7.8 ms |
+| Runs at 14 m/s and more, and turns | 100 % | 6.7 ms | 7.5 ms |
+| **Plays for ten minutes** | TENWORST | TENMIDDLE | TENSLOW |
+
+"In time" means: at most 8.33 ms.
+
+### Ten minutes, minute by minute
+
+Every minute: down to the ground, half a minute running and looking around, up to nine seconds into the stone, out again, and five strokes. The made-up phone gets warm on the way.
+
+TENTABLE
+
+### How right the pictures are
+
+Each picture is compared with one that starts from nothing and gets all the time it wants.
+
+| | Visibly wrong pixels |
+| --- | --- |
+| Standing still for half a second | 0.0 to 0.3 % |
+| Just after carving | 0.9 % |
+| Opened again, the very first picture | 0.2 % |
+| In the middle of running and turning | 1.6 % |
+
+### What the report of your phone will say
+
+Tap the number at the top right, then **Copy**. This is what I will compare:
+
+| Line | Hoped for |
+| --- | --- |
+| "in time", in minute 10 | 99 % or more |
+| "ms a picture, slowest of 100" | below 8.3 |
+| "width" | 384 or more; "at least" 320 |
+| "clock" | above 90 % |
+| "warmth" | below 1. From 1 on the phone slows itself down |
+| "memory" | below 80 % |
+| "file" | a few KB |
+| "ready after" | the first time some seconds, then about one |
+
+If the pictures come late, the line shows why: a low clock, a high warmth, or simply too much work.
+
 ## Version 0.1.8, blotches while walking
 
 You wrote about 0.1.6: *"there still are blotchy artifacts but more related to movement than camera rotation."* You were right, and my check had not seen it.

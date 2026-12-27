@@ -111,13 +111,21 @@ These lines in the report are the answers:
 
 ## Stage 1: The endless stone
 
-It starts when the speed is solved on your phone and you say so.
+**State: built as version 0.2.0. It waits for your phone.** [How it works, and what you do](13-ENDLESS-STONE.md).
 
 The smallest thing that proves the engine.
 
 - **In it:** one bare planet with a sun. Zoom from a grain of its ground out to galaxy distance. Our path tracer. Carve and add. Save as a tiny kosmos. The detail control.
 - **You test:** zoom in until you are tired of it. Zoom out to space. Carve something, close the game, open it again. Look at the file size.
 - **Good when:** 120 FPS after ten minutes, no end to the zoom, no loading, a file of a few KB.
+
+| Goal | State |
+| --- | --- |
+| 120 pictures a second after ten minutes | TENMIN |
+| No end to the zoom | From 10^77 to 10^-274 metres. Very far, but there is an end, after about two and a half minutes of holding **+**. [Your decision](13-ENDLESS-STONE.md#decisions-for-you) |
+| No loading | Nothing loads. The first picture is complete, and so is every place you go to |
+| A file of a few KB | A new kosmos has 82 bytes. With five long strokes it has less than 500 |
+| The things from Stage 0 | Walk mode and the check are still in the app. All their tests are still right |
 
 ## Stage 2: Building
 

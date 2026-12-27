@@ -20,6 +20,7 @@
 - It becomes C, so the same game code runs on Android, Windows and Linux.
 - **Goose:** the game, the world, solids, saving, multiplayer, mods.
 - **C:** a thin layer for Vulkan, window, touch, sound and network. Goose has no ready parts for these. The innermost loops of the solids may also be C, if that proves faster.
+- **C++:** where the processor calculates with very long numbers, and the kosmos file (`native/deep.cpp`, `rule.h`, `big.h`, `kosmos.cpp`). New in 0.2.0.
 - **Shaders (GLSL):** everything on the graphics chip: rays, light, flow, new detail.
 
 ## What we reuse from Agon
@@ -44,8 +45,13 @@ python3 scripts/build.py          the app for the phone
 python3 tests/run.py              the ray tests, on a graphics chip made of software
 python3 tests/run.py swift        the same with another compiler (also: newer, checked, large)
 python3 tests/run.py replay       the moving parts, with the times that your phone reported
+python3 tests/run.py journey 1    the endless stone with a made-up hand: 0 zooms in, 1 out, 2 carves, saves and opens again
+python3 tests/run.py journey tiny 7 600.0      ten minutes of play, on a pretend phone that gets warm
+python3 tests/run.py journey tiny 71 72 73     only minutes 2, 3 and 4 of that, side by side
 python3 tests/phone.py on         a virtual phone with Android 16
+python3 tests/phone.py play       the endless stone on it: zooms, carves, closes, opens again
 python3 tests/phone.py check      the whole check on it
+python3 tests/phone.py walk       walk mode on it
 ```
 
 - The scripts fetch every tool in one fixed version (`tools/pins.json`).

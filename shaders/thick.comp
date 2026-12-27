@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0, the new way, for places where nothing is known: four rays around each tile of 8 x 8 pixels go ahead. They look only at large cells (at least twice as wide
+// The new way, for places where nothing is known: four rays around each tile of 8 x 8 pixels go ahead. They look only at large cells (at least twice as wide
 // as the space between the rays there), so that no large cell slips through between them. Where the first one meets something, the 64 rays of the tile begin.
 #define LIST_W
 #define TOLD_W
@@ -18,9 +18,9 @@ void main() {
         vec2 corner = vec2(uvec2(t % uint(pc.width >> 3), t / uint(pc.width >> 3)) * 8u) + vec2(me & 1u, me >> 1 & 1u) * 11.0 - 1.5;
         vec3 d = along(c, corner);
         float len = length(d);
-        uvec3 eye = uvec3(c.eye.xyz);
-        Found f = walk(eye, d / len, 0.0, 0.0, 88.0 * c.ahead.w * len, common_with(eye, eye));
-        float start = f.t < 1e29 ? max(f.t - 1.8 * float(1u << f.shift), 0.0) : SKY;
+        Found f = look_out(d / len, -1.0, 88.0 * c.ahead.w * len, last_for(d / len, 12.0 * c.ahead.w));
+        float start = f.t - 1.8 * float(1u << f.shift);
+        start = f.t > 1e29 ? SKY : start < 1.0 ? 0.0 : log2(start) + 16.0 * float(f.w);      // log2 of it. 0 is one step before the eye: from the start
         atomicMin(least[me >> 2], floatBitsToUint(start));
 #ifdef TELL
         atomicAdd(told[8], uint(f.steps)); atomicAdd(told[9], uint(f.reads)); atomicAdd(told[10], 1u);

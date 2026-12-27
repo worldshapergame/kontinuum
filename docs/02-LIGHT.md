@@ -38,7 +38,14 @@ In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On you
 
 **In 0.1.2 new pixels borrowed light from the pixel beside them. That was a mistake:** on your phone it [pulled shadows along](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches) when you turned. **Since 0.1.4 nothing borrows light.** Each new place asks the sun itself, and once more when its stone has become fine.
 
-This is still only the direct light of one sun. Bounced light comes in Stage 1.
+**Since 0.2.0 stone lights stone.** Each patch of 8 x 8 pixels remembers the light that comes from the stone around it, from which side, and how sure that is. In each picture some patches send one new ray in a random direction. Where it lands, it reads the light that is known there. So light bounces on and on without extra rays. Each patch also mixes in what its neighbours know, so there is no noise (`shaders/light.comp`, `bounce.comp`).
+
+- New patches begin with what was known beside them. A patch where nothing is known yet takes the usual light of the picture.
+- **Your eye gets used to it.** The picture gets brighter in a dark hole and darker in the sun, within a second or two. Without that, the far side of the moon would be black, and the sun from near would be white everywhere.
+- Far out, the moon and the sun are smaller than a pixel. Then their light is shared out among four pixels, so that a star never blinks.
+
+The plan was:
+
 
 - Some go to the sun or a lamp. That gives real shadows.
 - Some bounce. Where they land, they read the remembered light. So light bounces on and on, over several pictures, without extra rays.

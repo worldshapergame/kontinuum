@@ -1,11 +1,66 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: gives every pixel its colour.
+// Gives every pixel its colour. ROAM: with the light that comes from the stone around, and with an eye that gets used to dark and bright.
+#ifdef ROAM
+#define CONTROL_W
+#endif
 #include "common.glsl"
 #include "colour.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = 11, rgba8) writeonly uniform image2D picture;
+#ifdef ROAM
+#include "light.glsl"
+shared vec4 near_light[9], near_n[9], near_at[9];                               // the nine tiles around this one. w: how deep, and how many rays
+shared uint bright, many;
+
+vec3 star(vec3 to, float light, vec2 pixel, Camera c) {                          // a ball that is smaller than a pixel: its light, shared out among the four pixels around its place
+    float z = dot(to, c.ahead.xyz);
+    if (light <= 0.0 || z < 0.05) return vec3(0.0);
+    vec2 p = vec2(dot(to, c.right.xyz), -dot(to, c.up.xyz)) / (z * c.ahead.w) + vec2(pc.width, pc.height) * 0.5, off = max(1.0 - abs(p - pixel), 0.0);
+    return vec3(1.0, 0.97, 0.9) * light * off.x * off.y;
+}
+#endif
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    imageStore(picture, pixel, vec4(colour_of(seen[pc.at_now + place(pixel)].y), 1.0));
+    uvec2 s = seen[pc.at_now + place(pixel)];
+#ifndef ROAM
+    imageStore(picture, pixel, vec4(colour_of(s.y), 1.0));
+#else
+    uint me = gl_LocalInvocationIndex;
+    Camera c = cameras[pc.now];
+    if (me < 9u) {
+        ivec2 size = ivec2(pc.width, pc.height) >> 3, t = ivec2(gl_WorkGroupID.xy) + ivec2(me % 3u, me / 3u) - 1;
+        Tile a = Tile(vec4(0.0), 0.0, vec3(0.0, 0.0, 1.0), -1.0);
+        if (all(greaterThanEqual(t, ivec2(0))) && all(lessThan(t, size))) a = tile_of(tiles[tiles_at(true) + t.y * size.x + t.x]);
+        near_light[me] = a.light; near_n[me] = vec4(a.n, a.deep); near_at[me] = vec4(along(c, vec2(t * 8 + 4) + 0.5), a.count);
+    }
+    if (me == 0u) bright = many = 0u;
+    barrier();
+    vec3 light = vec3(0.0);
+    if ((s.y & EMPTY) == 0u) {
+        vec3 n = direction(s.y), sun = vec3(pc.a, pc.b, pc.c), d = along(c, vec2(pixel) + 0.5);
+        uint shade = s.y >> 22 & 7u;
+        if (shade == 7u) light = vec3(1.0, 0.86, 0.62) * SUN_FACE * (0.55 + 0.45 * max(dot(n, -normalize(d)), 0.0));        // the sun: brighter where one looks straight at it
+        else {
+            float deep = deep_of(s.x), sum = 0.0;
+            vec4 around = vec4(0.0);
+            vec2 f = (vec2(gl_LocalInvocationID.xy) + 0.5) / 8.0 - 0.5;
+            vec3 wx = vec3(0.5 * (0.5 - f.x) * (0.5 - f.x), 0.75 - f.x * f.x, 0.5 * (0.5 + f.x) * (0.5 + f.x)), wy = vec3(0.5 * (0.5 - f.y) * (0.5 - f.y), 0.75 - f.y * f.y, 0.5 * (0.5 + f.y) * (0.5 + f.y));
+            for (int k = 0; k < 9; k++) {
+                float good = wx[k % 3] * wy[k / 3] * fits_tile(d, deep, n, near_at[k].xyz, Tile(near_light[k], near_n[k].w, near_n[k].xyz, near_at[k].w));
+                around += near_light[k] * good; sum += good;
+            }
+            float other = sum > 0.0001 ? falls(around / sum, n) : HERE.light.w;
+            vec3 stone = mix(vec3(0.335, 0.312, 0.29), vec3(0.60, 0.582, 0.555), float(shade) / 6.0);        // the grain: relief.glsl
+            light = stone * (vec3(1.0, 0.95, 0.88) * ((s.y & LIT) != 0u ? SUNLIGHT * max(dot(n, sun), 0.0) : 0.0) + vec3(1.0, 0.955, 0.9) * other + vec3(0.8, 0.9, 1.0) * HERE.light.y);
+        }
+        atomicAdd(bright, uint(clamp((log2(max(light.y, 1e-6)) + 20.0) * 64.0, 0.0, 4000.0)));
+        atomicAdd(many, 1u);
+    }
+    light *= HERE.light.x;
+    if ((s.y & EMPTY) != 0u) light = star(HERE.point[0].xyz, HERE.point[0].w, vec2(pixel) + 0.5, c) + star(HERE.point[1].xyz, HERE.point[1].w, vec2(pixel) + 0.5, c);
+    imageStore(picture, pixel, vec4(sqrt(light / (1.0 + 0.4 * light)), 1.0));
+    barrier();
+    if (me == 0u && many > 0u) { atomicAdd(control.bright, bright >> 6); atomicAdd(control.bright_count, many); }
+#endif
 }

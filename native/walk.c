@@ -1,4 +1,4 @@
-// Walk mode on Android: what the fingers do (android/java/WalkActivity.java) on its way to src/walk.goose, and the speed on its way back.
+// The stick, the arrows and looking around (android/java/Pad.java) on their way to src/walk.goose, and the speed on its way back. Walk mode and the endless stone share them.
 #include <jni.h>
 #include <pthread.h>
 #include <stdbool.h>
@@ -24,15 +24,16 @@ double k_pad(int32_t what) {
 }
 void k_tell_speed(double v) { pthread_mutex_lock(&lock); speed = v; pthread_mutex_unlock(&lock); }
 
-#define JAVA(kind, name) JNIEXPORT kind JNICALL Java_com_brainiac_kontinuum_WalkActivity_##name
-JAVA(void, want)(JNIEnv *env, jclass c) {
+static void let_go(void) { speed = 0; for (int i = 0; i < 6; i++) pad[i] = 0; }
+JNIEXPORT void JNICALL Java_com_brainiac_kontinuum_WalkActivity_want(JNIEnv *env, jclass c) {
     (void)env; (void)c;
     pthread_mutex_lock(&lock);
     wanted = true;
-    speed = 0;
-    for (int i = 0; i < 6; i++) pad[i] = 0;
+    let_go();
     pthread_mutex_unlock(&lock);
 }
+#define JAVA(kind, name) JNIEXPORT kind JNICALL Java_com_brainiac_kontinuum_Pad_##name
+JAVA(void, clear)(JNIEnv *env, jclass c) { (void)env; (void)c; pthread_mutex_lock(&lock); let_go(); pthread_mutex_unlock(&lock); }
 JAVA(void, pad)(JNIEnv *env, jclass c, jdouble right, jdouble ahead, jboolean up, jboolean down) {
     (void)env; (void)c;
     pthread_mutex_lock(&lock);

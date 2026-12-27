@@ -51,9 +51,9 @@ fn growth(out: f64) -> f64 {
     return if out < 1 { GENTLE * out + (all - GENTLE) * pow(out, LATE) } else { all + log(FARTHEST / AT_RING) * (1 - 1 / out) };
 }
 
-fn move(dt: f64) {
-    yaw = (yaw + finger(4)) % (2 * PI);
-    pitch = clamp(pitch + finger(5), -1.55, 1.55);
+// How the stick and the arrows push now, metres a second. right, ahead: where to, seen from the camera, 1 long at most. Also for src/kosmos.goose.
+struct Push { right: f64, ahead: f64, flat: f64, lift: f64 }
+fn pushed(dt: f64) -> Push {
     let x = finger(0); let y = finger(1);
     let out = sqrt(x * x + y * y);
     let soft = min(1.0, 16 * dt);
@@ -69,17 +69,25 @@ fn move(dt: f64) {
     let speed = exp(quick);
     let lift = max(min(CLIMB * exp(min(climbing / CLIMB_TWICE * log(2.0), MOST - 2)), 1e300), if out > 0 { speed } else { 0.0 }) * rise;
     let push = sqrt(right * right + ahead * ahead);
-    let flat = if push > 0.001 { speed * min(push, 1) } else { 0.0 };
+    return Push { right, ahead, if push > 0.001 { speed * min(push, 1) } else { 0.0 }, if abs(rise) > 0.001 { lift } else { 0.0 } };
+}
+fn stand() { right = 0; ahead = 0; rise = 0; quick = log(SLOWEST); more = 0; climbing = 0; step = 0; }
+
+fn move(dt: f64) {
+    yaw = (yaw + finger(4)) % (2 * PI);
+    pitch = clamp(pitch + finger(5), -1.55, 1.55);
+    let m = pushed(dt);
+    let flat = m.flat; let lift = m.lift;
     // The stick is turned with the camera of this very picture, as in Trivox: forward is where one looks, and turning bends the way at once.
     let c = cos(yaw); let s = sin(yaw);
     if flat > 0 { over_the_ball(flat * dt, right * c + ahead * s, ahead * c - right * s); }
     let ground = STONE + rays::world.ground / rays::UNIT;
-    if abs(rise) > 0.001 { height = clamp(height + lift * dt, BOTTOM - ground, TOP - ground); }
+    if lift != 0 { height = clamp(height + lift * dt, BOTTOM - ground, TOP - ground); }
     step = (flat + abs(lift)) * dt;
     tell_speed(max(flat, abs(lift)));
 }
 
-fn used() -> f64 { phone::word(phone::CONTROL, 0) as f64 / rays::world.most }
+fn used() -> f64 { return rays::live(); }
 // The stone must leave room for walking, or it would have to be made anew again and again. If this view needs too much, its voxels get larger.
 fn make_stone(here: const rays::Pose[:], most: f64, fine: f64) {
     var f = fine;
@@ -117,7 +125,7 @@ fn run() -> i32 {
     if software { hold::goal = 250; }
     phone::wish(2);
     height = 1.7; yaw = 0; pitch = -0.1;
-    right = 0; ahead = 0; rise = 0; quick = log(SLOWEST); more = 0; climbing = 0; step = 0;
+    stand();
     finger(4); finger(5);                          // forget what was turned before
     var h = hold::Hold { .. };
     rays::set_size(hold::least_size());      // it grows by itself where the chip is fast enough

@@ -1,0 +1,39 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Takes back the memory of stone that nobody looks at. Each picture it goes through a small part of all nodes, and through all of them in about a second. Children that have no
+// children of their own, and where no ray was for a while, are forgotten: their node is as if it had been made from far away. If somebody looks again, they are made again.
+// So the memory never gets full, and nothing ever has to stop and wait. ORPHANS: whatever a stroke cut off.
+#define NODES_W
+#define CONTROL_W
+#define HEAP_W
+#define GIVES
+#define TAKES
+#include "common.glsl"
+#include "heap.glsl"
+layout(local_size_x = 64) in;
+void main() {
+#ifdef ORPHANED
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= control.orphans_taken) return;
+    uint at = ORPHANS + (control.orphans_done + i & RING - 1u) * 2u, first = heap[at], many = heap[at + 1u];
+    if (many > 255u) {
+        many &= 255u;
+        for (uint k = 0u; k < many; k++) { uvec4 n = nodes[first + k]; if (n.z >= FREE) orphan(n.z, times_in(n), true); }
+    }
+    give_group(first, many);
+#else
+    uint i = uint(HERE.memory.z) + gl_GlobalInvocationID.x;
+    if (i < FREE || i >= min(control.nodes_used, pool())) return;
+    uvec4 n = nodes[i];
+    if (n.z < FREE) return;
+    uint many = times_in(n), now = uint(HERE.memory.x), keep = uint(HERE.memory.y);
+    if (n.z + many > pool()) return;
+    for (uint k = 0u; k < many; k++) {
+        uvec4 m = nodes[n.z + k];
+        if (m.z >= FREE || (now - (m.w >> 25) & 63u) <= keep) return;
+    }
+    nodes[i].z = LAST;
+    memoryBarrierBuffer();
+    give_group(n.z, many);
+#endif
+}

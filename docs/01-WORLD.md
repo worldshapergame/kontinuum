@@ -40,7 +40,8 @@ Voxels get larger only for the moments when 120 FPS needs it, and return to one 
 ## The tree (instead of chunks)
 
 - The whole cosmos is one tree. Every cell splits into 4 x 4 x 4 smaller cells, again and again.
-- One tree node is 12 bytes: which of its 64 cells hold something, and where to find them. In the app of Stage 0 it has 16, with a colour and a slope for each node.
+- One tree node is 12 bytes: which of its 64 cells hold something, and where to find them. In the app it has 16, with a colour and a slope for each node.
+- **The picture does not wait for the tree**, since 0.2.0. A ray that comes to a place without fine cells asks the rule itself. The tree is only there to make the next rays cheap.
 - No world chunks, no render distance, no last level.
 - In memory there is only the part that someone can notice now. When you zoom in, cells split. When you leave, they are forgotten, because the rule can make them again.
 
@@ -52,11 +53,11 @@ I measured this with a planet that has relief at every size (`evidence/`):
 
 ## How big and how small
 
-- A place is three whole numbers of 256 bits each.
-- The largest place is about 4 x 10^28 metres, some 45 times the width of the observable universe.
-- The smallest step is about 7 x 10^-49 metres, far below anything physics has a name for.
-- It is one constant in the source. A mod can make it longer, so there is no true end.
-- The graphics chip never sees these huge numbers. It gets places relative to your eye, one size level at a time. That is why nothing shakes far from the start point.
+- A place is three whole numbers of 1,408 bits each (`native/big.h`). The plan was 256.
+- The largest place is about 10^77 metres. The observable universe is about 10^27 wide.
+- The smallest step is about 10^-274 metres, far below anything physics has a name for.
+- **So it is very far, but not endless.** Longer numbers alone do not help much: at that depth, some other sums reach the end of what a processor counts with, too. [What that means for you](13-ENDLESS-STONE.md#how-far-it-goes).
+- The graphics chip never sees these huge numbers. It gets places relative to your eye, in up to 64 windows, each 65,536 times larger than the one before. That is why nothing shakes far from the start point.
 
 ## Zoom: your view and your hand
 

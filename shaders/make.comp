@@ -1,16 +1,30 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: makes one node that a ray asked for, or gives children to one that was fine enough until now. Which of its 64 cells touch the ground of the moon?
+// Makes one node that a ray asked for, or gives children to one that was fine enough until now. Which of its 64 cells touch the surface of the stone?
 // Long waves are nearly straight inside one node: the 64 threads work them out once, together, half a wave each. Only the three shortest are asked for each cell, and the
-// corners of the longer two of them are the same for all cells. So nothing is worked out twice: before 0.1.4 it took about twice as many sums.
+// corners of the longer two of them are the same for all cells. So nothing is worked out twice: before 0.1.4 it took about twice as many sums. The waves that are even longer are
+// known for the whole view: the processor gives their sum, slope and bend at the eye (`waves` in common.glsl).
+// STROKES   what the hand did changes the stone (strokes.glsl)       EDIT   not a wish: a node that is there already is changed (edit.comp made the list)
 #define NODES_W
 #define CONTROL_W
+#define HEAP_W
+#define TAKES
+#ifdef EDIT
+#define STROKES
+#endif
 #include "common.glsl"
 #include "relief.glsl"
+#include "heap.glsl"
 layout(local_size_x = 64) in;
-shared vec4 part[48], some[8], corners[4];
-shared uint mask[2];
-shared vec4 whole;
+shared vec4 part[48], some[25], corners[4];
+shared uint mask[2], first_child;
+#ifdef STROKES
+#include "strokes.glsl"
+#endif
+#ifdef EDIT
+#include "dirty.glsl"
+#include "edit.glsl"
+#endif
 
 vec4 four(uvec3 c, uint k) { return vec4(chance(c, k), chance(c + uvec3(1, 0, 0), k), chance(c + uvec3(0, 1, 0), k), chance(c + uvec3(1, 1, 0), k)); }
 float between(vec4 low, vec4 high, vec3 u) {                                     // the corners of a cube, and a place in it
@@ -19,77 +33,145 @@ float between(vec4 low, vec4 high, vec3 u) {                                    
     return mix(w.x, w.y, u.y);
 }
 vec3 soft(vec3 f) { return f * f * (3.0 - 2.0 * f); }
-// The lower or upper half of one wave at the middle of the node: xyz its slope for each unit, w its height. Both halves together are wave() in relief.glsl.
-vec4 half_wave(uvec3 p, int k, uint upper) {
-    vec3 f = vec3(p & uvec3((1u << k) - 1u)) * exp2(float(-k)), u = soft(f), du = 6.0 * f * (1.0 - f);
-    vec4 v = four((p >> k) + uvec3(0, 0, upper), uint(k));
-    vec2 w = mix(v.xz, v.yw, u.x);
-    float here = mix(w.x, w.y, u.y), part_of = upper == 1u ? u.z : 1.0 - u.z, more = upper == 1u ? du.z : -du.z, size = height_of(k);
-    return vec4(vec3(du.x * mix(v.y - v.x, v.w - v.z, u.y) * part_of, du.y * (w.y - w.x) * part_of, here * more) * exp2(float(-k)), here * part_of) * size;
-}
 
 void main() {
     uint job = gl_WorkGroupID.y * 1024u + gl_WorkGroupID.x, i = gl_LocalInvocationIndex;
+#ifdef EDIT
+    if (job >= control.edits) return;
+    uint at_list = EDITS + (uint(pc.flags & 1) * MOST_EDITS + job) * 4u;
+    uvec4 wished = uvec4(heap[at_list], heap[at_list + 1u], heap[at_list + 2u], heap[at_list + 3u]);
+    uint node = node_of(wished);
+#else
     if (job >= control.make_count) return;
-    uvec4 w = wish[job < control.make_first ? job : WISH_PART + job - control.make_first];
-    uint node = node_of(w.w);
+    uvec4 wished = wish[job < control.make_first ? job : WISH_PART + job - control.make_first];
+    uint node = node_of(wished);
     if (job >= control.make_most) { if (i == 0u) nodes[node].z -= 1u; return; }  // no time for it now: ASKED is NEW again, SPLIT is LAST again
-    int size = shift_of(w.w);                                                    // 2^size units wide, its cells 2^cell
-    if (size == 0) size = 32;                                                    // the whole cube
-    int cell = size - 2;
-    uvec3 corner = size == 32 ? uvec3(0u) : w.xyz >> size << size;
+#endif
+    int size = size_of(wished), window = window_of(wished), cell = size - 2;     // 2^size steps wide, its cells 2^cell
+    ivec4 eye_here = HERE.eyes[window];
+    int e = eye_here.w;
+    vec4 up_here = HERE.windows[window].up, body = HERE.windows[window].body, away = HERE.windows[window].away;
+    int longest = int(body.z);
+    uint salt = uint(HERE.salt.x) + uint(e);
+    uvec3 corner = wished.xyz >> size << size;
+    Long from = long_of(window, corner);
+
+    // Where is it, seen from the eye? And from which wave on is the sum at the eye good enough for it?
+    float c = exp2(float(cell));
     uvec3 middle = corner + (1u << (size - 1));
+    vec3 to = (size > 24 ? vec3(middle) - vec3(uvec3(eye_here.xyz)) : vec3(ivec3(middle - uvec3(eye_here.xyz)))) - HERE.windows[window].rest.xyz;
+    float far = length(to);
+    int K = clamp(int(ceil(log2(max(far + 3.5 * c, 2.0 * c)))) + 10, FIRST_LONG, FIRST_LONG + TABLE - 1), row = (K - FIRST_LONG) * 3;
 
     // First the long waves, down to four times the size of the node, and the corners of the two waves around the size of the node.
     if (i < 48u) {
-        int k = LONGEST - int(i >> 1);
-        part[i] = k >= size + 2 ? half_wave(middle, k, i & 1u) : vec4(0.0);
+        int k = K - 1 - int(i >> 1);
+        vec4 one = vec4(0.0);
+        if (k >= size + 2 && k <= longest) {                                    // the lower or upper half of one wave at the middle of the node
+            vec3 f = inside_cube(from, k) + exp2(float(size - 1 - k)), u = soft(f), du = 6.0 * f * (1.0 - f);
+            uint upper = i & 1u;
+            vec4 v = four(cube_of(from, k) + uvec3(0, 0, upper), uint(k) + salt);
+            vec2 w = mix(v.xz, v.yw, u.x);
+            float here = mix(w.x, w.y, u.y), part_of = upper == 1u ? u.z : 1.0 - u.z, more = upper == 1u ? du.z : -du.z;
+            one = vec4(vec3(du.x * mix(v.y - v.x, v.w - v.z, u.y) * part_of, du.y * (w.y - w.x) * part_of, here * more) * exp2(float(-k)), here * part_of) * height_of(k, e);
+        }
+        part[i] = one;
     } else if (i < 52u) {
         int k = cell + (i < 50u ? 2 : 3);
-        corners[i - 48u] = k <= LONGEST ? four((corner >> k) + uvec3(0, 0, i & 1u), uint(k)) : vec4(0.0);
+        corners[i - 48u] = k <= longest ? four(cube_of(from, k) + uvec3(0, 0, i & 1u), uint(k) + salt) : vec4(0.0);
     }
     if (i < 2u) mask[i] = 0u;
     barrier();
+#ifdef STROKES
+    if (i < 25u) {                                                               // some[j]: all waves from the j-th on. A stroke has only those that are shorter than it is wide
+        vec4 sum = vec4(0.0);
+        for (uint j = i * 2u; j < 48u; j++) sum += part[j];
+        some[i] = sum;
+    }
+    collect(i, window, to, c, size);
+    barrier();
+    vec4 whole = some[0];
+#else
     if (i < 8u) {
         vec4 sum = part[i];
         for (uint j = i + 8u; j < 48u; j += 8u) sum += part[j];
         some[i] = sum;
     }
     barrier();
-    if (i == 0u) whole = some[0] + some[1] + some[2] + some[3] + some[4] + some[5] + some[6] + some[7];
-    barrier();
+    vec4 whole = some[0] + some[1] + some[2] + some[3] + some[4] + some[5] + some[6] + some[7];
+#endif
 
-    vec3 eye = vec3(ivec3(cameras[pc.now].eye.xyz - ivec3(MIDDLE)));             // from the middle of the moon to the eye
-    float eye_far = length(eye);
-    float c = float(1u << cell);
     uvec3 which = uvec3(i & 3u, i >> 2 & 3u, i >> 4);
-    vec3 off = (vec3(which) - 1.5) * c;                     // from the middle of the node to the middle of the cell
-    uvec3 at = uvec3(cameras[pc.now].eye.xyz);
-    vec3 to = size > 24 ? vec3(middle) - vec3(at) : vec3(ivec3(middle - at)), r = to + off;
-    float up = (2.0 * dot(eye, r) + dot(r, r)) / (length(eye + r) + eye_far);     // how much higher than the eye, without large numbers
-    float ground = whole.w + dot(whole.xyz, off);
-    if (cell + 1 <= LONGEST) {                                                   // the shortest wave: two cells long
-        uvec3 at_corner = (corner >> (cell + 1)) + (which >> 1);
-        uint k = uint(cell + 1);
-        ground += between(four(at_corner, k), four(at_corner + uvec3(0, 0, 1), k), soft((vec3(which & 1u) + 0.5) * 0.5)) * height_of(cell + 1);
+    vec3 off = (vec3(which) - 1.5) * c, r = to + off;       // from the middle of the node to the middle of the cell, and from the eye
+    float up = (2.0 * dot(up_here.xyz, r) + dot(r, r) * up_here.w) / (length(up_here.xyz + r * up_here.w) + 1.0);     // how much higher than the eye, without large numbers
+    vec4 table = HERE.windows[window].waves[row], bend_a = HERE.windows[window].waves[row + 1], bend_b = HERE.windows[window].waves[row + 2];
+    float near_waves[4];                                                         // the sum of the shortest one, two, three waves, and of those with the long ones of this node
+    near_waves[0] = 0.0;
+    if (cell + 1 <= longest) {                                                   // the shortest wave: two cells long
+        uvec3 at_corner = cube_of(from, cell + 1) + (which >> 1);
+        uint k = uint(cell + 1) + salt;
+        near_waves[0] = between(four(at_corner, k), four(at_corner + uvec3(0, 0, 1), k), soft((vec3(which & 1u) + 0.5) * 0.5)) * height_of(cell + 1, e);
     }
-    if (cell + 2 <= LONGEST) ground += between(corners[0], corners[1], soft((vec3(which) + 0.5) * 0.25)) * height_of(cell + 2);
-    if (cell + 3 <= LONGEST) ground += between(corners[2], corners[3], soft((vec3((corner >> cell & 7u) + which) + 0.5) * 0.125)) * height_of(cell + 3);
-    int shortest = max(cell + 1, 1);
-    float left = height_left(min(shortest, LONGEST + 1)) + 1.2 * c + 0.75;        // shorter waves, the corners of the cell, and rounding
-    float high = up + pc.a - ground;                                              // pc.a: height of the eye above the smooth ball
+    near_waves[1] = near_waves[0] + between(corners[0], corners[1], soft((vec3(which) + 0.5) * 0.25)) * height_of(cell + 2, e);
+    near_waves[2] = near_waves[1] + between(corners[2], corners[3], soft((vec3((from.lo >> cell & 7u) + which) + 0.5) * 0.125)) * height_of(cell + 3, e);
+    near_waves[3] = near_waves[2] + whole.w + dot(whole.xyz, off);
+    float bent = 0.5 * dot(bend_a.xyz * r, r) + bend_a.w * r.x * r.y + bend_b.x * r.x * r.z + bend_b.y * r.y * r.z;
+    float high = table.w + up - (dot(table.xyz, r) + bent) - near_waves[3];
+    vec3 straight = unit_of(up_here.xyz + to * up_here.w), lean = whole.xyz + table.xyz + vec3(bend_a.x * to.x + bend_a.w * to.y + bend_b.x * to.z, bend_a.w * to.x + bend_a.y * to.y + bend_b.y * to.z,
+                                                                                               bend_b.x * to.x + bend_b.y * to.y + bend_a.z * to.z);
+    float left = height_left(min(cell + 1, longest + 1), e) + max(1.2, 0.9 * length(straight - lean) + 0.15) * c + 0.75;       // shorter waves, the corners of the cell, and rounding
+    vec3 there = straight - lean;                            // which way the surface looks. Only waves that are long here: ray.comp adds the others
+#ifdef STROKES
+    bool by_hand = false;
+    vec3 way = there;
+    high = strokes_at(i, window, r, off, c, cell, K, row, near_waves, high, way, by_hand);
+    if (small_at(i, high, left)) atomicOr(mask[i >> 5], 1u << (i & 31u));
+    if (all(lessThan(which - 1u, uvec3(2u)))) centre[which.x - 1u | which.y - 1u << 1 | which.z - 1u << 2] = vec4(unit_of(way), by_hand ? 1.0 : 0.0);
+#endif
     if (abs(high) < left) atomicOr(mask[i >> 5], 1u << (i & 31u));
+    // The other ball: far away. No wave of it is as large as a pixel.
+    float beside = 1e30;
+    if (body.y < 8e9) {
+        beside = body.y + (dot(r, r) * away.w - 2.0 * dot(away.xyz, r)) / (length(r * away.w - away.xyz) + 1.0);
+        if (abs(beside) < 1.2 * c + 0.75) atomicOr(mask[i >> 5], 1u << (i & 31u));
+    }
+#ifdef EDIT
+    if (i < 2u) touched[i] = 0u;
+    barrier();
+    if (near_new(window, r, 0.5 * c)) atomicOr(touched[i >> 5], 1u << (i & 31u));
+#endif
     barrier();
 
+    uint many = uint(bitCount(mask[0]) + bitCount(mask[1]));
     if (i == 0u) {
-        float nearest = max(length(to) - 4.0 * c - pc.reach, 0.0);
-        uint many = uint(bitCount(mask[0]) + bitCount(mask[1])), state = LAST;
-        if (many > 0u && cell > 0 && c - 1.0 >= cameras[pc.now].ahead.w * pc.fine * nearest) {
-            uint first = atomicAdd(control.nodes_used, many);
-            if (first + many <= uint(nodes.length())) state = first;
-            else control.nodes_full = 1u;
+        // Whose stone is it? The nearer of the two balls.
+        uint shade = HERE.salt.z == 1 ? SHADE_SUN : 0u;
+        float to_other = body.y < 8e9 ? abs(body.y + (dot(to, to) * away.w - 2.0 * dot(away.xyz, to)) / (length(to * away.w - away.xyz) + 1.0)) : 1e30;
+        if (to_other < abs(body.x + (2.0 * dot(up_here.xyz, to) + dot(to, to) * up_here.w) / (length(up_here.xyz + to * up_here.w) + 1.0))) { there = to * away.w - away.xyz; shade = SHADE_SUN - shade; }
+#ifdef STROKES
+        else {
+            vec4 sum = vec4(0.0);
+            for (int k = 0; k < 8; k++) sum += centre[k];
+            if (sum.w > 3.5 && dot(sum.xyz, sum.xyz) > 0.01) { there = sum.xyz; shade = shade == 0u ? SHADE_HAND : shade; }
+            else if (shade == 0u && (runs_here > 0u || HERE.salt.w > 0 || (small_adds[0] | small_adds[1] | small_carves[0] | small_carves[1]) != 0u)) shade = SHADE_NEAR;
         }
-        nodes[node] = uvec4(mask[0], mask[1], state, pack_look(normalize(normalize(eye + to) - whole.xyz), 0u));       // only waves that are long here: ray.comp adds the others
+        float fine = shade == 0u ? pc.fine : 1.0;                               // here the rule alone does not know where the surface is
+#else
+        float fine = pc.fine;
+#endif
+        uint looks = pack_look(unit_of(there), shade) | stamp();
+        bool deeper = cell > 0 && c - 1.0 >= cameras[pc.now].ahead.w * fine * max(far - 4.0 * c - pc.reach, 0.0);        // cells larger than a pixel: they need children
+#ifdef EDIT
+        change(node, window, c, cell, corner, looks, deeper);
+#else
+        first_child = 0u;
+        if (many > 0u && deeper) first_child = take_group(many);
+        nodes[node] = uvec4(mask[0], mask[1], first_child != 0u ? first_child : LAST, looks);
         atomicAdd(control.made, 1u);
+#endif
     }
+    barrier();
+#ifndef EDIT
+    if (first_child != 0u && i < many) nodes[first_child + i] = uvec4(0u, 0u, NEW, stamp());        // nobody has worked them out yet
+#endif
 }

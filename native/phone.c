@@ -17,7 +17,7 @@
 #include <unistd.h>
 
 void *gpu_window;
-extern char make_programs[512], make_files[512];
+extern char make_programs[512], make_files[512], gpu_files[512];
 
 static atomic_bool stop_now;
 static pthread_t thread;
@@ -31,6 +31,7 @@ static int wanted;                                                 // which wish
 
 void step(const char *what, const char *name);
 bool walk_wanted(void);                                           // native/walk.c
+bool play_wanted(void);                                           // native/play.c
 bool k_stopped(void) { return atomic_load(&stop_now); }
 double k_float(uint32_t w) { float f; memcpy(&f, &w, 4); return f; }
 double k_ask(int32_t what) {
@@ -93,8 +94,10 @@ void step(const char *what, const char *name) {
 void k_keep(Bytes text) {
     if (!notes) return;
     size_t n = text.len < NOTE - REPORT_AT - 1 ? (size_t)text.len : NOTE - REPORT_AT - 1;
+    pthread_mutex_lock(&lock);
     memcpy(notes + REPORT_AT, text.data, n);
     notes[REPORT_AT + n] = 0;
+    pthread_mutex_unlock(&lock);
 }
 
 static void *work(void *nothing) {
@@ -106,7 +109,7 @@ static void *work(void *nothing) {
     open_notes();
     if (notes) memset(notes, 0, NOTE);
     step("getting", "ready");
-    int how = walk_wanted() ? walk_about() : check();
+    int how = play_wanted() ? kosmos_play() : walk_wanted() ? walk_about() : check();
     if (notes) memset(notes, 0, NOTE);
     gs_i64 n = 0;
     const uint8_t *text = check_report(&n);
@@ -145,6 +148,7 @@ JAVA(void, begin)(JNIEnv *env, jclass c, jobject surface, jstring programs, jstr
     const char *p = (*env)->GetStringUTFChars(env, programs, NULL), *f = (*env)->GetStringUTFChars(env, files, NULL);
     snprintf(make_programs, sizeof make_programs, "%s", p);
     snprintf(make_files, sizeof make_files, "%s", f);
+    snprintf(gpu_files, sizeof gpu_files, "%s", f);
     (*env)->ReleaseStringUTFChars(env, programs, p);
     (*env)->ReleaseStringUTFChars(env, files, f);
     pthread_mutex_lock(&lock);
@@ -176,10 +180,10 @@ JAVA(void, stop)(JNIEnv *env, jclass c) {
 }
 JAVA(jint, state)(JNIEnv *env, jclass c) { (void)env; (void)c; pthread_mutex_lock(&lock); int s = state; pthread_mutex_unlock(&lock); return s; }
 JAVA(jint, wanted)(JNIEnv *env, jclass c) { (void)env; (void)c; pthread_mutex_lock(&lock); int w = wanted; pthread_mutex_unlock(&lock); return w; }
-JAVA(jstring, text)(JNIEnv *env, jclass c, jint which) {             // 0: title, 1: words, 2: report
+JAVA(jstring, text)(JNIEnv *env, jclass c, jint which) {             // 0: title, 1: words, 2: report, 3: the report as far as it is, while it still runs
     (void)c;
     pthread_mutex_lock(&lock);
-    jstring s = (*env)->NewStringUTF(env, which == 0 ? title : which == 1 ? words : report ? report : "");
+    jstring s = (*env)->NewStringUTF(env, which == 0 ? title : which == 1 ? words : which == 3 ? (notes ? notes + REPORT_AT : "") : report ? report : "");
     pthread_mutex_unlock(&lock);
     return s;
 }

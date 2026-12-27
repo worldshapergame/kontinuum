@@ -4,6 +4,8 @@
   phone.py on                 starts the phone (needs Linux with /dev/kvm, 3 GB of memory, 3 GB in the temporary folder). It ends by itself 20 minutes after its last use
   phone.py check [folder]     installs build/kontinuum-check-emulator.apk, runs the whole check, takes pictures on the way and saves the report
   phone.py leave              starts the check, goes to the home screen in the middle, comes back, and starts it again
+  phone.py play [folder]      the endless stone: goes in and out, carves, adds, leaves, opens it again. Takes pictures on the way, and looks at the file and at the report
+  phone.py walk [folder]      walk mode: the stick, looking around, going up. Takes pictures on the way
   phone.py off                ends the phone and deletes everything about it
 
 Its graphics chip is made of software, so the speeds say nothing about a real phone.
@@ -192,11 +194,33 @@ class Device:
         a, b, c, d = map(int, found.groups())
         self.shell(f'input tap {(a + c) // 2} {(b + d) // 2}')
 
-    def begin(self):
+    def begin(self, *buttons):
+        """The app as on the first day, and the way to one of its parts."""
         self.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
         self.shell(f'pm clear {APP}; logcat -c; am start -W -n {APP}/.CheckActivity')
-        time.sleep(2)
-        self.tap('Start the check')
+        time.sleep(1)
+        for words in buttons:
+            self.tap(words)
+
+    # Places on the screen as Pad.java and KosmosPad.java have them: in 360ths of its width, from the left or the right, and from below.
+    def at(self, x, below):
+        return round((x if x >= 0 else 360 + x) * 2), round(1600 - below * 2)
+
+    def swipe(self, x0, y0, x1, y1, ms):
+        """0 to 1, from the upper left."""
+        self.shell(f'input swipe {x0 * 720:.0f} {y0 * 1600:.0f} {x1 * 720:.0f} {y1 * 1600:.0f} {ms}')
+
+    def hold(self, x, below, ms):
+        a, b = self.at(x, below)
+        self.shell(f'input swipe {a} {b} {a + 2} {b} {ms}')
+
+    def press(self, x, below):
+        a, b = self.at(x, below)
+        self.shell(f'input tap {a} {b}')
+
+    def words(self):
+        self.shell('uiautomator dump /sdcard/ui.xml')
+        return [w for w in re.findall(r'text="([^"]*)"', self.shell('cat /sdcard/ui.xml')) if w]
 
 
 def device():
@@ -206,11 +230,11 @@ def device():
     return Device(now['serial'], now['port'])
 
 
-def wait(phone, words, seconds):
+def wait(phone, words, seconds, times=1):
     end = time.time() + seconds
     while time.time() < end:
         said = phone.log()
-        if words in said:
+        if said.count(words) >= times:
             return said
         if re.search(r'Fatal signal.*kontinuum\)|FATAL EXCEPTION[\s\S]{0,300}kontinuum', said):        # not when only the Bluetooth of the virtual phone crashes
             raise RuntimeError(said[-6000:])
@@ -221,7 +245,7 @@ def wait(phone, words, seconds):
 def check(folder):
     phone = device()
     folder.mkdir(parents=True, exist_ok=True)
-    phone.begin()
+    phone.begin('Check this phone', 'Start the check')
     for i, words in enumerate(('1 of 5', '3 of 5', '5 of 5')):
         wait(phone, words, 400)
         time.sleep(6)
@@ -244,7 +268,7 @@ def check(folder):
 
 def leave():
     phone = device()
-    phone.begin()
+    phone.begin('Check this phone', 'Start the check')
     wait(phone, '1 of 5', 100)
     time.sleep(3)
     phone.shell('input keyevent HOME')
@@ -256,6 +280,77 @@ def leave():
     wait(phone, '1 of 5', 100)
     print('interrupted, came back, and started again: fine')
     phone.shell(f'am force-stop {APP}')
+
+
+PLUS, MINUS, CARVE, ADD = (-87, 89), (-87, 37), (-87, 153), (-35, 153)            # where Pad.java and KosmosPad.java have the middle of them
+
+
+def play(folder):
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+    phone.begin()
+    phone.shot(folder / '0-first-page.png')
+    phone.tap('Begin')
+    wait(phone, 'test Kosmos', 90, 2)          # once when it begins to open, once when the stone is there
+    time.sleep(6)
+    phone.shot(folder / '1-ground.png')
+    phone.hold(*PLUS, 6000)
+    time.sleep(3)
+    phone.shot(folder / '2-closer.png')
+    phone.press(*CARVE)
+    phone.swipe(0.25, 0.45, 0.7, 0.55, 3000)
+    phone.press(*ADD)
+    phone.swipe(0.3, 0.65, 0.6, 0.72, 3000)
+    phone.press(*ADD)                                                           # puts it away
+    time.sleep(4)
+    phone.shot(folder / '3-carved.png')
+    phone.tap('Back')
+    said = wait(phone, 'finished with 2', 60)
+    time.sleep(1)
+    phone.shot(folder / '4-first-page.png')
+    size = next((w for w in phone.words() if w.startswith('Kosmos 1')), 'NO KOSMOS IS THERE')
+    print('the button of the first page:', size)
+    phone.shell(f'am force-stop {APP}; logcat -c; am start -W -n {APP}/.CheckActivity')       # as if it had been closed for a day
+    time.sleep(1)
+    phone.tap(size)
+    wait(phone, 'test Kosmos', 90, 2)
+    time.sleep(6)
+    phone.shot(folder / '5-opened-again.png')
+    phone.hold(*MINUS, 12000)
+    time.sleep(3)
+    phone.shot(folder / '6-far-out.png')
+    phone.shell('input keyevent HOME')                                          # a call, or the person looks at something else
+    wait(phone, 'finished with 2', 60)
+    phone.shell(f'logcat -c; am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {APP}/.CheckActivity')          # a tap on its icon
+    wait(phone, 'test Kosmos', 90, 2)
+    time.sleep(6)
+    phone.press(-42, 745)                                                       # the numbers
+    time.sleep(3)
+    phone.shot(folder / '7-numbers.png')
+    phone.shell('input keyevent BACK')
+    wait(phone, 'finished with 2', 60)
+    time.sleep(1)
+    print('\n'.join(re.findall(r'(?:FATAL|VUID|Fatal).*', phone.log())) or 'no crash')
+    phone.shell(f'am force-stop {APP}')
+
+
+def walk(folder):
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+    phone.begin('Walk around')
+    wait(phone, 'test Walk', 60)
+    time.sleep(15)
+    phone.shot(folder / 'walk-1.png')
+    a, b = phone.at(62, 62)
+    phone.shell(f'input swipe {a} {b} {a} {b - 60} 5000')
+    phone.swipe(0.3, 0.3, 0.7, 0.35, 1500)
+    phone.shot(folder / 'walk-2.png')
+    phone.hold(-35, 89, 4000)
+    time.sleep(2)
+    phone.shot(folder / 'walk-3.png')
+    phone.tap('Back')
+    wait(phone, 'finished with 2', 60)
+    print('walk mode came and went')
 
 
 if __name__ == '__main__':
@@ -270,5 +365,9 @@ if __name__ == '__main__':
         check(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
     elif args == ['leave']:
         leave()
+    elif args[:1] == ['play']:
+        play(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
+    elif args[:1] == ['walk']:
+        walk(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
     else:
         sys.exit(__doc__)

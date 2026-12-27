@@ -2,7 +2,7 @@
 
 New in version 0.1.3, steering repaired in 0.1.5, gentler speed since 0.1.6 and again since 0.1.7. You move through the stone, and no test runs. It is a small extra of Stage 0, not Stage 1.
 
-**Start it:** open the app and tap **Walk around**. The button is under "Copy report", and on the first page when there is no report yet. "Back" at the top left ends it.
+**Start it:** open the app and tap **Walk around**, under "From Stage 0" on the first page. "Back" at the top left ends it. For the endless stone, tap **Begin** instead: [it has the same stick, and more](13-ENDLESS-STONE.md).
 
 ## The controls
 
@@ -52,7 +52,7 @@ The knob stops at the ring, as in Trivox, but your finger may go on.
 - **The sun comes along,** so it never gets dark.
 - **Hills are up to about 1.5 km high.** Hold ▲ for some seconds before you go fast, or you race through the inside of them.
 - **The highest place is 98 km up.** The cube that holds the stone ends there.
-- **The finest detail is half a millimetre.** Endless zoom is Stage 1.
+- **The finest detail is half a millimetre.** [The endless stone](13-ENDLESS-STONE.md) has no such limit.
 - **A short stop now and then.** The memory for the stone holds 128 MB. When it is nearly full, the stone is made anew around you, usually in about a quarter of a second.
 
 ## What changed in 0.1.8
@@ -72,4 +72,4 @@ The knob stops at the ring, as in Trivox, but your finger may go on.
 - **The stick follows the camera.** Until 0.1.4, forward was a fixed direction of the world, and turning the camera did not change your way. That was my mistake: the stick was never turned with the camera.
 - **The speed goes on growing beyond the ring.** Until 0.1.4 the distance counted only up to the ring.
 
-The code: `src/walk.goose`, `native/walk.c`, `android/java/WalkActivity.java`.
+The code: `src/walk.goose`, `native/walk.c`, `android/java/WalkActivity.java`, and `Pad.java` for the stick and the keys, which the endless stone uses, too.

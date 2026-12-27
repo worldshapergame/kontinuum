@@ -10,8 +10,8 @@ void main() {
     float low = -12.0e6, high = 12.0e6;
     for (int i = 0; i < 40; i++) {
         float h = (low + high) * 0.5, ground = 0.0;
-        uvec3 p = uvec3(cameras[pc.now].eye.xyz) + uvec3(ivec3(floor(up * h + cameras[pc.now].ahead.xyz * (pc.reach * float(gl_WorkGroupID.x)))));
-        for (int k = LONGEST; k >= 1; k--) ground += wave(p, vec3(0.0), k).w;
+        uvec3 p = uvec3(HERE.eyes[0].xyz) + uvec3(ivec3(floor(up * h + cameras[pc.now].ahead.xyz * (pc.reach * float(gl_WorkGroupID.x)))));
+        for (int k = int(HERE.windows[0].body.z); k >= 1; k--) ground += wave(long_of(0, p), k, HERE.eyes[0].w, uint(HERE.salt.x)).w;
         if (h > ground) high = h; else low = h;
     }
     told[1024u + gl_WorkGroupID.x] = floatBitsToUint(high);

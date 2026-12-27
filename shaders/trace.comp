@@ -15,6 +15,7 @@
 #define TOLD_W
 #include "walk.glsl"
 #include "relief.glsl"
+#include "closer.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 
 void main() {
@@ -33,13 +34,13 @@ void main() {
     }
 #endif
     int i = place(pixel);
-    Found f = Found(SKY, 0u, false, 0, 0, 0);
-    if (!sky) f = walk(uvec3(c.eye.xyz), d, start, 0.0, size * pc.fine, 30);
+    Found f = NOTHING;
+    if (!sky) f = look_out(d, start > 0.0 ? log2(start) : -1.0, size * pc.fine, last_for(d, size));
     if ((pc.flags & 128) != 0 && f.t < 1e29) {
-        float cell = float(1u << f.shift), off;
-        if (cell < 8.0 * size * f.t) f.look = on_ground(uvec3(c.eye.xyz), pc.reach, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
+        float cell = exp2(float(f.shift)), off;
+        if (cell < 8.0 * size * f.t && (f.look >> 22 & 7u) != SHADE_SUN) f.look = on_ground(f.w, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
     }
-    far[pc.at_now + i] = f.t;
+    far[pc.at_now + i] = f.t > 1e29 ? SKY : f.t * exp2(16.0 * float(min(f.w, 4)));
     look[pc.at_now + i] = f.look;
 #ifdef TELL
     float other = far[pc.at_before + i];                                        // the same picture, traced from zero

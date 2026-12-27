@@ -1,15 +1,18 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0, the new way, 2 of 4: every pixel takes the point that came to it. Where none came: a crack one pixel wide takes from its neighbours, the sky stays sky,
+// The new way, 2 of 4: every pixel takes the point that came to it. Where none came: a crack one pixel wide takes from its neighbours, the sky stays sky,
 // and the rest is a hole. A hole shows what is known beside it until a ray was there, so nothing is ever empty.
 // Then the list of rays: holes first, then what is only nearly right, then some old pixels in turn. pc.holes, pc.poor, pc.check say how many.
-// flags 16: there is no picture before, everything is a hole. flags 256: in holes, only every second pixel gets a ray.
+// flags 128, the endless stone: when time is short, one ray may stand for all new pixels in a square of 2 x 2. The others show the same for a moment and wait for their own.
+// flags 16: there is no picture before, everything is a hole. Where the hand has just changed the stone, the old points are holes, too, and its light and shadow are asked again.
+// flags 2048, Stage 0: a crack is filled by the rule of the ground (fill.comp). flags 256: and in holes, only every second pixel gets a ray, and the others are filled.
 #define SEEN_W
 #define CONTROL_W
 #define LIST_W
 #include "common.glsl"
+#include "dirty.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
-shared uint many, load, lent, holes, poor, cracks, checks, first, light[2], mine[64], fills, first_fill, mine_fill[64];
+shared uint many, load, lent, holes, poor, cracks, checks, first, squares, light[2], mine[64], fills, first_fill, mine_fill[64];
 
 uint claim(ivec2 p) { return any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height ? NOBODY : blocks[place(p)]; }
 ivec2 source(ivec2 pixel, uint w) { return usual(pixel) + ivec2(w & 255u, w >> 8 & 255u) - 128; }
@@ -26,20 +29,46 @@ uvec2 lost_between(ivec2 pixel, ivec2 one, ivec2 two) {
     if (m == one || m == two || any(lessThan(m, ivec2(0))) || m.x >= pc.was_width || m.y >= pc.was_height) return uvec2(0u);
     uvec2 s = seen[pc.at_before + place_in(m, pc.was_width)];
     vec3 p = carry(cameras[pc.now], m, s.x);
-    vec2 inside = p.xy / max(p.z, 1.0) - vec2(pixel);
-    bool good = (s.y & (EMPTY | GUESS)) == 0u && p.z >= 2.0 && all(lessThan(abs(inside - 0.5), vec2(1.0)));
-    return good ? uvec2(pack_where(p.z, inside), s.y) : uvec2(0u);
+    vec2 inside = p.xy - vec2(pixel);
+    bool good = (s.y & (EMPTY | GUESS)) == 0u && p.z >= 0.0 && all(lessThan(abs(inside - 0.5), vec2(1.0)));
+    return good ? uvec2(pack_where(p.z, inside, 0.5), s.y) : uvec2(0u);
 }
 bool other_light(ivec2 old, uint than) {      // does this old pixel see stone with the other light?
     if (any(lessThan(old, ivec2(0))) || old.x >= pc.was_width || old.y >= pc.was_height) return false;
     uint o = seen[pc.at_before + place_in(old, pc.was_width)].y;
     return (o & (EMPTY | GUESS)) == 0u && ((o ^ than) & LIT) != 0u;
 }
+// What did the newest strokes do to the thing that this pixel sees? 1: it is not there any more, or something new stands before it. 2: its light may be another one.
+int changed(vec3 d, float deep, bool sky) {
+    int what = 0;
+    vec3 sun = vec3(pc.a, pc.b, pc.c);
+    float far = sky ? 1e18 : exp2(min(deep, 60.0)), one = HERE.count.x > 0 ? cameras[pc.now].ahead.w * 2.0 : 0.0;
+    vec3 p = d * far;
+    for (int k = 0; k < HERE.strokes.x; k++) {
+        vec4 a = HERE.dirty[k * 2], b = HERE.dirty[k * 2 + 1];
+        float wide = a.w * 1.06 + 2.0;
+        vec3 m = (a.xyz + b.xyz) * 0.5;
+        float half_of = length(b.xyz - a.xyz) * 0.5, t = clamp(dot(m, d) / dot(d, d), 0.0, far);
+        if (b.w > 0.5) {                                                        // new stone: anywhere between the eye and what it saw
+            if (length(m - d * t) - half_of < wide + one * t) {                 // near: look closely
+                for (int i = 0; i < 8; i++) {
+                    vec3 c = mix(a.xyz, b.xyz, float(i) / 7.0);
+                    float u = clamp(dot(c, d) / dot(d, d), 0.0, far);
+                    if (length(c - d * u) < wide + one * u) return 1;
+                }
+            }
+        } else if (!sky && to_dirty(k, p) < 0.06 * a.w + one * far + 2.0) return 1;
+        if (sky) continue;
+        float s = max(dot(m - p, sun), 0.0);
+        if (length(m - p - sun * s) - half_of < wide + one * far && s > 0.0) what = 2;
+    }
+    return what;
+}
 
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     uint me = gl_LocalInvocationIndex;
-    if (me == 0u) { many = load = lent = holes = poor = cracks = checks = fills = 0u; light[0] = light[1] = 0u; }
+    if (me == 0u) { many = load = lent = holes = poor = cracks = checks = squares = fills = 0u; light[0] = light[1] = 0u; }
     barrier();
 
     uvec2 s = uvec2(0u, EMPTY | GUESS | UNLIT);
@@ -52,7 +81,7 @@ void main() {
         if (w != NOBODY) {
             s = old_of(pixel, w, p);
             from = source(pixel, w);
-            s.x = pack_where(p.z, p.xy / p.z - vec2(pixel));
+            s.x = pack_where(p.z, p.xy - vec2(pixel), float(mixed(uvec3(pixel, pc.turn * 2 + 1)) & 0xffffu) / 65536.0);
         } else {
             uint l = claim(pixel - ivec2(1, 0)), r = claim(pixel + ivec2(1, 0)), u = claim(pixel - ivec2(0, 1)), d = claim(pixel + ivec2(0, 1));
             bool row = l != NOBODY && r != NOBODY, column = u != NOBODY && d != NOBODY;
@@ -66,8 +95,8 @@ void main() {
             else if (crack) {                                                        // the farther of the two: what comes into sight was behind
                 ivec2 beside = row ? ivec2(l > r ? -1 : 1, 0) : ivec2(0, u > d ? -1 : 1);
                 s = old_of(pixel + beside, row ? max(l, r) : max(u, d), p);
-                s = uvec2(pack_where(p.z, vec2(0.5)), s.y | POOR | LENT);       // only if fill.comp finds no ground between the two
-                fill = true;
+                s = uvec2(pack_where(p.z, vec2(0.5), 0.5), s.y | POOR | LENT);       // with fill.comp only if that finds no ground between the two
+                fill = (pc.flags & 2048) != 0;
             } else {
                 Camera c = cameras[pc.now];
                 vec3 q = vec3(vec2(pixel) + 0.5, 1.0), o = vec3(dot(c.back[0].xyz, q), dot(c.back[1].xyz, q), dot(c.back[2].xyz, q));
@@ -76,14 +105,20 @@ void main() {
                 s = seen[pc.at_before + place_in(old, pc.was_width)];
                 bool sky = (s.y & (EMPTY | GUESS)) == EMPTY && all(greaterThanEqual(at, vec2(0.0))) && all(lessThan(at, vec2(most + 1)));
                 fill = !sky && (pc.flags & 256) != 0 && (pixel.x + pixel.y + pc.turn & 1) == 0 && pixel.x > 0 && pixel.x < pc.width - 1;        // every second one gets no ray but what is between its neighbours
-                if (!sky) { hole = true; s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT); }
+                if (!sky) { hole = true; s = uvec2(pack_where(deep_of(s.x) + c.back[0].w, vec2(0.5), 0.5), s.y | GUESS | UNLIT); }
             }
+        }
+        if (HERE.strokes.x > 0 && !hole) {
+            bool sky = (s.y & EMPTY) != 0u;
+            int what = changed(along(cameras[pc.now], vec2(pixel) + (sky ? vec2(0.5) : inside_of(s.x))), deep_of(s.x), sky);
+            if (what == 1) { hole = true; crack = false; s = uvec2(s.x, s.y | GUESS | UNLIT); }
+            else if (what == 2) s.y |= UNLIT;
         }
     }
 
     // Who gets a ray?
     uint h = mixed(uvec3(pixel, pc.turn)), dice = h & 0xffffu;
-    bool not_yet = !hole && (s.y & (POOR | UNLIT)) != 0u, ray = false;
+    bool not_yet = !hole && (s.y & (POOR | UNLIT)) != 0u, ray = false, four = (pc.flags & 128) != 0;
     uint how = 0u;
     if (fill) mine_fill[atomicAdd(fills, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | across << 21;
     else if (hole) {
@@ -94,7 +129,7 @@ void main() {
         atomicAdd(poor, 1u);
         ray = dice < uint(pc.poor);
         if ((s.y & UNLIT) != 0u) how = 1u << 22;                                // it waits for its light: asks the sun itself
-        else if (crack) how = 1u << 24;                                         // the light is that of its neighbour, one pixel away
+        else if (crack || four && (s.y & LENT) != 0u) how = 1u << 24;           // the light is that of its neighbour, one pixel away
     } else {                                                                    // each pixel once while pc.check_at goes from 0 to 65536
         uint x = uint(pixel.x), y = uint(pixel.y), z = x ^ y;
         uint order = (z & 1u) << 5 | (y & 1u) << 4 | (z >> 1 & 1u) << 3 | (y >> 1 & 1u) << 2 | (z >> 2 & 1u) << 1 | (y >> 2 & 1u);
@@ -110,14 +145,21 @@ void main() {
         how |= borrowed || (h >> 24 & 3u) == 0u ? 1u << 22 : 0u;                // each fourth asks the sun again
     }
     if (crack) atomicAdd(cracks, 1u);
-    if (ray && how == 3u << 22) atomicOr(light[me >> 5], 1u << (me & 31u));
+    if (hole && (ray || four)) atomicOr(light[me >> 5], 1u << (me & 31u));
     barrier();
-    if (ray) {
-        if (how == 3u << 22) {                                                  // one light ray for 2 x 2 new pixels
-            uint corner = me & ~9u, quad = light[me >> 5] >> (corner & 31u) & 0x303u;
-            if (uint(findLSB(quad)) != me - corner) how = 1u << 23;
+    bool leads = false;
+    if (hole && (ray || four)) {                                                // one light ray for 2 x 2 new pixels
+        uint corner = me & ~9u, quad = light[me >> 5] >> (corner & 31u) & 0x303u;
+        leads = uint(findLSB(quad)) == me - corner;
+        if (!leads) how = 1u << 23;
+        if (four) {
+            if (leads) atomicAdd(squares, 1u);
+            ray = leads ? int(dice) < 4 * pc.holes : int(dice) * 3 < 4 * pc.holes - 65536;
+            s.y = ray ? s.y & ~POOR : s.y | POOR;                               // POOR: may be filled by the one that leads (ray.comp)
         }
-        atomicAdd(load, hole ? 2u : 1u);
+    }
+    if (ray) {
+        atomicAdd(load, hole && (leads || !four) ? 2u : 1u);
         mine[atomicAdd(many, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | how;
     }
     barrier();
@@ -141,6 +183,7 @@ void main() {
         }
         if (holes > 0u) atomicAdd(control.holes, holes);
         if (poor > 0u) atomicAdd(control.poor, poor);
+        if (squares > 0u) atomicAdd(control.squares, squares);
         if (cracks > 0u) atomicAdd(control.cracks, cracks);
         if (checks > 0u) atomicAdd(control.checks, checks);
         if (lent > 0u) atomicAdd(control.lent, lent);

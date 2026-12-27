@@ -57,17 +57,21 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 - **It keeps the chip awake.** It tells Android after each picture how long it took. While the chip runs slower than it can, a picture may fill 94 % of its time instead of 84. If the chip is hot, that cannot help, and the app stops trying after half a second.
 - **Since 0.1.8 the ground's own rule fills the pixels that open while you walk.** That costs about a fifth of a ray, by my count. So rays are left for what is truly new.
 - If a picture would come too late for the screen, a few of the newest pixels at the edge wait for the next one.
+- **Since 0.2.0, one ray may stand for up to four new pixels** in the endless stone, when there is no time for one each. The other three wait for their own ray and show the same until then. This came out of a long test: while running and turning at once, 46 of 100 pictures were late. Now 0 are ([numbers](13-ENDLESS-STONE.md#how-it-holds-120)).
+- **It also counts the light rays before it sends them,** and new places outside the screen wait when those on it need the time.
 
 **3. Least noticed first.** Fast-moving areas, dark areas, far things and the edge of the screen lose detail first. What you hold or look at loses it last.
 
 **4. Watches the heat.** Android can say how close the phone is to slowing down. We lower detail gently before that happens.
+
+**Built in 0.2.0.** Android's number is 1 when the phone begins to slow down. Above 0.9 the goal for a picture falls slowly from 7.0 to 5.5 ms, so the chip rests longer between two pictures. Below 0.8 it rises again.
 
 ## What it may lower
 
 | Part | Best | Lowest |
 | --- | --- | --- |
 | Voxel size on screen | 1 pixel | 4 pixels |
-| Picture size before enlarging | 0.4 of the screen's width | 0.3. It was 0.2 until 0.1.3 |
+| Picture size before enlarging | 0.4 of the screen's width | 0.3. It was 0.2 until 0.1.3. In the endless stone 0.26 while you move fast, and 0.21 while more than half of the picture is new each time |
 | Old pixels that are looked at again in each picture | 4 of 100 | 4 of 1,000 |
 | Light blocks | 1 pixel | 16 pixels |
 | Fully worked out solids | as many as fit | about 100 nearest you |

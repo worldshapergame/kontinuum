@@ -1,47 +1,48 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: small work for one thread, between the large ones. flags 1: start a new tree. flags 4: groups for the wishes, and the numbers of this picture
-// for the processor. flags 8: begin a picture: empty lists, and the nodes around the eye.
+// Small work for one thread, between the large ones. flags 1: start a new tree. flags 4: groups for the wishes, and the numbers of this picture
+// for the processor. flags 8: begin a picture: empty lists.
 #define NODES_W
 #define CONTROL_W
 #define WISH_W
 #define TOLD_W
 #include "common.glsl"
+#include "heap.glsl"
 layout(local_size_x = 1) in;
 void main() {
-    if ((pc.flags & 1) != 0) {                                                  // node 0 is the whole cube; it is the first wish
-        control.nodes_used = FIRST_CHILD; control.nodes_full = 0u; control.asked_lost = 0u; control.made = 0u;
-        nodes[0] = uvec4(0u, 0u, ASKED, 0u);
-        wish[0] = uvec4(0u, 0u, 0u, 0u);
-        control.asked = 1u; control.late = 0u;
+    if ((pc.flags & 1) != 0) {                                                  // everything is one node, and nobody knows what is in it
+        control.nodes_used = FREE; control.nodes_full = 0u; control.asked_lost = 0u; control.made = 0u; control.live = 0u;
+        control.asked = control.late = 0u;
+        control.orphans = control.orphans_done = control.orphans_taken = control.edit_lost = control.freed = 0u;
+        for (int i = 0; i < 8; i++) control.free[i] = 0;
+        nodes[ROOT] = uvec4(0u);
     }
     if ((pc.flags & 8) != 0) {
-        control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = 0u;
-        control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = 1u;
+        if (control.bright_count > 0u || (pc.flags & 16) != 0) { told[496] = control.bright; told[497] = control.bright_count; } else told[497] = 0u;      // of the picture before
+        uvec2 middle = seen[pc.at_before + place_in(ivec2(pc.was_width, pc.was_height) / 2, pc.was_width)];
+        told[498] = middle.x; told[499] = middle.y;                             // what its middle shows
+        control.ray_x = control.sun_x = control.thick_x = control.light_x = control.fill_x = control.fills = 0u;
+        control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.light_y = control.light_z = control.fill_y = control.fill_z = 1u;
         control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = 0u;
-        uvec3 p = uvec3(cameras[pc.now].eye.xyz);
-        uint node = 0u;
-        int shift = 30;
-        for (; shift >= 0; shift -= 2) {
-            control.path[shift >> 1] = node;
-            uvec4 n = nodes[node];
-            uvec3 c = p >> shift & 3u;
-            bool high = c.z > 1u;
-            uint word = high ? n.y : n.x, bit = c.x | c.y << 2 | (c.z & 1u) << 4, below = (1u << bit) - 1u;
-            if (shift == 0 || n.z < FIRST_CHILD || (word >> bit & 1u) == 0u) break;
-            node = n.z + (high ? uint(bitCount(n.x) + bitCount(n.y & below)) : uint(bitCount(n.x & below)));
-            if (nodes[node].z < LAST) break;
-        }
-        control.path_low = uint(max(shift, 0));
+        control.lights = control.bright = control.bright_count = control.light_sum = control.light_many = control.squares = 0u;
     }
     if ((pc.flags & 4) != 0) {
         uint asked = control.asked + control.late, first = min(control.asked, WISH_PART), n = first + min(control.late, WISH_PART);
         control.make_count = n; control.make_first = first; control.make_most = uint(pc.wishes);      // the coarsest places first
         control.make_x = min(n, 1024u); control.make_y = (n + 1023u) / 1024u; control.make_z = 1u;
         control.asked = control.late = 0u;
-        uint at = 512u + uint(pc.turn & 7) * 16u;                               // the last eight pictures
+        if ((pc.flags & 256) == 0) {
+        uint at = 512u + uint(pc.turn & 7) * 32u;                               // the last eight pictures
         told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
         told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;
-        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 12u] = control.fills;
+        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts + 2u * control.lights; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing;
+        told[at + 12u] = control.lights; told[at + 13u] = control.light_sum; told[at + 14u] = control.light_many; told[at + 15u] = control.squares + control.fills;       // the endless stone has no fills, and Stage 0 no squares
+        }
+    }
+    if ((pc.flags & 512) != 0) {                                                // after make.comp: a failed attempt to take a group left the count below 0
+        for (int i = 0; i < 8; i++) control.free[i] = max(control.free[i], 0);
+        control.orphans_done += control.orphans_taken;                          // those of the picture before
+        uint n = min(min(control.orphans - control.orphans_done, RING), 4096u);
+        control.orphans_taken = n; control.orphan_x = (n + 63u) / 64u; control.orphan_y = control.orphan_z = 1u;
     }
 }

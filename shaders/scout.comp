@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0, the new way: looks ahead. These rays go to land that is not on the screen yet, beside the edge that the eye turns to. They change no pixel. They only ask for the
+// The new way: looks ahead. These rays go to land that is not on the screen yet, beside the edge that the eye turns to. They change no pixel. They only ask for the
 // stone that is missing there, and for the stone that its light needs. So a new pixel finds everything ready and needs one ray.
 // Beside the edge there are three bands, the nearest one the narrowest. A place comes from the far one, where rays are 16 pixels apart, through the middle one (8) to the near one
 // (4), and each time it is seen, its stone gets one step finer. The groups take turns: pc.scout_at counts them.
@@ -13,6 +13,7 @@
 #define GOES_ON
 #include "walk.glsl"
 #include "relief.glsl"
+#include "sunray.glsl"
 layout(local_size_x = 64) in;
 #define HORIZON 8               // groups for the horizon. The same number is in rays.goose
 shared uint suns, skyline;
@@ -52,19 +53,17 @@ void main() {
 
     Camera c = cameras[pc.now];
     vec3 d = normalize(along(c, at)), sun = vec3(pc.a, pc.b, pc.c);
-    uvec3 eye = uvec3(c.eye.xyz);
     float pixel = c.ahead.w;
-    Found f = walk(eye, d, 0.0, 0.0, pixel * pc.fine, common_with(eye, eye));
+    Found f = look_out(d, -1.0, pixel * pc.fine, last_for(d, pixel));
 #ifdef TELL
     atomicAdd(told[11], uint(f.steps)); atomicAdd(told[12], uint(f.reads)); atomicAdd(told[13], 1u);
 #endif
     if (f.missing) atomicAdd(control.scouts_missing, 1u);
-    vec3 n = f.t < 1e29 && !f.missing ? direction(fine_look(eye + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * pixel * f.t)) : -sun;
+    vec3 r = d * min(f.t, 2e9), n = -sun;
+    if (f.t < 1e29 && !f.missing) n = direction(fine_look(f.w, uvec3(HERE.eyes[f.w].xyz) + uvec3(ivec3(floor(r))), unit_of(HERE.windows[f.w].up.xyz + r * HERE.windows[f.w].up.w), f.look, f.shift, 2.0 * pixel * f.t));
     if (dot(n, sun) > 0.0) {                            // the same light ray as in sun.comp
         atomicAdd(suns, 1u);
-        float size = pixel * f.t;
-        uvec3 start = eye + uvec3(ivec3(floor(d * f.t + n * (8.0 * size + 3.0))));
-        Found s = walk(start, sun, 0.0, 4.0 * size, max(4.0 * pixel, 0.0093), common_with(eye, start));
+        Found s = to_the_sun(d, deep_at(f), n, pixel);
         if (s.missing) atomicAdd(control.scouts_missing, 1u);
 #ifdef TELL
         atomicAdd(told[11], uint(s.steps)); atomicAdd(told[12], uint(s.reads)); atomicAdd(told[14], 1u);

@@ -1,4 +1,4 @@
-// Stage 0: rays through a real tree of voxels: a bare ball of stone, 1900 km wide, with relief at every size.
+// Rays through a real tree of voxels: a bare ball of stone, 1900 km wide, with relief at every size.
 // The tree is not stored anywhere. Rays ask for detail that is missing, the graphics chip makes it, and that goes on until nothing is missing.
 // The new way to make a picture keeps what the last one saw and sends rays only where something is new (docs/04-KEEPING-120.md). Two old ways stay as a yardstick.
 import std;
@@ -26,11 +26,16 @@ fn unit(a: Vec) -> Vec { a / sqrt(dot(a, a)) }
 
 struct Pipes {
     zero: i32, zero_ask: i32, zero_tell: i32, last: i32, last_tell: i32, carry: i32,
-    move: i32, settle: i32, fill: i32, ray: i32, ray_tell: i32, sun: i32, sun_tell: i32, scout: i32, scout_tell: i32, thick: i32, thick_tell: i32, make: i32, plan: i32, shade: i32, compare: i32, ground: i32, peek: i32
+    move: i32, settle: i32, fill: i32, ray: i32, ray_tell: i32, sun: i32, sun_tell: i32, ray_roam: i32, ray_roam_tell: i32, sun_roam: i32, sun_roam_tell: i32, scout: i32, scout_tell: i32, thick: i32, thick_tell: i32, make: i32, make_strokes: i32, make_edit: i32, roots: i32, edit: i32, gc: i32, gc_orphans: i32, light: i32, bounce: i32, bounce_tell: i32, shade_roam: i32, plan: i32, shade: i32, compare: i32, ground: i32, peek: i32
 }
 struct Pose { height: f64, ahead: f64, pitch: f64, yaw: f64 }                       // metres above the ground here, metres ahead, degrees
 struct Eye { at: Vec, right: Vec, up: Vec, ahead: Vec, size: f64, width: i32, height: i32 }
 struct World {
+    free: bool,                             // the eye may go everywhere, and its place is in native/deep.cpp. false: the still moon of the check and of walk mode
+    view: Eye,                              // free: how it looks. Only right, up and ahead count
+    here: phone::Where,                     // what is around the eye of the newest picture
+    exposure: f64, starlight: f64, tiles: f64, around: f64,        // free: how much light the eye lets in, the light of the stars, the share of the tiles that get a ray, and how much light comes from the stone around, usually
+    swept: i64,                             // gc.comp goes round and round through the nodes: where it is
     rounds: i64, unsure: bool,              // the last yardstick: how much work it was, and if it was not finished
     places: i32[2],                         // where the two pictures are in SEEN. There is a third place for the yardstick
     pose: Pose,                             // of the newest picture
@@ -57,37 +62,52 @@ struct Made { nodes: i64, used: i64, rounds: i64, ms: f64, seconds: f64, full: b
 struct Way { ms: f64, slow: f64, count: i64 }                                     // middle and the slowest of 20
 struct Told { steps: f64, reads: f64, most: f64, sky: f64, wrong: f64, zero: f64 }
 
-fn open(software: bool) -> bool {
+var middle_size: bool = false;              // for tests/run.py: a quarter of the pixels of a phone
+fn open(software: bool) -> bool { return open_for(software, false); }
+// The endless stone needs 17 of the 40 shaders. Only these are compiled, several at the same time, and the phone keeps the result: opening a kosmos must not be a wait.
+let FOR_ROAM = "ray_roam sun_roam make_strokes make bounce make_edit shade_roam scout light settle move gc gc_orphans plan roots edit thick";
+fn pipe(name: const u8[:], roam: bool) -> i32 { return if roam { phone::made_pipe(name) } else { phone::pipe(name) }; }
+fn open_for(software: bool, roam: bool) -> bool {
     let up = unit(Vec { 0.3, 0.8, 0.52 });
     let side = unit(cross(Vec { 0, 0, 1 }, up));                                    // to the right
     let ahead = cross(up, side);
+    world.exposure = 1;
+    phone::deep_opened();
+    phone::deep_new(0, false, 0, 0, 1);
     world.up = up; world.side = side; world.ahead = ahead;
     world.sun = unit(up * 0.22 + side * 0.85 + ahead * 0.3);
-    world.most_width = if software { 128 } else { 512 };
-    world.most_height = if software { 280 } else { 1112 };
+    world.most_width = if middle_size { 256 } else if software { 128 } else { 512 };
+    world.most_height = if middle_size { 560 } else if software { 280 } else { 1112 };
     world.room = world.most_width * world.most_height;
     world.places = [0, world.room];
     set_size(world.most_width);
     world.turn = 1;
     world.eye = RING;
     let n = world.room as i64;
-    world.most = if software { 1048576 } else { 8388608 };                       // 128 MB: so much one memory may have on every chip with Vulkan
-    let fine = phone::buffer(phone::NODES, world.most * 16, false) && phone::buffer(phone::SEEN, n * 24, false) && phone::buffer(phone::CONTROL, 256, true)
+    world.most = if middle_size { 2097152 } else if software { 1048576 } else { 8388608 };                       // 128 MB: so much one memory may have on every chip with Vulkan
+    let fine = phone::buffer(phone::NODES, world.most * 16, false) && phone::buffer(phone::SEEN, n * 24, false) && phone::buffer(phone::CONTROL, 24576, true)
+        && phone::buffer(phone::HERE, phone::here_bytes() * 64, true) && phone::buffer(phone::STROKES, phone::stroke_bytes(), true) && phone::buffer(phone::POINTS, phone::point_bytes(), true)
+        && phone::buffer(phone::HEAP, (world.most / 192 * 121 + world.most / 16 + 65536) * 4, false) && phone::buffer(phone::TILES, n, false)
         && phone::buffer(phone::WISHES, 1048576 * 16, false) && phone::buffer(phone::FAR, n * 12, false) && phone::buffer(phone::LOOK, n * 12, false)
-        && phone::buffer(phone::BLOCKS, n * 4, false) && phone::buffer(phone::LARGE, 2097152 * 16, false) && phone::buffer(phone::LIST, n * 8 + n / 8, false)
+        && phone::buffer(phone::BLOCKS, n * 4, false) && phone::buffer(phone::LARGE, 2097152 * 16, false) && phone::buffer(phone::LIST, n * 8 + n / 4, false)
         && phone::buffer(phone::TOLD, 16777216, true) && phone::buffer(phone::CAMERAS, 64 * 160, true)
         && phone::pictures(world.most_width, world.most_height, if software { 240 } else { 960 }, if software { 520 } else { 2080 });
     guard fine else { return false; }
+    if roam { guard phone::pipes(FOR_ROAM) else { return false; } }
     world.pipes = Pipes {
-        zero: phone::pipe("trace_zero"), zero_ask: phone::pipe("trace_zero_ask"), zero_tell: phone::pipe("trace_zero_tell"),
-        last: phone::pipe("trace_last"), last_tell: phone::pipe("trace_last_tell"), carry: phone::pipe("carry"),
-        move: phone::pipe("move"), settle: phone::pipe("settle"), fill: phone::pipe("fill"), ray: phone::pipe("ray"), ray_tell: phone::pipe("ray_tell"), sun: phone::pipe("sun"), sun_tell: phone::pipe("sun_tell"), scout: phone::pipe("scout"), scout_tell: phone::pipe("scout_tell"), thick: phone::pipe("thick"), thick_tell: phone::pipe("thick_tell"),
-        make: phone::pipe("make"), plan: phone::pipe("plan"), shade: phone::pipe("shade"), compare: phone::pipe("compare"), ground: phone::pipe("ground"), peek: phone::pipe("peek") };
+        zero: pipe("trace_zero", roam), zero_ask: pipe("trace_zero_ask", roam), zero_tell: pipe("trace_zero_tell", roam),
+        last: pipe("trace_last", roam), last_tell: pipe("trace_last_tell", roam), carry: pipe("carry", roam),
+        move: pipe("move", roam), settle: pipe("settle", roam), fill: pipe("fill", roam), ray: pipe("ray", roam), ray_tell: pipe("ray_tell", roam), sun: pipe("sun", roam), sun_tell: pipe("sun_tell", roam), ray_roam: pipe("ray_roam", roam), ray_roam_tell: pipe("ray_roam_tell", roam), sun_roam: pipe("sun_roam", roam), sun_roam_tell: pipe("sun_roam_tell", roam), scout: pipe("scout", roam), scout_tell: pipe("scout_tell", roam), thick: pipe("thick", roam), thick_tell: pipe("thick_tell", roam),
+        make: pipe("make", roam), make_strokes: pipe("make_strokes", roam), make_edit: pipe("make_edit", roam), roots: pipe("roots", roam), edit: pipe("edit", roam), gc: pipe("gc", roam), gc_orphans: pipe("gc_orphans", roam), light: pipe("light", roam), bounce: pipe("bounce", roam), bounce_tell: pipe("bounce_tell", roam), shade_roam: pipe("shade_roam", roam), plan: pipe("plan", roam), shade: pipe("shade", roam), compare: pipe("compare", roam), ground: pipe("ground", roam), peek: pipe("peek", roam) };
     let p = world.pipes;
-    guard min(min(p.ground, p.compare), min(min(p.ray_tell, p.sun_tell), min(min(p.settle, p.fill), min(p.shade, p.scout_tell)))) >= 0 else { return false; }
+    if !roam {
+        guard min(min(p.make, p.make_strokes), min(min(p.make_edit, p.roots), min(p.edit, min(min(p.gc, p.gc_orphans), min(min(p.light, p.shade_roam), min(p.bounce, p.bounce_tell)))))) >= 0 else { return false; }
+        guard min(min(p.ground, p.compare), min(min(p.ray_tell, p.sun_tell), min(min(p.settle, p.fill), min(p.shade, p.scout_tell)))) >= 0 else { return false; }
+        guard min(min(p.ray_roam_tell, p.sun_roam_tell), min(p.ray_roam, p.sun_roam)) >= 0 else { return false; }
+    }
     guard phone::begin() else { return false; }
     phone::open_picture();
-    phone::fill(phone::LARGE, 0, 0); phone::fill(phone::NODES, 0, 0);
+    phone::fill(phone::LARGE, 0, 0); phone::fill(phone::NODES, 0, 0); phone::fill(phone::TILES, 0, 0);
     return phone::end();
 }
 
@@ -104,8 +124,26 @@ fn small(v: Vec, w: f64) -> f32[4] { [v.x as f32, v.y as f32, v.z as f32, w as f
 fn place(p: Vec) -> u32[4] { [(p.x + MIDDLE) as i64 as! u32, (p.y + MIDDLE) as i64 as! u32, (p.z + MIDDLE) as i64 as! u32, 0] }
 fn whole(p: Vec) -> Vec { Vec { floor(p.x + MIDDLE) - MIDDLE, floor(p.y + MIDDLE) - MIDDLE, floor(p.z + MIDDLE) - MIDDLE } }
 
+// What is around the eye goes to the chip. at: units, from the middle of the moon; not used when the eye is free.
+fn set_eye(index: i64, at: Vec) {
+    if !world.free { phone::eye_set(at.x, at.y, at.z); }
+    let used = live();
+    let keep: i32 = if used < 0.5 { 30 } else if used < 0.65 { 12 } else if used < 0.8 { 5 } else { 2 };          // in steps of 64 pictures: how long stone stays that no ray meets
+    let part = world.most / 128;
+    let share = phone::Share { epoch: (world.turn / 64) & 63, keep: keep, sweep_from: world.swept as! i32, sweep: part as! i32, exposure: world.exposure, starlight: world.starlight, brightness: world.around, tiles: world.tiles };
+    phone::here(index as! i32, world.size, share, world.here);
+}
+fn live() -> f64 { phone::word(phone::CONTROL, 20) as f64 / world.most }         // the share of the memory for stone that is in use
+
 // Puts the eye somewhere.
 fn look(index: i64, pose: Pose) {
+    if world.free {
+        let v = &world.view;
+        eyes[index] = Eye { Vec { 0, 0, 0 }, v.right, v.up, v.ahead, world.size, world.width, world.height };
+        set_eye(index, Vec { 0, 0, 0 });
+        aim(index, index);
+        return;
+    }
     let a = pose.pitch * PI / 180;
     let y = pose.yaw * PI / 180;
     let forward = world.ahead * cos(y) + world.side * sin(y);
@@ -113,16 +151,16 @@ fn look(index: i64, pose: Pose) {
     let z = forward * cos(a) + world.up * sin(a);
     let at = world.up * (RADIUS + world.ground + pose.height * UNIT) + world.ahead * (pose.ahead * UNIT);
     eyes[index] = Eye { whole(at), right, cross(right, z), z, world.size, world.width, world.height };
+    set_eye(index, at);
     aim(index, index);
-    eye_height = sqrt(dot(at, at)) - RADIUS;
 }
-var eye_height: f64 = 0;                    // of the eye that was set last, units above the smooth ball
 
 // How a point of one picture gets to its place in the next one: worked out here once, with many digits, instead of for every pixel.
 fn aim(now: i64, before: i64) {
     let a = eyes[before]; let b = eyes[now];
     var c = phone::Camera { place(b.at), small(b.right, 0), small(b.up, 0), small(b.ahead, b.size), .. };
-    let gone = a.at - b.at;
+    var gone = a.at - b.at; var scale = 1.0;
+    if world.free { let w = &world.here; gone = if now == before { Vec { 0, 0, 0 } } else { Vec { w.gone[0], w.gone[1], w.gone[2] } }; scale = if now == before { 1.0 } else { w.scale }; }
     let x = b.right / b.size + b.ahead * (b.width / 2.0); let y = b.ahead * (b.height / 2.0) - b.up / b.size;
     let from_x = a.right * a.size; let from_y = a.up * -a.size;
     let from = a.ahead - from_x * (a.width / 2.0) - from_y * (a.height / 2.0);
@@ -132,7 +170,7 @@ fn aim(now: i64, before: i64) {
     let old_x = a.right / a.size + a.ahead * (a.width / 2.0); let old_y = a.ahead * (a.height / 2.0) - a.up / a.size;
     let to_x = b.right * b.size; let to_y = b.up * -b.size;
     let to = b.ahead - to_x * (b.width / 2.0) - to_y * (b.height / 2.0);
-    c.back[0] = small(Vec { dot(old_x, to_x), dot(old_x, to_y), dot(old_x, to) }, 0);
+    c.back[0] = small(Vec { dot(old_x, to_x), dot(old_x, to_y), dot(old_x, to) }, log(scale) / log(2.0));
     c.back[1] = small(Vec { dot(old_y, to_x), dot(old_y, to_y), dot(old_y, to) }, 0);
     c.back[2] = small(Vec { dot(a.ahead, to_x), dot(a.ahead, to_y), dot(a.ahead, to) }, 0);
     phone::camera(now as! i32, c);
@@ -177,6 +215,7 @@ fn groups_of(edge: f64) -> f64 { ceil(edge / 32) + ceil(edge / 64) + ceil(edge /
 
 fn find_ground() -> bool {
     eyes[0] = Eye { whole(world.up * RADIUS), world.side, world.up, world.ahead, world.size, world.width, world.height };
+    set_eye(0, world.up * RADIUS);
     aim(0, 0);
     guard phone::begin() else { return false; }
     var p = push(0, 0);
@@ -227,7 +266,7 @@ fn all(pipe: i32, p: const phone::Push&) { phone::run(pipe, p, world.width / 8, 
 
 // How many rays a picture gets: of the pixels that are new, that are only nearly right, and that are looked at again in turn, each of 65536.
 struct Share { holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, room: i32 = 0, wishes: i32 = 1048576, fine: f64 = 1, all: bool = false, scouts: i32 = 0, half: bool = false }      // half: in new places only every second pixel gets a ray, the others are filled (fill.comp). scouts: at most so many groups of 64 rays look ahead. all: for making the tree. room 0: as many as there are pixels. wishes: nodes to make. fine: the largest voxel, in pixels
-let FILL_AT = 192;                          // where fill_x is in CONTROL
+let FILL_AT = 22016;                          // where fill_x is in CONTROL
 let PARTS = 6;                              // what `picture` measures: move, settle, rays, light, make, colour
 
 // The next picture from the newest one, seen from here. `fresh`: there is no picture before. `tell`: counts steps.
@@ -240,10 +279,13 @@ fn picture(share: Share, fresh: bool, tell: bool) {
     p.holes = share.holes; p.poor = share.poor; p.check = share.check; p.check_at = world.check_at; p.wishes = share.wishes; p.fine = share.fine as f32;
     p.room = if share.room > 0 { share.room } else { 2 * world.room };
     p.shift_x = shift_x; p.shift_y = shift_y;
-    p.flags = (if fresh { 8 + 16 } else { 8 }) + (if share.all { 64 } else { 0 }) + (if share.half { 256 } else { 0 });
+    p.flags = (if fresh { 8 + 16 } else { 8 }) + (if share.all { 64 } else { 0 }) + (if share.half { 256 } else { 0 })
+            + (if !world.free { 2048 } else if !share.all && !fresh { 128 } else { 0 });      // 2048: cracks are filled by the rule of the ground. 128: a ray may stand for four new pixels
     phone::stamp();
     phone::fill(phone::BLOCKS, 0x7fffffff, world.pixels); phone::then();
-    phone::run(q.plan, p, 1, 1);
+    phone::run(q.plan, p, 1, 1); phone::then();
+    phone::run(q.roots, p, 1, 1);
+    if world.here.dirty > 0 { phone::then(); strokes_into_tree(p); }
     if !fresh { phone::run(q.move, p, (p.was_width + 7) / 8, (p.was_height + 7) / 8); }
     phone::then(); phone::stamp();
     all(q.settle, p); phone::then(); phone::stamp();
@@ -256,42 +298,84 @@ fn picture(share: Share, fresh: bool, tell: bool) {
         world.scout_at = (world.scout_at + ahead.groups_x + ahead.groups_y) & 1048575;
     }
     phone::run_counted(if tell { q.thick_tell } else { q.thick }, p, phone::CONTROL, 160); phone::then();
-    phone::run_counted(if tell { q.ray_tell } else { q.ray }, p, phone::CONTROL, 32); phone::then();
-    phone::run_counted(q.fill, p, phone::CONTROL, FILL_AT); phone::then(); phone::stamp();
-    phone::run_counted(if tell { q.sun_tell } else { q.sun }, p, phone::CONTROL, 48); phone::then();
+    let roam = world.free && !share.all;       // the endless stone does not wait for detail (shaders/closer.glsl)
+    phone::run_counted(if roam { if tell { q.ray_roam_tell } else { q.ray_roam } } else if tell { q.ray_tell } else { q.ray }, p, phone::CONTROL, 32); phone::then();
+    if !world.free { phone::run_counted(q.fill, p, phone::CONTROL, FILL_AT); phone::then(); }
+    phone::stamp();
+    phone::run_counted(if roam { if tell { q.sun_roam_tell } else { q.sun_roam } } else if tell { q.sun_tell } else { q.sun }, p, phone::CONTROL, 48);
+    if roam {             // light from the stone around: every tile of 8 x 8 pixels takes along what it knew, and some of them send a ray
+        phone::run(q.light, p, (p.width / 8 + 7) / 8, (p.height / 8 + 7) / 8); phone::then();
+        phone::run_counted(if tell { q.bounce_tell } else { q.bounce }, p, phone::CONTROL, 128);
+    }
+    phone::then();
     phone::stamp();
     var m = p;
-    m.a = eye_height as f32; m.reach = 1; m.flags = 4;
+    m.reach = 1; m.flags = 4;
     phone::run(q.plan, m, 1, 1); phone::then();
-    phone::run_counted(q.make, m, phone::CONTROL, 16); phone::then(); phone::stamp();
-    if !share.all { all(q.shade, p); phone::then(); }
+    phone::run_counted(make_now(), m, phone::CONTROL, 16); phone::then();
+    clean_up(m);
+    phone::stamp();
+    if !share.all { all(if world.free { q.shade_roam } else { q.shade }, p); phone::then(); }
     phone::stamp();
     world.check_at = (world.check_at + share.check) & 65535;
     next();
 }
-struct Count { rays: i64 = 0, suns: i64 = 0, holes: i64 = 0, poor: i64 = 0, cracks: i64 = 0, checks: i64 = 0, wishes: i64 = 0, missing: i64 = 0, load: i64 = 0, lent: i64 = 0, scouts: i64 = 0, unready: i64 = 0, fills: i64 = 0 }
-// pixels of one picture; wishes: nodes; missing: rays that met missing detail; load: work for rays; lent: pixels with the light of a neighbour; scouts: rays that looked ahead; unready: how many of them met missing detail
-fn add(c: Count&, d: Count) { c.rays += d.rays; c.suns += d.suns; c.holes += d.holes; c.poor += d.poor; c.cracks += d.cracks; c.checks += d.checks; c.wishes += d.wishes; c.missing += d.missing; c.load += d.load; c.lent += d.lent; c.scouts += d.scouts; c.unready += d.unready; c.fills += d.fills; }
+fn make_now() -> i32 { return if world.here.strokes > 0 { world.pipes.make_strokes } else { world.pipes.make }; }
+
+// The hand changed the stone: the nodes around the newest pieces of the stroke are worked out again, from large to small, seven levels of them. What is even smaller the rays ask for.
+fn strokes_into_tree(p: phone::Push) {
+    let q = world.pipes;
+    var e = p;
+    phone::run(q.edit, e, 1, 1); phone::then();
+    for level: i32 in 0..7 {
+        e.flags = (level & 1) + (if level == 6 { 2 } else { 0 });                // which of the two lists; 2: the last one
+        phone::run_counted(q.make_edit, e, phone::CONTROL, 96); phone::then();
+        e.flags = 1024;
+        phone::run(q.edit, e, 1, 1); phone::then();
+    }
+    phone::run(q.roots, p, 1, 1); phone::then();
+}
+
+// Stone that nobody looks at any more goes away, a small part of the memory in each picture.
+fn clean_up(p: phone::Push) {
+    var c = p;
+    c.flags = 512;
+    phone::run(world.pipes.plan, c, 1, 1); phone::then();
+    phone::run_counted(world.pipes.gc_orphans, c, phone::CONTROL, 112); phone::then();
+    phone::run(world.pipes.gc, c, (world.most / 128 / 64) as! i32, 1); phone::then();
+    world.swept += world.most / 128;
+    if world.swept >= phone::word(phone::CONTROL, 0) { world.swept = 0; }
+}
+
+struct Count { rays: i64 = 0, suns: i64 = 0, holes: i64 = 0, poor: i64 = 0, cracks: i64 = 0, checks: i64 = 0, wishes: i64 = 0, missing: i64 = 0, load: i64 = 0, lent: i64 = 0, scouts: i64 = 0, unready: i64 = 0, lights: i64 = 0, light: i64 = 0, light_of: i64 = 0, squares: i64 = 0, fills: i64 = 0 }
+// pixels of one picture; wishes: nodes; missing: rays that met missing detail; load: work for rays; lent: pixels with the light of a neighbour; scouts: rays that looked ahead; unready: how many of them met missing detail; lights: tiles that sent a ray; light: 256 times the light in so many tiles; squares: of 2 x 2 pixels with a hole; fills: pixels between two others that got no ray
+fn add(c: Count&, d: Count) { c.rays += d.rays; c.suns += d.suns; c.holes += d.holes; c.poor += d.poor; c.cracks += d.cracks; c.checks += d.checks; c.wishes += d.wishes; c.missing += d.missing; c.load += d.load; c.lent += d.lent; c.scouts += d.scouts; c.unready += d.unready; c.squares += d.squares; c.fills += d.fills; }
 fn count_of(turn: i32) -> Count {           // of a finished picture, at most seven ago
-    let at = 512 + (turn & 7) as i64 * 16;
+    let at = 512 + (turn & 7) as i64 * 32;
     let w = phone::TOLD;
-    return Count { phone::word(w, at), phone::word(w, at + 1), phone::word(w, at + 2), phone::word(w, at + 3), phone::word(w, at + 4), phone::word(w, at + 5), phone::word(w, at + 6), phone::word(w, at + 7), phone::word(w, at + 8), phone::word(w, at + 9), phone::word(w, at + 10), phone::word(w, at + 11), phone::word(w, at + 12) };
+    return Count { phone::word(w, at), phone::word(w, at + 1), phone::word(w, at + 2), phone::word(w, at + 3), phone::word(w, at + 4), phone::word(w, at + 5), phone::word(w, at + 6), phone::word(w, at + 7), phone::word(w, at + 8), phone::word(w, at + 9), phone::word(w, at + 10), phone::word(w, at + 11), phone::word(w, at + 12), phone::word(w, at + 13), phone::word(w, at + 14), if world.free { phone::word(w, at + 15) } else { 0 }, if world.free { 0 } else { phone::word(w, at + 15) } };
 }
 fn sunlight(p: phone::Push) -> phone::Push {
     var q = p;
-    q.reach = eye_height as f32;               // the shaders that ask for the sun need no reach
     q.a = world.sun.x as f32; q.b = world.sun.y as f32; q.c = world.sun.z as f32;
     return q;
 }
 
 // ── Making the tree ─────────────────────────────────────────────────────────────────────
 
-fn start_tree(reach: f64) {
+// The first levels, down from the whole kosmos to the stone around the eye, without a picture.
+fn start_tree() {
     phone::fill(phone::NODES, 0, 0); phone::then();
     var p = push(world.eye, world.eye);
-    p.reach = reach as f32; p.a = eye_height as f32; p.flags = 5;
+    p.reach = 1; p.flags = 1;
     phone::run(world.pipes.plan, p, 1, 1); phone::then();
-    phone::run_counted(world.pipes.make, p, phone::CONTROL, 16); phone::then();
+    p.flags = 4 + 256;
+    for level in 10 {
+        phone::run(world.pipes.roots, p, 1, 1); phone::then();
+        phone::run(world.pipes.plan, p, 1, 1); phone::then();
+        phone::run_counted(make_now(), p, phone::CONTROL, 16); phone::then();
+    }
+    world.swept = 0;
 }
 
 // Looks along the way of a view until next to no detail is missing. Each round sends rays only where the last one found something missing.
@@ -316,7 +400,7 @@ fn build_at(places: const Pose[:], most: f64, fine: f64) -> Made {
             if phone::stopped() { return made; }
             if phone::now() - start > most { break; }
             if !phone::begin() { return made; }
-            if new_tree { start_tree(1); }
+            if new_tree { start_tree(); }
             new_tree = false;
             let from = phone::now();
             let rounds = if fresh { 1 } else { many };
@@ -331,7 +415,7 @@ fn build_at(places: const Pose[:], most: f64, fine: f64) -> Made {
         }
     }
     made.nodes = phone::word(phone::CONTROL, 16);
-    made.used = phone::word(phone::CONTROL, 0);
+    made.used = phone::word(phone::CONTROL, 20);
     made.full = phone::word(phone::CONTROL, 2) != 0;
     made.seconds = phone::now() - start;
     return made;
@@ -473,7 +557,7 @@ fn compared(fine: f64, anew: bool, most: f64) -> Match {
     if !phone::begin() { return nothing; }
     var p = sunlight(push(world.eye, world.eye)); p.fine = fine as f32;
     p.at_now = world.places[1 - world.slot]; p.at_before = newest;               // at_now: the yardstick
-    p.flags = 128;
+    p.flags = if world.free { 0 } else { 128 };                                  // 128: go on to the ground itself, as the new way does in Stage 0
     all(world.pipes.zero, p); phone::then();
     p.flags = 32;
     all(world.pipes.compare, p); phone::then();
@@ -507,7 +591,7 @@ fn beginning(out: u8[>..]&) {
         if i > 0 && phone::word(phone::TOLD, 34 + i * 4) == 0 { continue; }
         if lines == 6 { break; }
         lines += 1;
-        out.append(str("  node ", if i == 0 { 0 } else { 15 + i }, ":")); put_words(out, phone::TOLD, 32 + i * 4); out.push('\n');
+        out.append(str("  node ", if i == 0 { 128 } else { 15 + i }, ":")); put_words(out, phone::TOLD, 32 + i * 4); out.push('\n');
     }
     out.append("  wish 0:"); put_words(out, phone::TOLD, 292); out.push('\n');
 }

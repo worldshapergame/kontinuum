@@ -33,6 +33,24 @@ I made artificial strokes, like a trembling hand, and packed them (`evidence/str
 
 Real hands may do better than my artificial ones. Stage 1 measures yours.
 
+## What Stage 1 really writes
+
+Measured with version 0.2.0, on the virtual phone and in the tests:
+
+| Kosmos | File |
+| --- | --- |
+| New | 82 bytes |
+| 1 groove and 1 bar, drawn with a finger | about 150 bytes |
+| 5 strokes | 220 bytes after you close it. If they are long and tremble, 350 to 500 |
+| 50 long, trembling strokes, after ten minutes of play | about 4 KB while you play, 2.4 KB after you close it |
+
+So a stroke takes about 35 to 80 bytes here, and not 19. These strokes are long, and a small file cannot be packed as well as a large one. **Your real strokes decide it:** the numbers panel in the app shows bytes and strokes.
+
+- The file ends with `.kosmos`. Its first bytes say `KOSMOS` and the version, so that later versions can read it (`native/kosmos.cpp`).
+- While you play, each finished stroke is added at the end of the file at once. Nothing that is already written is touched. So a crash or an empty battery costs at most the stroke that you were just drawing.
+- When you leave, everything is packed anew into a second file, and only when that is complete it takes the place of the first one.
+- Where you stand and how large your hand is, is kept as well.
+
 ## At 10 MB it keeps growing
 
 You decided: **keep growing**. 10 MB is a goal and not a wall.

@@ -2,13 +2,11 @@
 
 A physics and building game with no largest and no smallest thing, for phone and PC. Written in Goose. By Brainiac.
 
-**Now:** Stage 0, a small app that checks the phone. On 26 December 2026 version 0.1.2 ran on the real phone at **120 pictures a second** with the real stone. But the picture was small (256 x 560 pixels), and it smeared where something was seen for the first time.
+**Now: Stage 1, the endless stone, version 0.2.0.** One bare moon with a sun. Zoom from a grain of its ground out to where the sun is one star. Carve stone away, put stone there, close the game and open it again. Nothing loads, and the file has some hundred bytes. [How it works, and what to try](docs/13-ENDLESS-STONE.md). **It waits for a test on the real phone.**
 
-**Version 0.1.4 repairs that:** stone is made before it comes into view, light is not copied any more, and the picture has at least 384 x 840 pixels. In a replay with the phone's own costs, blotches in a fast turn fell from 57.2 to 16.0 %.
+![The ground, carved and added to](docs/pictures/carved.png)
 
-**Version 0.1.8 repairs blotches while walking:** each pixel now remembers its true place on the ground, not one slightly in front of it. In the replay of a sprint, small blotches fell from 12.0 to 2.8 %. [It waits for a test on the real phone](docs/08-STAGES.md#stage-0-third-part-the-clean-picture). [All numbers](docs/11-PHONE-MEASUREMENTS.md).
-
-**Walk mode, new in 0.1.3:** tap "Walk around" and move through the stone without any test. [How it works](docs/12-WALK-MODE.md).
+**Before that: Stage 0,** a small app that checks the phone. On 26 December 2026 version 0.1.2 ran on the real phone at **120 pictures a second**. Version 0.1.8 repaired the blotches while walking: in a replay of a sprint, small ones fell from 12.0 to 2.8 %. The check and [walk mode](docs/12-WALK-MODE.md) are still in the app, with these repairs. [All numbers](docs/11-PHONE-MEASUREMENTS.md).
 
 ## The plan in one minute
 
@@ -37,6 +35,7 @@ A physics and building game with no largest and no smallest thing, for phone and
 10. [Sources](docs/10-SOURCES.md)
 11. [What your phone measured](docs/11-PHONE-MEASUREMENTS.md)
 12. [Walk mode](docs/12-WALK-MODE.md)
+13. [The endless stone](docs/13-ENDLESS-STONE.md)
 
 **[Your answers to the four questions](docs/QUESTIONS.md)**
 
