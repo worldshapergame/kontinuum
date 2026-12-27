@@ -51,6 +51,7 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
     uint path[16];                                                              // the nodes around the eye: path[k] has cells of 2^2k units. Down to 2^path_low
     uint thick_x, thick_y, thick_z, thicks;                                     // for thick.comp: tiles of 8 x 8 pixels with many holes
     uint lent, late, make_first, make_most;                                     // lent: pixels with the light of a neighbour. late: wishes that can wait, in the second part
+    uint fill_x, fill_y, fill_z, fills;                                         // groups for fill.comp, and entries at the end of the first list, backwards
     uint scouts, scouts_missing;                                                // rays that looked ahead (scout.comp), and how many of them met missing detail
 } control;
 layout(std430, binding = 3) WISH_W buffer Wishes { uvec4 wish[]; };                  // xyz: a place inside the cell, w: pack_node

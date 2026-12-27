@@ -14,12 +14,41 @@ float chance(uvec3 c, uint k) {
 // How the ground leans at place p, down to waves that are `wide` units long, and its shade. `node`: what the node there knows, whose cells are 2^shift units large. It holds only
 // waves that are long for it. So each pixel gets its own colour, however coarse the stone still is: in 0.1.2 up to 64 cells had one colour, and coarse stone looked like blotches.
 vec4 wave(uvec3 p, vec3 more, int k);
+#define RAY_TRIES 4
+#define FILL_TRIES 2
 uint fine_look(uvec3 p, uint node, int shift, float wide) {
     int least = clamp(int(ceil(log2(max(wide, 1.0)))), 1, 24);
     vec3 up = normalize(vec3(ivec3(p - MIDDLE))), long_ones = direction(node), lean = vec3(0.0);
     for (int k = min(shift + 3, LONGEST); k >= least; k--) lean += wave(p, vec3(0.0), k).xyz;
     uint shade = uint(chance(p >> uint(least + 1), 77u) * 3.75 + 4.0);
     return pack_look(normalize(long_ones / max(dot(long_ones, up), 0.2) - lean), shade);
+}
+// A ray stops at the front of a cell, and that is up to a cell and a half above the ground. Seen flat, the ground itself is many pixels farther. As long as the eye only
+// turns, nobody sees that. When it walks, a point at the wrong distance slides over the ground, and up to 0.1.6 this tore the grain of the stone into soft spots. So from
+// the place `t` along the ray d, the ray goes on to the ground itself, but at most to `from` or `to`. The rule is asked, not the tree: so the point and its look are the
+// same however large the cell was. `high`: how high the eye is above the smooth ball. Gives back the look; t is made right; `off`: how high that is above the ground still, in sizes of two pixels.
+// `way`: how far it may have to go. Waves four times as long as that are nearly straight there, and are asked only once.
+uint on_ground(uvec3 eye, float high, vec3 d, inout float t, float from, float to, float way, float two_pixels, int tries, out float off) {
+    vec3 home = vec3(ivec3(eye - MIDDLE)), first = d * t, whole = floor(first), n;
+    uvec3 p = eye + uvec3(ivec3(whole));
+    float home_far = length(home);
+    int least = clamp(int(ceil(log2(max(two_pixels * t, 1.0)))), 1, 24), some = clamp(int(ceil(log2(4.0 * way))), least + 1, LONGEST + 1);
+    vec4 long_ones = vec4(0.0);
+    for (int k = LONGEST; k >= some; k--) long_ones += wave(p, first - whole, k);
+    for (int i = 0; i < tries; i++) {
+        vec3 at = d * t;
+        whole = floor(at);
+        p = eye + uvec3(ivec3(whole));
+        least = clamp(int(ceil(log2(max(two_pixels * t, 1.0)))), 1, 24);
+        vec4 sum = long_ones;
+        for (int k = some - 1; k >= least; k--) sum += wave(p, at - whole, k);
+        float far = length(home + at);
+        n = (home + at) / far - sum.xyz;
+        off = (2.0 * dot(home, at) + dot(at, at)) / (far + home_far) + high - sum.w - dot(long_ones.xyz, at - first);
+        if (i < tries - 1) t = clamp(t + off / max(-dot(n, d), 0.05), from, to);
+        else off /= two_pixels * t;
+    }
+    return pack_look(normalize(n), uint(chance(p >> uint(least + 1), 77u) * 3.75 + 4.0));
 }
 // One wave at place p: xyz its slope for each unit, w its height.
 vec4 wave(uvec3 p, vec3 more, int k) {

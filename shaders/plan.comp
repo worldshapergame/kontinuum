@@ -16,8 +16,8 @@ void main() {
         control.asked = 1u; control.late = 0u;
     }
     if ((pc.flags & 8) != 0) {
-        control.ray_x = control.sun_x = control.thick_x = 0u;
-        control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = 1u;
+        control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = 0u;
+        control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = 1u;
         control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = 0u;
         uvec3 p = uvec3(cameras[pc.now].eye.xyz);
         uint node = 0u;
@@ -42,6 +42,6 @@ void main() {
         uint at = 512u + uint(pc.turn & 7) * 16u;                               // the last eight pictures
         told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
         told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;
-        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing;
+        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 12u] = control.fills;
     }
 }
