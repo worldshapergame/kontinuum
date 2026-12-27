@@ -18,8 +18,12 @@ uint home_cell(uvec3 cell) {                                                    
     bool high = cell.z > 1u;
     uint word = high ? n.y : n.x, bit = cell.x | cell.y << 2 | (cell.z & 1u) << 4;
     if (n.z < LAST) return UNKNOWN;
+    if (cameras[pc.now].ahead.w * pc.fine * length(HERE.windows[HOME].part) > 4294967296.0) return UNKNOWN;     // the whole home cube is smaller than a pixel: nothing is needed
+    if (n.z < FIRST_CHILD) {                                                    // forgotten, because nobody was near for some seconds
+        if (n.z == LAST) ask(0u, LAST, SPLIT, cell << 30, HOME, 32, true);
+        return (word >> bit & 1u) == 0u && (n.x | n.y) != 0u ? 0u : UNKNOWN;
+    }
     if ((word >> bit & 1u) == 0u) return 0u;
-    if (n.z == LAST) { ask(0u, LAST, SPLIT, cell << 30, HOME, 32, true); return UNKNOWN; }
     uint next = child(n, high, bit);
     if (nodes[next].z >= LAST) return next;
     ask(next, NEW, ASKED, cell << 30, HOME, 30, true);

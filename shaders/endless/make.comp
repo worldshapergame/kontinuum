@@ -76,9 +76,12 @@ float field(vec3 off, uint two, out vec3 way, out bool sun) {
         else rest = HERE.waves[0].rest * exp2(float(job.longest));
         float curve = HERE.windows[w].curve;
         vec3 x = HERE.ground.xyz + r * curve;
+        // The home cube stays where it is, so a place in it is known from the middle of the planet, too. Seen from the eye, the numbers get too large for a cell far from the planet:
+        // out in space the largest cells came out empty, and then the planet was gone for good.
+        if (w == HOME) x = from_to(uvec3(0x55555555u), vec3(0.328), job.corner + (2u << job.cell)) * curve + off * curve;
         s = HERE.windows[w].ground + dot(n, r) + dot(r, r) * curve * 0.5 - (all_near + lines.w + dot(lines.xyz, off) - rest);
         float steep = length(x);
-        s *= 2.0 / (1.0 + steep);
+        s = w == HOME && steep > 4.0 ? (steep - 1.0) / curve : s * 2.0 / (1.0 + steep);
         way = x / steep - lean - lines.xyz - (j >= 0 ? HERE.waves[j].lean : vec3(0.0));
     } else if (base == 2u) s = -1e30;
 

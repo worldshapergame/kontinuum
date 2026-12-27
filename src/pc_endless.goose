@@ -158,13 +158,32 @@ fn doing(way: i64, t: f64, dt: f64) -> stone::Input {
     if way >= 10 { let sticks: f64[3] = [0.2616, 0.5045, 0.7745]; i.ahead = sticks[way - 10]; }                               // straight ahead at 0.9, 2.5 and 8 m/s, as in the check of Stage 0
     return i;
 }
+// Far out in space for so long that all stone is forgotten, and then home. Up to 27 December 2026 the planet did not come back.
+fn away(t: f64, dt: f64) -> stone::Input {
+    if t < 0.5 { return doing(7, min(t, 0.29), dt); }
+    if t < 7 { return doing(1, t, dt); }
+    if t < 8 { return doing(3, t, dt); }
+    return stone::Input { home: t < 8 + dt, .. };
+}
+// Ten minutes of play, for the time and the memory after that: again and again the same forty seconds, each time from another place and with new strokes.
+fn playing(t: f64, dt: f64) -> stone::Input {
+    let rate = floor(1 / dt + 0.5); let s = floor((t % 40) * rate + 0.5) / rate;            // whole pictures, or the one with the press could get lost
+    if s < 10 { return doing(2, s, dt); }                                       // walks
+    if s < 12.6 { return doing(1, s - 10, dt); }                                // turns fast, there and back
+    if s < 17.6 { return doing(3, s, dt); }                                     // a hundred thousand times nearer
+    if s < 24 { return doing(5, s - 17.6, dt); }                                // carves and adds
+    if s < 27 { return doing(0, s, dt); }                                       // looks around
+    if s < 33 { return doing(4, s, dt); }                                       // a million times farther
+    if s < 35 { return if t % 80 < 40 { doing(7, floor((s - 33) * rate + 0.5) / rate, dt) } else { stone::Input { home: s < 33 + dt, .. } }; }      // each second time first out into space. Then home, to the body
+    return doing(12, s, dt);                                                    // sprints
+}
 fn journey(way: i64, seconds: f64, clock: f64) -> i32 {
-    let names: const u8[:][13] = ["look around", "turn fast", "walk", "zoom in", "zoom out", "carve", "fly", "out and home", "just opened", "stand", "slow, 0.9 m/s", "jog, 2.5 m/s", "sprint, 8 m/s"];
+    let names: const u8[:][15] = ["look around", "turn fast", "walk", "zoom in", "zoom out", "carve", "fly", "out and home", "just opened", "stand", "slow, 0.9 m/s", "jog, 2.5 m/s", "sprint, 8 m/s", "ten minutes of play", "away for long"];
     let w = &rays::world;
     let speed = if clock > 0 && clock <= 1 { clock } else { 1.0 };
     let rate = 120.0 / max(clock, 1);
-    if way == 2 || way == 6 { stone::quick = log(5.0); }
-    if way >= 10 { let speeds: f64[3] = [0.9, 2.5, 8]; stone::quick = log(speeds[way - 10]); }
+    if way == 2 || way == 6 || way == 13 { stone::quick = log(5.0); }
+    if way >= 10 && way < 13 { let speeds: f64[3] = [0.9, 2.5, 8]; stone::quick = log(speeds[way - 10]); }
     stone::place_new(1);
     endless::go_to(stone::right, stone::up_of_view(), stone::ahead);
     if way == 8 { endless::most_rounds = endless::LEAST_ROUNDS; }     // what every phone gets done before its first picture
@@ -175,12 +194,13 @@ fn journey(way: i64, seconds: f64, clock: f64) -> i32 {
     let many = (seconds * rate) as i64;
     let ns = 0.000001;
     var all = rays::Count { .. }; var late = 0.0; var width = 0.0; var fine = 0.0; var most_used = 0.0; var steps = 0.0; var parts: f64[7] = [0; 7];
+    var most_now = 0.0;
     rays::forget();
     let start = phone::now();
     for i in many {
         if counts.len >= 4 { let n = counts.len - 3; hold::learned(h, cost[n * 7..n * 7 + 7], counts[n], pixels[n], rooms[n]); }
         let s = hold::choose(h);
-        stone::input = doing(way, i / rate, 1.0 / rate);
+        stone::input = if way == 13 { playing(i / rate, 1.0 / rate) } else if way == 14 { away(i / rate, 1.0 / rate) } else { doing(way, i / rate, 1.0 / rate) };
         if !phone::begin() { return 1; }
         stone::draw(1.0 / rate, s, 6);
         if !phone::end() { return 1; }
@@ -194,6 +214,14 @@ fn journey(way: i64, seconds: f64, clock: f64) -> i32 {
         counts.push(c); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
         if i > 10 { sums.push(sum); all.add(c); width += w.width; fine += h.fine; steps += endless::steps; if sum > 8.333 { late += 1; } }
         most_used = max(most_used, hold::used());
+        most_now = max(most_now, hold::used());
+        if way == 13 && i % 7200 == 7199 {                                      // each minute for itself
+            let from = max(sums.len - 7200, 0); var slow = 0;
+            for x in sums[from..sums.len] { if x > 8.333 { slow += 1; } }
+            print("MINUTE ", (i + 1) / 7200, ": ", floor(100 * numbers::middle(sums[from..sums.len])) / 100, " ms, slowest of 100 ", floor(100 * numbers::at_share(sums[from..sums.len], 0.99)) / 100, ", late ", slow, " of ", sums.len - from,
+                ", memory at most ", floor(1000 * most_now) / 10, " %, strokes ", deep::about(deep::STROKES), ", points ", deep::about(deep::POINTS), ", file ", deep::save(true), " bytes");
+            most_now = 0;
+        }
         if i % 120 == 119 {
             print("  ", (i + 1) / 120, " s: stone ", floor(phone::word(phone::CONTROL, 0) * 16 / 1048576.0), " MB, voxels ", floor(100 * h.fine) / 100, ", width ", w.width, ", ", numbers::middle(sums), " ms, nodes ", c.wishes, ", from the stone ", stone::ground, " m, windows ", deep::number(deep::WINDOWS, 0), ", missing ", c.missing);
         }
