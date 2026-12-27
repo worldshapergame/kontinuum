@@ -5,6 +5,7 @@
   phone.py check [folder]     installs build/kontinuum-check-emulator.apk, runs the whole check, takes pictures on the way and saves the report
   phone.py kosmos [folder]    Stage 1: opens a new kosmos, zooms in and out with + and - and with two fingers, carves, adds, takes back, leaves the app, comes back, and looks if the file
                               holds everything. Saves pictures on the way
+  phone.py walk [folder]      walk mode: stands, swipes fast in all directions, walks and sprints with the stick, turns while it walks, goes up and down, leaves the app and comes back
   phone.py leave              starts the check, goes to the home screen in the middle, comes back, and starts it again
   phone.py off                ends the phone and deletes everything about it
 
@@ -399,6 +400,68 @@ def kosmos(folder):
     phone.shell(f'am force-stop {APP}')
 
 
+def walk(folder):
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+    phone.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
+    phone.shell(f'logcat -c; am force-stop {APP}')
+    fingers = Fingers(phone)
+    unit = fingers.screen[0] / 360
+    stick = 62 / 360, 1 - 62 * unit / fingers.screen[1]                          # the middle of the stick: WalkActivity.java
+
+    def picture(name):
+        phone.shot(folder / f'{name}.png')
+        phone.shell('uiautomator dump /sdcard/ui.xml')
+        print(f'{name}: {re.findall(r"text=.([^" + chr(34) + "]+)", phone.shell("cat /sdcard/ui.xml"))}', flush=True)
+        said = phone.log()
+        if 'FATAL' in said or 'Fatal signal' in said:
+            raise RuntimeError(said[-6000:])
+
+    def start():
+        phone.shell(f'am start -W -n {APP}/.CheckActivity')
+        time.sleep(1)
+        phone.tap('Walk around')
+        time.sleep(8)
+
+    def swipe(name, *way):                                                      # the picture is taken while the finger is still down, right after a fast move
+        fingers.play(list(way), steps=5, wait=0.01, lift=False)
+        phone.shot(folder / f'{name}.png')
+        fingers.lift(1)
+        time.sleep(1)
+
+    start()
+    time.sleep(8)                                                                # the first time, this chip needs long to prepare itself
+    picture('01-standing')
+    for i in range(3):
+        swipe(f'02-swipe-right-{i}', (0.2, 0.4), (0.9, 0.4))
+    swipe('03-swipe-left', (0.9, 0.4), (0.2, 0.4))
+    swipe('04-swipe-down', (0.5, 0.3), (0.55, 0.45))                           # the skyline leaves the picture at the top, and comes back
+    swipe('05-swipe-up', (0.55, 0.45), (0.5, 0.28))
+    time.sleep(3)
+    picture('06-after-the-swipes')
+    for name, far in (('07-walk', 0.25), ('08-jog', 0.5), ('09-sprint', 0.78), ('10-ring', 1.2)):
+        there = stick[0], stick[1] - far * 40 * unit / fingers.screen[1]
+        fingers.play([stick, there], steps=3, wait=0.02, lift=False)
+        time.sleep(3)
+        phone.shot(folder / f'{name}.png')
+        fingers.lift(1)
+    there = stick[0], stick[1] - 0.78 * 40 * unit / fingers.screen[1]
+    fingers.play([stick, there], [(0.8, 0.4), (0.3, 0.4)], steps=8, wait=0.02, lift=False)
+    phone.shot(folder / '11-sprint-and-swipe.png')
+    fingers.lift(2)
+    time.sleep(3)
+    picture('12-after-walking')
+    phone.shell('input keyevent HOME')
+    time.sleep(2)
+    phone.shell(f'am force-stop {APP}')
+    start()
+    picture('13-again')
+    phone.shell('input keyevent HOME')
+    time.sleep(1)
+    print(phone.log()[-1500:])
+    phone.shell(f'am force-stop {APP}')
+
+
 def leave():
     phone = device()
     phone.begin()
@@ -421,6 +484,8 @@ if __name__ == '__main__':
         guard(*args[1:])
     elif args == ['on']:
         switch_on()
+    elif args[:1] == ['walk']:
+        walk(Path(args[1]) if len(args) > 1 else build.BUILD / 'test/walk')
     elif args == ['off']:
         switch_off()
     elif args[:1] == ['check']:

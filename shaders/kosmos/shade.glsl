@@ -26,6 +26,7 @@ vec3 kosmos_colour(ivec2 pixel) {
         float d = distance(vec2(pixel) + 0.5, dot_of.xy);
         bool open_sky = (s.y & EMPTY) != 0u;
         if (dot_of.z < 0.8 && open_sky) colour += vec3(1.0, 0.98, 0.93) * dot_of.w * clamp(1.6 - d, 0.0, 1.0);        // smaller than a pixel: it stays one, the eye gets used to the dark
+        if (dot_of.w > 1.5 && open_sky) colour = vec3(1.0, 0.98, 0.93) * clamp(dot_of.z + 0.5 - d, 0.0, 1.0);        // walk mode: this sun is not in the tree (kosmos::light_from)
         if (k == 0) {                                                            // a little glare around the sun, if nothing is before it
             ivec2 at = ivec2(dot_of.xy);
             bool free = all(greaterThanEqual(at, ivec2(0))) && at.x < pc.width && at.y < pc.height;

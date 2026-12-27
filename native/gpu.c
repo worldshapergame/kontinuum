@@ -130,6 +130,8 @@ bool k_gpu_open(void) {
     const char *of_instance[] = { VK_KHR_SURFACE_EXTENSION_NAME,
 #ifdef __ANDROID__
         VK_KHR_ANDROID_SURFACE_EXTENSION_NAME,
+#else
+        VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME,                    // a window that nobody sees, for the test with three pictures on their way at once
 #endif
     };
     VkInstanceCreateInfo info = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app,
@@ -454,6 +456,8 @@ bool k_begin(void) {
     g.slot[g.now].timed = false;
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g.layout, 0, 1, &g.set, 0, NULL);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g.layout, 0, 1, &g.set, 0, NULL);
+    // The last picture may still be on its way to the screen, enlarged from the same memory: nothing new is written there before that is done. Up to 0.2.1 nothing said so.
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, NULL, 0, NULL, 0, NULL);
     return true;
 }
 void k_stamp(void) {
@@ -551,6 +555,12 @@ bool k_screen_open(void) {
     PFN_vkCreateAndroidSurfaceKHR create = (PFN_vkCreateAndroidSurfaceKHR)vkGetInstanceProcAddr(g.instance, "vkCreateAndroidSurfaceKHR");
     VkAndroidSurfaceCreateInfoKHR info = { VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR, .window = gpu_window };
     if (!create || !ok(create(g.instance, &info, NULL, &g.surface), "the window")) return false;
+#else
+    if (!gpu_window) { trouble("no window here"); return false; }
+    PFN_vkCreateHeadlessSurfaceEXT create = (PFN_vkCreateHeadlessSurfaceEXT)vkGetInstanceProcAddr(g.instance, "vkCreateHeadlessSurfaceEXT");
+    VkHeadlessSurfaceCreateInfoEXT info = { VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT };
+    if (!create || !ok(create(g.instance, &info, NULL, &g.surface), "the window")) return false;
+#endif
     VkBool32 can = VK_FALSE;
     vkGetPhysicalDeviceSurfaceSupportKHR(g.chip, g.family, g.surface, &can);
     if (!can) { trouble("this chip cannot show pictures in the window"); return false; }
@@ -562,6 +572,7 @@ bool k_screen_open(void) {
     VkSurfaceFormatKHR format = formats[0];
     for (uint32_t i = 0; i < n; i++) if (formats[i].format == VK_FORMAT_R8G8B8A8_UNORM && formats[i].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) format = formats[i];
     g.screen_format = format.format;
+    if (caps.currentExtent.width == UINT32_MAX) caps.currentExtent = (VkExtent2D){ 240, 520 };       // that one has no size of its own
     g.screen_width = caps.currentExtent.width;
     g.screen_height = caps.currentExtent.height;
     uint32_t want = caps.minImageCount > 3 ? caps.minImageCount : 3;
@@ -588,10 +599,6 @@ bool k_screen_open(void) {
         if (vkGetRefreshCycleDurationGOOGLE(g.device, g.chain, &r) == VK_SUCCESS) g.refresh = r.refreshDuration;
     }
     return g.pipes[PIPE_SCREEN].pipe && g.pipes[PIPE_PATTERN].pipe;
-#else
-    trouble("no window here");
-    return false;
-#endif
 }
 
 // Everything before k_show may use k_run. The picture is on its way when k_show returns, not on the screen yet.

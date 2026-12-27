@@ -53,6 +53,13 @@ float apart(vec3 a, vec3 b, vec3 c, vec3 d, out float t) {                      
 }
 #endif
 
+#ifdef KOSMOS
+bool at_sky(ivec2 p) {                                                          // did that old pixel see the sky for certain?
+    if (any(lessThan(p, ivec2(0))) || p.x >= pc.was_width || p.y >= pc.was_height) return false;
+    return (seen[pc.at_before + place_in(p, pc.was_width)].y & (EMPTY | GUESS)) == EMPTY;
+}
+#endif
+
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     uint me = gl_LocalInvocationIndex;
@@ -173,6 +180,11 @@ void main() {
     } else if (not_yet) {
         atomicAdd(poor, 1u);
         ray = dice < uint(pc.poor);
+#ifdef KOSMOS
+        // Stone that is only a guess, and the sky beside it: maybe that hill is not there. It does not wait until there is time. On a hot chip that took long: 0.6 % of a view from space was such stone.
+        if ((s.y & (POOR | EMPTY)) == POOR && from.x > -9)
+            ray = ray || at_sky(from - ivec2(2, 0)) || at_sky(from + ivec2(2, 0)) || at_sky(from - ivec2(0, 2)) || at_sky(from + ivec2(0, 2));
+#endif
         if ((s.y & UNLIT) != 0u) how = 1u << 22;                                // it waits for its light: asks the sun itself
         else if (crack) how = 1u << 24;                                         // the light is that of its neighbour, one pixel away
     } else {                                                                    // each pixel once while pc.check_at goes from 0 to 65536

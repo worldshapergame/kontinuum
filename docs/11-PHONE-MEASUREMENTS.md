@@ -4,7 +4,7 @@ Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). 
 
 ## Version 0.2.0, waiting for your phone
 
-**You tried it and saw stone smear over the sky. Repaired in 0.2.1:** [causes and new numbers](14-STONE-AND-SKY.md).
+**You tried it and saw stone smear over the sky. Repaired in 0.2.1, walk mode in 0.2.2:** [causes and new numbers](14-STONE-AND-SKY.md).
 
 Stage 1, [your kosmos](13-KOSMOS-MODE.md). **No number in this part is from your phone.** I counted the work on the test chip here and multiplied it by what your phone needed for it in run 3. The price of asking the ground's rule is not measured but counted, as in 0.1.8.
 

@@ -1,10 +1,123 @@
 # Stone is stone, sky is sky
 
-You tested version 0.2.0 on your phone and said: *"theres still tons of smearing specially smearing of the stone on top of the sky"*. Version 0.2.1 repairs that in your kosmos. This page says what was wrong, what is different now, and what I measured.
+You tested version 0.2.0 on your phone and said: *"theres still tons of smearing specially smearing of the stone on top of the sky"*. Then you tested 0.2.1 and said: *"theres still blotches and smearing on the sky"*. This page says what was wrong each time, what is different now, and what I measured.
 
 **No number on this page is from your phone.** They come from the test chip here. The time of each picture is calculated with the costs that your phone reported in run 3, as in [11](11-PHONE-MEASUREMENTS.md).
 
-## In short
+## Version 0.2.2: what was still wrong
+
+**1. Walk mode was never repaired.** This was the large one. 0.2.1 repaired only your kosmos. Walk mode still used the old way to draw, with all four faults of 0.2.0. I wrote that down, but I had not measured how bad it was. Now I did: the test uses the real code of walk mode and a finger that swipes.
+
+| Walk mode, a normal swipe to the side | 0.2.1 | 0.2.2 |
+| --- | --- | --- |
+| Stone in the sky, cool chip | 4.34 % | **0.00 %** |
+| The same on a hot chip, 45 % of its speed | 5.85 % | **0.00 %** |
+| A hard swipe, 600 degrees a second | 7.76 % | **0.00 %** |
+| The worst single picture of 11 movements | 14.7 % | **0.1 %** |
+| In the top eighth of the picture, the worst one | 45.7 % | **1.1 %** |
+| Late pictures, cool chip | 58.3 % | **0.0 %** |
+| Late pictures, hot chip | 100.0 % | **0.0 %** |
+
+A late picture means that the screen shows the old one again. In a turn that looks like smearing, too.
+
+**2. The first pictures of a swipe, in your kosmos.** When a swipe begins, the app does not know yet how many rays the skyline will want. It had set too little time aside. Some pixels at the skyline got no ray and showed a guess, and the guess was often stone. For one or two pictures a thin line of false stone stood above the hills: up to 0.6 % of the picture on a hot chip, and up to 4.6 % of its top eighth.
+
+**3. A guess stayed too long, on a hot chip.** A pixel that only has a guess is marked: *look again soon*. On a hot chip there was no time for that, and next to the sky the guess was sometimes a hill that is not there. It stayed for many pictures. 0.2.1 had a little of this. My repair of point 2 first made it worse, up to 0.57 % in a view from space, and only the full measurement on a hot chip showed it. Now it is 0.05 %, and 0.2.1 had 0.06 %.
+
+**4. Two pictures could touch each other.** The app works on three pictures at once. Nothing told the chip to wait with the next picture until the last one was on its way to the screen. I could not make this go wrong here, also not with a new test that has three pictures on their way at once. It is repaired anyway, because it was wrong and costs nothing.
+
+## Version 0.2.2: what is different now
+
+- **Walk mode uses the same code as your kosmos.** Not a copy: the same functions, the same tests. Only the controls are its own, and they have not changed. [What else is different there](12-WALK-MODE.md#what-changed-in-022). (`src/walk.goose`)
+- **Some time is always kept for the skyline,** also when the last pictures did not need it. The ground between the rays is a little smoother instead. (`share_out` in `src/hold.goose`)
+- **More pixels at the skyline get a ray,** as many as fit into the time.
+- **A guess of stone beside the sky goes first.** Its ray comes with the next picture, however little time there is. There are few of them, so it costs next to nothing. (`shaders/settle.comp`)
+- **When a ray runs out of time above a hill, the pixel shows sky,** if one of the four rays around it sees sky. Before, it kept the guess. (`shaders/ray.comp`)
+- **Your phone now checks itself while you play.** About once a second it asks the exact rule about some hundred places of one picture. **Copy report** in your kosmos shows the result under "STONE IN THE SKY", for your kosmos and for walk mode, quiet and turning fast. This is the first number about this fault that comes from your phone and not from here. (`src/witness.goose`)
+
+## Version 0.2.2: the numbers
+
+Measured as [below](#how-i-measured), but for walk mode at every fourth pixel. For the old walk mode the right picture is the same view, drawn from nothing with a ray for each pixel. "Worst" is the worst single picture. "Worst top" is the same for the top eighth of the picture.
+
+| Walk mode, cool chip | 0.2.1: stone in the sky | Worst | Worst top | Late | **0.2.2:** stone in the sky | Worst | Worst top | Late |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Standing still | 0.06 % | 0.2 % | 0.0 % | 0.0 % | **0.00 %** | 0.0 % | 0.0 % | 0.0 % |
+| Walk, 0.9 m/s | 0.07 % | 0.2 % | 0.0 % | 0.0 % | **0.00 %** | 0.0 % | 0.0 % | 0.0 % |
+| Jog, 2.5 m/s | 0.08 % | 0.2 % | 0.0 % | 0.0 % | **0.00 %** | 0.0 % | 0.0 % | 0.0 % |
+| Sprint, 8 m/s | 0.10 % | 0.2 % | 0.0 % | 0.0 % | **0.00 %** | 0.0 % | 0.0 % | 0.0 % |
+| Turning, 90 degrees a second | 0.51 % | 1.0 % | 0.0 % | 0.9 % | **0.00 %** | 0.0 % | 0.0 % | 0.0 % |
+| A swipe to the side, 300 degrees a second | 4.34 % | 6.5 % | 0.0 % | 58.3 % | **0.00 %** | 0.0 % | 0.0 % | 0.0 % |
+| A hard swipe, 600 | 7.76 % | 14.7 % | 6.9 % | 61.1 % | **0.00 %** | 0.0 % | 0.0 % | 1.9 % |
+| Across, 300 and 150 | 5.04 % | 9.2 % | 42.6 % | 60.2 % | **0.00 %** | 0.1 % | 0.9 % | 0.0 % |
+| Walk and swipe, 300 | 4.88 % | 8.0 % | 0.0 % | 58.3 % | **0.00 %** | 0.0 % | 0.0 % | 0.0 % |
+| Sprint and swipe, 300 | 4.78 % | 7.6 % | 0.0 % | 60.2 % | **0.00 %** | 0.0 % | 0.0 % | 0.0 % |
+| Sprint and across, 300 and 150 | 4.76 % | 9.7 % | 45.7 % | 60.2 % | **0.00 %** | 0.1 % | 1.1 % | 0.0 % |
+
+| Walk mode, hot chip | 0.2.1: stone in the sky | Worst | Worst top | Late | **0.2.2:** stone in the sky | Worst | Worst top | Late |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Sprint, 8 m/s | 0.43 % | 0.4 % | 0.0 % | 98.2 % | **0.00 %** | 0.0 % | 0.0 % | 0.0 % |
+| A swipe to the side, 300 degrees a second | 5.85 % | 7.7 % | 0.0 % | 100.0 % | **0.00 %** | 0.0 % | 0.0 % | 0.0 % |
+| Across, 300 and 150 | 6.09 % | 9.7 % | 46.3 % | 88.9 % | **0.01 %** | 0.3 % | 1.8 % | 0.0 % |
+| Sprint and swipe, 300 | 5.29 % | 7.7 % | 0.0 % | 100.0 % | **0.00 %** | 0.0 % | 0.0 % | 0.0 % |
+
+Speeds are those of the stick. A hot chip is one at 45 % of its speed.
+
+**Things that no test had tried before:**
+
+| New tests, cool chip | Stone in the sky | Sky in the stone | Worst | Late | Slowest |
+| --- | --- | --- | --- | --- | --- |
+| A flick, 1200 degrees a second | 0.00 % | 0.00 % | 0.0 % | 7.4 % | 9.9 ms |
+| A flick, 2400 | 0.00 % | 0.07 % | 0.3 % | 7.4 % | 17.0 ms |
+| A flick across, 1200 and 600 | 0.00 % | 0.02 % | 0.3 % | 1.9 % | 8.4 ms |
+| A swipe with the very first picture | 0.00 % | 0.00 % | 0.0 % | 3.7 % | 54.9 ms |
+| A swipe while pictures get lost | 0.00 % | 0.01 % | 0.1 % | 0.0 % | 8.1 ms |
+| Sprint and flick, pictures get lost | 0.00 % | 0.00 % | 0.0 % | 5.6 % | 10.0 ms |
+| Zooming out and turning, in your kosmos | 0.00 % | 0.00 % | 0.0 % | 1.9 % | 8.3 ms |
+| Three pictures at once: across | 0.00 % | 0.01 % | 0.1 % | 0.0 % | 8.0 ms |
+| Three pictures at once: sprint and swipe | 0.00 % | 0.00 % | 0.0 % | 0.0 % | 7.4 ms |
+| Three pictures at once: at the ring and turning | 0.00 % | 0.00 % | 0.0 % | 0.0 % | 7.5 ms |
+
+"Pictures get lost" means that every fourth or fifth picture is not shown, so the next one turns twice as far. "The very first picture" has 55 ms because the app does not know yet what a picture costs. It happens once.
+
+**Your kosmos, before and now:** all wrong pixels, stone in the sky and sky in the stone, in the worst single picture.
+
+| Your kosmos | 0.2.1, cool chip: worst | Late | **0.2.2:** worst | Late | 0.2.1, hot chip: worst | Late | **0.2.2:** worst | Late |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Turning, 90 degrees a second | 0.00 % | 0.0 % | **0.00 %** | 0.0 % | 0.00 % | 0.0 % | **0.00 %** | 0.0 % |
+| A swipe to the side, 300 degrees a second | 0.04 % | 0.0 % | **0.00 %** | 0.0 % | 0.00 % | 0.0 % | **0.00 %** | 0.0 % |
+| A hard swipe to the side, 600 | 0.09 % | 0.9 % | **0.00 %** | 0.0 % | 0.28 % | 2.8 % | **0.46 %** | 0.9 % |
+| Up from the ground, 300 | 0.00 % | 4.6 % | **0.00 %** | 0.0 % | 0.57 % | 5.6 % | **0.50 %** | 3.7 % |
+| Across, 300 and 150 | 0.09 % | 1.9 % | **0.18 %** | 0.0 % | 0.28 % | 0.9 % | **0.09 %** | 0.0 % |
+| The view 1 cm wide, across | 0.04 % | 2.8 % | **0.09 %** | 0.9 % | 0.37 % | 0.9 % | **0.09 %** | 0.0 % |
+| At 10^-6 m, across | 0.11 % | 0.0 % | **0.06 %** | 0.0 % | 0.09 % | 0.9 % | **0.19 %** | 0.0 % |
+| At 10^-15 m, across | 0.11 % | 0.0 % | **0.22 %** | 0.0 % | 0.37 % | 2.8 % | **0.19 %** | 1.9 % |
+| 300 m up, across | 0.00 % | 0.9 % | **0.00 %** | 0.0 % | 0.19 % | 0.0 % | **0.19 %** | 0.0 % |
+| 20 km up, across | 0.00 % | 0.0 % | **0.00 %** | 0.9 % | 0.00 % | 0.9 % | **0.00 %** | 0.9 % |
+| Sprint, 8 m/s | 0.00 % | 0.0 % | **0.00 %** | 0.0 % | 0.00 % | 0.0 % | **0.00 %** | 0.0 % |
+| Running, 60 m/s, and turning | 0.36 % | 0.0 % | **0.07 %** | 0.0 % | 0.28 % | 5.6 % | **0.37 %** | 3.7 % |
+| Zooming out at full speed | 0.00 % | 0.9 % | **0.00 %** | 0.9 % | 0.00 % | 2.8 % | **0.00 %** | 2.8 % |
+| Zooming in at full speed | 0.11 % | 0.0 % | **0.05 %** | 0.0 % | 0.00 % | 3.7 % | **0.14 %** | 1.9 % |
+| Round the planet, fast | 0.04 % | 0.0 % | **0.04 %** | 0.0 % | 0.28 % | 1.9 % | **0.28 %** | 1.9 % |
+| Between grooves and ridges, across | 0.04 % | 1.9 % | **0.18 %** | 0.0 % | 0.28 % | 0.9 % | **0.09 %** | 0.0 % |
+| Standing still after a swipe | 0.00 % | 3.3 % | **0.00 %** | 0.0 % | 0.00 % | 1.7 % | **0.00 %** | 0.0 % |
+
+In 8 of these 34 places the worst picture is a little worse than in 0.2.1. That is mostly sky in the stone: single pixels on the edge of a hill, where the app now guesses sky and not stone. The next picture asks again.
+
+## What is still not perfect
+
+- **On a hot chip single pixels at the skyline can be wrong for a moment:** at most 0.06 % stone in the sky and 0.10 % sky in the stone on average, 0.8 % in the worst single picture. On a cool chip 0.01 %, 0.07 % and 0.3 %.
+- **Very quick flicks still have late pictures.** At 1200 degrees a second the view turns by 10 degrees from one picture to the next: 7.4 % on a cool chip, and **24.1 % on a hot one, with 0.33 % stone in the sky**, 1.1 % in the worst picture. A large part of each picture is new then, and a hot chip has no time for all of it.
+- **Fast swipes are a little blurry** at the edge for some pictures: the ground between the rays is drawn smooth when there is no time.
+- **The check is as it was.** It is the test of Stage 0 and still uses the old way, so that its numbers can be compared with your earlier runs. While it runs, you can still see false stone.
+- **A dark screen can smear by itself.** Your phone has a screen whose black pixels are switched off. Some screens of this kind need a moment to switch them on again. Then a bright skyline that moves over a black sky has a dark or coloured edge, also when the picture is right. I cannot see that from here. **How to find out:** record the screen while you swipe, and look at single pictures of the recording. Is the sky clean there but not on the glass? Then it is the screen.
+- **Not measured again for 0.2.2:** long play, and the blotches of the 14 other movements further down. Those are numbers of 0.2.1.
+- **Only your phone can show if it is gone for your eyes.** If you still see something, send me the copied report.
+
+---
+
+# Version 0.2.1: the first repair, in your kosmos
+
+## What it changed
 
 | When you swipe fast | 0.2.0 | 0.2.1 |
 | --- | --- | --- |
@@ -41,7 +154,7 @@ I had listed "a false line of stone at the top" as a small fault. It was not sma
 
 The test makes pictures while a finger swipes: 0.2 s moving, 0.1 s back, three times. In every sixth picture it looks at every fifth pixel, in both directions, and asks the processor, which knows the exact rule with all digits: **is there stone or sky?** So a wrong pixel is a wrong pixel, not a matter of taste. An edge may be off by one pixel. The test picture has half the width of the one on the phone. The widths in the tables are those that your phone would use.
 
-`python3 tests/run.py kosmos 80 81 … 96` runs them. Add `0.45` for a hot chip.
+`python3 tests/run.py kosmos 80 81 … 96` runs them, and 20 to 45 are those of walk mode. Add `0.45` for a hot chip.
 
 ### Wrong pixels, chip at full speed
 
@@ -156,7 +269,7 @@ The test makes pictures while a finger swipes: 0.2 s moving, 0.1 s back, three t
 | Pinching as fast as the app allows | 0.4 % | **0.4 %** | 298 | 384 |
 | Carving and adding while turning | 1.2 % | **1.1 %** | 310 | 384 |
 
-No picture was late in any of them. On a hot chip, at 45 % of its speed, 5 of 11 movements had one to three late pictures, of 56 or 116. Most of them stand at the very beginning, before the app knows what the movement costs.
+These are numbers of 0.2.1. No picture was late in any of them. On a hot chip, at 45 % of its speed, 5 of 11 movements had one to three late pictures, of 56 or 116. Most of them stand at the very beginning, before the app knows what the movement costs.
 
 **Long play:** the ten-minute test of 0.2.0 takes the test chip here about two hours with this version, and I did not have them. So I ran its first minute: 40 of 7,200 pictures were late, 0.6 % (0.2.0: 14). The first ones are always late, because the app does not know yet what a picture costs. After that the slowest took 15.1 ms, at the very start of a fast zoom out (0.2.0: 10.5).
 
@@ -170,11 +283,3 @@ The numbers above were measured after all of them were repaired, for both versio
 - **The repair broke the very first picture.** It saved time in a picture that starts from nothing, by not asking the rule. So a kosmos that you just opened showed coarse boxes: up to 20 % of that picture was wrong. My long tests with a swipe could not see it, but the older tests for single views did. Now the first picture asks the rule, too, and at most 0.2 % is wrong.
 - **Grooves were a little off after opening a kosmos.** A ray on a long way looked at only six pieces of your strokes, and left out others that lay on its way. 2.7 % of such a view was wrong. Now it goes only as far as it knows all pieces: 0.1 %.
 - **Long play had more late pictures.** 84 in the first minute, and in 0.2.0 only 14. Most of them were in one second: each took 8.4 ms, just over the limit, and the control thought that they fit. Now three late pictures in a row make the next one a step smaller.
-
-## What is still not perfect
-
-- **At the skyline single pixels can be wrong for a moment.** At most 0.02 % of the picture on average, 0.4 % in the worst single one. On a hot chip 0.1 % and 0.6 %.
-- **When the horizon first comes into view,** one to five pictures can be late: up to 8.6 ms at full speed.
-- **Fast swipes are a little blurry** at the edge for some pictures: the ground between the rays is drawn smooth when there is no time.
-- **Walk mode and the check are as they were.** They are Stage 0 and still use the old way. So there you can still see false stone in a fast turn. Your kosmos has the new way.
-- **Only your phone can show if it is gone for your eyes.**

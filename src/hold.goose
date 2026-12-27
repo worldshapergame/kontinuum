@@ -129,11 +129,15 @@ fn finer(fine: f64, asked: f64, nodes: f64) -> f64 { return if asked > nodes { m
 
 // In a kosmos: who gets the work. can: so much fits into the picture. most: so much at the very latest. The grid of rays in new places and the rays where stone meets sky are not asked: without them
 // the picture would be wrong (settle.comp, fill.comp).
+let SECOND_LEAST = 0.15; let LONGER_LEAST = 1.5;
 fn share_out(h: Hold&, n: f64, nodes: f64, can: f64, most: f64) -> rays::Share {
     let holes = h.holes + coming;
     let grid = n * ((GRID + PLAIN) * holes + shared(RULE, PLAIN, 0.5) * h.fills);
     let late = clamp(0.85 * (most - grid) / max(price(h), RAY * 3.5 + 0.7), 0.01 * n, 0.25 * n);   // when hills far away come into view, the ways are suddenly three times as long
-    let must = grid + min(n * holes * h.second, late) * price(h);
+    // When a swipe begins, or hills come into view, more rays than usual need the second round, and longer ways. The numbers of the last pictures do not know that yet. So some time is kept for them: the
+    // ground between the rays is drawn a little smoother instead. Up to 0.2.1 the list or the purse was too small in the first pictures, and a line of stone stood above the hills for a moment.
+    let second = max(h.second, SECOND_LEAST);
+    let must = grid + min(n * holes * second, late) * (RAY * (1 + max(h.longer, LONGER_LEAST)) + 0.7);
     let rule = ((0.94 * RULE - PLAIN) * holes + 0.5 * (RULE - PLAIN) * h.fills) * n;
     let always = 100 + 0.0008 * n * RAY + 0.25 * lights;                          // one group that looks ahead, a few checks and a little bounced light: they are there whatever happens
     let between = clamp((0.5 * (can + most) - must - always) / max(rule, 1), 0, 1);                      // the ground between the rays
@@ -146,8 +150,9 @@ fn share_out(h: Hold&, n: f64, nodes: f64, can: f64, most: f64) -> rays::Share {
     left = max(left - poor * waiting * one, 0);
     let again = clamp(left / n / one / (1 + 4 * h.lent), (if between < 1 { 0.1 } else { 0.5 }) * AGAIN, MOST_AGAIN);
     let room = max(1.2 * (max(can, 0.0) - must), 0.02 * n);
+    let purse = 64 * max(most - 0.03 * hold::goal / h.ray - grid - between * rule - always - 0.7 * min(n * holes * second, late), 0.02 * n) / RAY;
     return rays::Share { holes: (clamp(between, 0.1, 1) * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: room as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32,
-                         between: (between * 65536) as! i32, late: late as! i32, purse: (64 * max(most - 0.03 * hold::goal / h.ray - grid - between * rule - always - 0.7 * min(n * holes * h.second, late), 0.02 * n) / RAY) as! i32, .. };
+                         between: (between * 65536) as! i32, late: max(late, min(0.9 * purse / 84, 0.25 * n)) as! i32, purse: purse as! i32, .. };       // 84: what ray.comp keeps for the first step of each of them
 }
 
 // The next picture: its size is set, and its rays are given back.

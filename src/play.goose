@@ -10,6 +10,7 @@ import far;
 import kosmos;
 import hand;
 import kept;
+import witness;
 namespace play;
 
 extern fn asked(what: i32) -> f64 = "k_kosmos_in";                              // what the fingers do: native/kosmos.c has the list
@@ -174,6 +175,8 @@ fn put_report(version: const u8[:], h: const hold::Hold&, parts: const f64[:]) {
     out.append("\nNOW, ms: ");
     let names: const u8[:][7] = ["move ", ", settle and change ", ", see ", ", light ", ", make ", ", colour ", ", enlarge "];
     for x, j in parts { out.append(names[j]); numbers::put(out, x, 2); }
+    out.push('\n');
+    witness::tell(out);
     out.append("\nmemory for the stone: "); numbers::put(out, 100 * hold::used(), 0);
     out.append(str(" %\nthe unit of the picture is 2^", kosmos::you.low, " half millimetres, the next stone is 2^")); numbers::put(out, kosmos::reach() - kosmos::METRE, 1);
     out.append(str(" m away\nfile: ", bytes, " bytes, ", hand::whole(), " strokes, ", far::pieces(), " pieces\na faster chip, please: "));
@@ -208,6 +211,7 @@ fn played(version: const u8[:]) -> i32 {
     if !open_file() { return 1; }
     held = 0; glide = 0; quick = log(walk::SLOWEST); more = 0; right = 0; ahead = 0;
     minutes.clear(); minutes.push(Minute { .. }); shown = 0; second = 0; second_from = phone::now(); minute_from = second_from; rate = 0;
+    witness::forget();
     var h = hold::Hold { .. };
     rays::set_size(hold::usual_size());
     // No loading: a fifth of a second for the first view, and it is there. Everything finer comes while you look.
@@ -230,6 +234,7 @@ fn played(version: const u8[:]) -> i32 {
             let m = &minutes[minutes.len - 1];
             m.ms += sum; m.width += rays::world.width; m.fine += h.fine; m.clock += h.best / max(h.colour, 0.000000001);
         }
+        witness::think();
         hand::wanted = if asked(12) > 0 { hand::ADD } else { hand::CARVE };
         let back = asked(13) as i64 as! i32;
         if back > 0 { hand::taking = min(hand::taking + back, far::strokes()); }
@@ -245,6 +250,7 @@ fn played(version: const u8[:]) -> i32 {
         let i = (rays::world.turn & 7) as i64;
         pixels[i] = rays::world.pixels; rooms[i] = if s.room > 0 { s.room } else { 1e9 };
         kosmos::picture(s, false);
+        if hand::busy || hand::taking > 0 || kosmos::has_work() { witness::forget(); } else { witness::look(false, hold::coming); }
         if !show() { if phone::stopped() { break; } leave(); return 1; }
         k += 1;
         let now = phone::now();

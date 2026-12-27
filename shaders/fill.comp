@@ -80,7 +80,7 @@ void spread(ivec2 pixel) {
     }
     if (ray || apart && budget) {
         s.y |= GUESS;                                                           // if there is no room on the list, the next picture finds it as new as this one
-        mine_late[atomicAdd(lates, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | 1u << 23 | ((k[close].y & EMPTY) != 0u ? 1u << 22 : 0u);
+        mine_late[atomicAdd(lates, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | 1u << 23 | ((k[close].y & EMPTY) != 0u ? 1u << 22 : 0u) | ((one & EMPTY) != 0u ? 1u << 26 : 0u);
     }
     seen[i] = s;
 }

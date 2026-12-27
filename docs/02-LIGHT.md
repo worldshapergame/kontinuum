@@ -40,7 +40,7 @@ In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On you
 
 **In 0.1.2 new pixels borrowed light from the pixel beside them. That was a mistake:** on your phone it [pulled shadows along](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches) when you turned. **Since 0.1.4 nothing borrows light.** Each new place asks the sun itself, and once more when its stone has become fine. **Since 0.2.1, in your kosmos,** one ray to the sun lights a new place of 4 x 4 pixels for a moment, until its pixels ask themselves. It is never pulled along, because each new place has its own.
 
-**Since 0.2.0, in your kosmos, light bounces** (`shaders/kosmos/bounce.comp`). The check and walk mode still have only the direct light of the sun.
+**Since 0.2.0, in your kosmos, light bounces** (`shaders/kosmos/bounce.comp`). Since 0.2.2 also in walk mode. The check still has only the direct light of the sun.
 
 - About 1,600 patches in each picture send one ray to anywhere. That is 8 % of the time.
 - The directions of one patch follow a pattern that spreads them evenly. With dice it needed several times as many rays to look calm.

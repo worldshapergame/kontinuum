@@ -665,7 +665,9 @@ extern "C" double k_trace(int32_t spot, const double *d, double pixel, double mo
         t += f * 0.6 > 0.5 * wide ? f * 0.6 : 0.5 * wide;
         if (t > most) return -1;
     }
-    return f < 2 * wide ? t : -1;                                       // it only came close to the ground, and goes on into the sky
+    if (f < 2 * wide) return t;                                     // it only came close to the ground, and goes on into the sky
+    hit = -1;                                                       // it gave up: nobody knows
+    return -1;
 }
 
 // ── For the graphics chip ───────────────────────────────────────────────────────────────

@@ -266,10 +266,19 @@ fn work_on() {
     }
 }
 
+// Walk mode: the light comes from here now. The sun is no body in the tree then, or each of its steps would leave a hole in the old one. It is far outside, and shade.comp draws it.
+var along: bool = false;
+let SUN_ROUND = 0.00465;                    // its radius over its distance
+fn light_from(way: rays::Vec) {
+    if !along { let off = 10000 * SUN_FAR; far::set_sun(way.x * off, way.y * off, way.z * off); far::sun(SUN); anchored = false; }
+    along = true; sunward = way; rays::world.sun = way;
+}
+
 var times: i32 = 1;                         // a test on software may ask for pictures that are so many times as wide and high
 fn open(software: bool) -> bool {
-    sunward = rays::unit(rays::unit(rays::Vec { 0.3, 0.8, 0.52 }) * 0.32 + rays::unit(rays::Vec { 0.8, -0.2, -0.3 }) * 0.8);
-    far::set_sun(sunward.x * SUN_FAR, sunward.y * SUN_FAR, sunward.z * SUN_FAR);
+    let morning = rays::unit(rays::unit(rays::Vec { 0.3, 0.8, 0.52 }) * 0.32 + rays::unit(rays::Vec { 0.8, -0.2, -0.3 }) * 0.8);
+    along = false; sunward = morning;
+    far::set_sun(morning.x * SUN_FAR, morning.y * SUN_FAR, morning.z * SUN_FAR);
     far::planet(PLANET); far::sun(SUN);
     far::forget_strokes();
     anchored = false; forget_all = true; changes = 0;
@@ -400,7 +409,10 @@ fn aim() {
     }
     phone::camera(w.eye as! i32, c);
     far::dot(0, 0, 0, 0, 0); far::dot(1, 0, 0, 0, 0);
-    show_dot(0, SUN, 40.3444, 1);
+    if along {
+        let deep = rays::dot(sunward, you.ahead);
+        if deep > 0.05 { far::dot(0, rays::dot(sunward, you.right) / deep / w.size + w.width / 2.0, w.height / 2.0 - rays::dot(sunward, you.up) / deep / w.size, SUN_ROUND / w.size, 2); }      // 2: draw all of it
+    } else { show_dot(0, SUN, 40.3444, 1); }
     let sunny = 0.5 - 0.5 * rays::dot(up * -1, sunward);                        // which part of the planet is lit, seen from here
     show_dot(1, PLANET, RADIUS_LOG, 0.25 + 0.75 * sunny);
 }

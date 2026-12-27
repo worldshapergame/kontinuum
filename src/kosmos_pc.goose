@@ -9,6 +9,7 @@ import numbers;
 import kosmos;
 import hand;
 import kept;
+import walk_pc;
 namespace kosmos_pc;
 
 let debug = false;                       // true: every picture says what it did
@@ -664,11 +665,13 @@ fn light_in_grooves() -> i32 {
 // Pictures at many sizes, from the ground to space and into the deep, each traced from nothing and compared with the exact rule.
 export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
     var text: u8[>..] = [];
-    if only >= 70 && only < 100 { kosmos::times = 2; }                             // in very small pictures one group of rays is a large part of the work, and that would make some of them late
+    if only >= 20 && only < 50 || only >= 70 && only < 100 { kosmos::times = 2; }                             // in very small pictures one group of rays is a large part of the work, and that would make some of them late
+    if only >= 43 && only < 50 { walk_pc::window(); }
     if !phone::gpu_open() || !kosmos::open(software) { phone::trouble(text); print(text); return 1; }
     phone::gpu_about(text); print(text);
     var wrong: i32 = 0;
     if only >= 80 && only < 100 { wrong = skyline(only - 80, if clock == 0 { 1.0 } else { clock }); text.clear(); phone::trouble(text); if text.len > 0 { print("WRONG: ", text); wrong += 1; } return wrong; }
+    if only >= 20 && only < 50 { return walk_pc::test(only - 20, if clock == 0 { 1.0 } else { clock }); }
     if only >= 100 { return replay(only / 100 - 1, (only % 100) / 10.0, clock, software); }
     if only >= 70 { return long_run(if only == 70 { 10 } else { only - 70 }); }
     if only >= 60 { return opens(only); }

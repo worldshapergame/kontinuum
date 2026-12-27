@@ -1,6 +1,6 @@
 # Walk mode
 
-New in version 0.1.3, steering repaired in 0.1.5, gentler speed since 0.1.6 and again since 0.1.7. You move through the stone, and no test runs. It is a small extra of Stage 0, not Stage 1.
+New in version 0.1.3, steering repaired in 0.1.5, gentler speed since 0.1.6 and again since 0.1.7. You move over the stone, and no test runs. **Since 0.2.2 its picture is made exactly like that of [your kosmos](13-KOSMOS-MODE.md).** The controls and the speeds are those of 0.1.7.
 
 **Start it:** open the app and tap **Walk around**. The button is under "Copy report", and on the first page when there is no report yet. "Back" at the top left ends it.
 
@@ -14,7 +14,7 @@ Copied from Trivox: the same places, sizes, colours and the same drag.
 | Drag anywhere else | Looks around. While you hold the stick, this bends your way at once |
 | ▲ and ▼, lower right | Up and down |
 
-No collisions and no weight, so you also go through hills. Trivox is played sideways. This app stays upright, as its picture is made for that.
+No weight. Up to 0.2.1 you went through hills. **Since 0.2.2 you go over them:** when a hill is higher than you, it lifts you, and behind it you come down again to your old height. Trivox is played sideways. This app stays upright, as its picture is made for that.
 
 ## The speed
 
@@ -48,12 +48,21 @@ The knob stops at the ring, as in Trivox, but your finger may go on.
 
 ## Good to know
 
-- **You go round the moon.** It is 1,900 km wide, so at high speed you circle it, again and again. Above some thousand km/s each picture shows another place, and it looks like noise.
+- **You go round the planet.** It is 1,900 km wide, so at high speed you circle it, again and again. Above some thousand km/s each picture shows another place, and it looks like noise.
 - **The sun comes along,** so it never gets dark.
-- **Hills are up to about 1.5 km high.** Hold ▲ for some seconds before you go fast, or you race through the inside of them.
-- **The highest place is 98 km up.** The cube that holds the stone ends there.
-- **The finest detail is half a millimetre.** Endless zoom is in [your kosmos](13-KOSMOS-MODE.md), since 0.2.0.
-- **A short stop now and then.** The memory for the stone holds 128 MB. When it is nearly full, the stone is made anew around you, usually in about a quarter of a second.
+- **You never come nearer to the stone than 30 cm.** So with ▼ you stop just above the ground.
+- **The highest place is 98 km up,** as before.
+- **There is no zoom here.** Endless zoom is in [your kosmos](13-KOSMOS-MODE.md), since 0.2.0.
+- **No short stops any more.** Up to 0.2.1 the stone was made anew when its memory was full. Now the app forgets what nobody looks at, all the time.
+- **The first start after an update may take some seconds:** your phone prepares itself.
+
+## What changed in 0.2.2
+
+- **The stone no longer smears over the sky.** You still saw it in 0.2.1, and the largest fault that I found was here: in a normal swipe 4.3 % of its picture was false stone, and more than half of the pictures were late. Now it is 0.00 %, and none are late. [All numbers](14-STONE-AND-SKY.md).
+- **It is another ground.** The stone comes from the same rule as in your kosmos. It is the same ground each time you start.
+- **You see the sun now,** and light bounces from stone to stone.
+- **Hills lift you.** Before, you went through them.
+- Stick, buttons, looking around and speeds are those of 0.1.7.
 
 ## What changed in 0.1.8
 

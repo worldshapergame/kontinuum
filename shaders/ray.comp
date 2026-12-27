@@ -17,7 +17,7 @@
 // only three pictures later. So when the purse is empty, those still on their way stop: they keep what fill.comp wrote there, and the next picture finds them as new again.
 #define STEP_COSTS 6u
 int steps_so_far();
-uint ways = 0u, paid = 0u, purse = ~0u;
+uint ways = 0u, paid = 0u, purse = 0x7fffffffu;
 bool pay() {
     uint work = ways * 27u + uint(steps_so_far()) * STEP_COSTS, more = work - paid;
     paid = work;
@@ -111,6 +111,9 @@ void main() {
 #endif
         int i = pc.at_now + place(pixel);
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);
+#ifdef KOSMOS
+        if (unsure) f.t = SKY;
+#endif
         if (f.t < 1e29) {
 #ifdef KOSMOS
             float z = whole_way(f) / len;
@@ -142,7 +145,10 @@ void main() {
             else if (hole || !same) s.y |= UNLIT;
         }
 #ifdef KOSMOS
-        if (!unsure)
+        // The purse is empty, and the ray went by above the first stone that it came near to. Does one of the four rays around it see the sky? Then so does this one, until the next picture asks again.
+        // Up to 0.2.1 it kept what fill.comp had guessed, and in the first pictures of a swipe that was often stone in the sky.
+        if (unsure) s.y = EMPTY | GUESS | UNLIT | LIT;
+        if (!unsure || (e >> 26 & 1u) != 0u)
 #endif
         seen[i] = s;
 #ifdef TELL
