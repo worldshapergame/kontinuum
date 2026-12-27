@@ -16,7 +16,7 @@ Stage 1, the endless stone. `newer`, `swift` and `checked` go with `kosmos`, too
 
   run.py places       the long numbers and the rule of the ground without a graphics chip, down to 10^-900 m: about 10 seconds
   run.py kosmos [N ...]   small pictures. 0 to 11: views from standing to space, to the end of the way out, and into the deep, each against the exact rule. 50 to 57: carve, add, save, load, a damaged file, undo,
-                      at eight sizes from 10^-300 m to 3000 km. 60 to 67: a new kosmos with other numbers, on a slow chip. 71 to 79: so many minutes of play with the costs of the phone, 70: ten
+                      at eight sizes from 10^-300 m to 3000 km. 59: sunlight in grooves, before and after the file was opened again. 60 to 67: a new kosmos with other numbers, on a slow chip. 71 to 79: so many minutes of play with the costs of the phone, 70: ten
                       (about 25 minutes, in one thread). Without N: a choice of them that takes about two minutes
   run.py kosmos replay [N ...]    as `replay` above, for the endless stone. N: 100 looking around, 200 turning fast, 300 zooming in from standing, 400 zooming out, 500 zooming in at 10^-60 m,
                       600 walking, 700 zooming in from space, 800 zooming in and turning, 900 carving while turning, 1000 and 1100 zooming in and out as fast as the keys
@@ -69,7 +69,7 @@ def main():
     cores = os.cpu_count() or 2
     kosmos = 'kosmos' in args
     if kosmos:
-        jobs = [10000 + n for n in only or (103, 303, 903, 1003)] if replay else only or [1, 2, 4, 5, 7, 8, 50, 52, 54, 55, 57, 60, 62]
+        jobs = [10000 + n for n in only or (103, 303, 903, 1003)] if replay else only or [1, 2, 4, 5, 7, 8, 11, 50, 52, 54, 55, 57, 59, 60, 62]
         together = 1 if replay else cores
     else:
         jobs, together = only or ([120, 210, 315] if replay else list(range(4 if large else 8))), cores if replay else 2 if large else cores

@@ -63,7 +63,7 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
     private File file;
     private boolean visible, wantsReport;
     private double[] values = { -1, -1, -1, -1, -1, -1, -1, -1 };
-    private long warmthAt;
+    private long warmthAt, begunAt;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -112,6 +112,8 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
 
     private void begin() {
         visible = true;
+        begunAt = System.nanoTime();
+        words.setText("");
         want(file.getPath());
         set(ADDS, controls.tool == controls.addStone ? 1 : 0);
         CheckActivity.begin(window.getSurface(), getApplicationInfo().nativeLibraryDir, getFilesDir().getPath());
@@ -132,7 +134,7 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
             boolean failed = CheckActivity.state() == FAILED;
             numbers(now);
             look();
-            String text = failed ? "The kosmos could not be shown. " + CheckActivity.text(1) + "\nYour file is safe: " + file.getName() : now[0] == 0 && now[1] == 0 ? "" : about();
+            String text = failed ? "The kosmos could not be shown. " + CheckActivity.text(1) + "\nYour file is safe: " + file.getName() : now[0] == 0 && now[1] == 0 ? waiting() : about();
             if (!text.contentEquals(words.getText())) words.setText(text);
             if (wantsReport && !report().isEmpty()) {
                 wantsReport = false;
@@ -158,6 +160,9 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     // ── Words ───────────────────────────────────────────────────────────────────────────
+
+    // Only after the app was installed or the phone updated: then the driver translates the shaders for this chip, once.
+    private String waiting() { return System.nanoTime() - begunAt < 1000000000L ? "" : "One moment. The first time, your phone\nprepares itself for your kosmos."; }
 
     private String about() {
         int strokes = (int) now[2];

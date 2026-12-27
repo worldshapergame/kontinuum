@@ -261,8 +261,8 @@ class Fingers:
         size = re.search(r'(\d+)x(\d+)', phone.shell('wm size'))
         self.screen = int(size.group(1)), int(size.group(2))
 
-    def play(self, *ways, steps=12, wait=0.02):
-        """Each way is a list of places (x, y) on the screen, 0 to 1. All fingers go along theirs at the same time."""
+    def play(self, *ways, steps=12, wait=0.02, lift=True):
+        """Each way is a list of places (x, y) on the screen, 0 to 1. All fingers go along theirs at the same time. Without `lift` they stay down until `lift` is called."""
         def at(way, u):
             k = min(int(u * (len(way) - 1)), len(way) - 2) if len(way) > 1 else 0
             v = u * (len(way) - 1) - k
@@ -279,10 +279,15 @@ class Fingers:
             if i == 0:
                 lines.append(f'sendevent {d} 1 330 1')
             lines += [f'sendevent {d} 0 0 0', f'sleep {wait}']
-        for slot, _ in enumerate(ways):
-            lines += [f'sendevent {d} 3 47 {slot}', f'sendevent {d} 3 57 4294967295']
-        lines += [f'sendevent {d} 1 330 0', f'sendevent {d} 0 0 0']
         self.phone.shell('; '.join(lines))
+        if lift:
+            self.lift(len(ways))
+
+    def lift(self, many):
+        d, lines = self.device, []
+        for slot in range(many):
+            lines += [f'sendevent {d} 3 47 {slot}', f'sendevent {d} 3 57 4294967295']
+        self.phone.shell('; '.join([*lines, f'sendevent {d} 1 330 0', f'sendevent {d} 0 0 0']))
 
 
 # Where the keys of KosmosActivity are, in 360ths of the width, from the right and from below
@@ -303,7 +308,7 @@ def kosmos(folder):
 
     def words():
         phone.shell('uiautomator dump /sdcard/ui.xml')
-        found = re.search(r'text="(This view is [^"]*)"', phone.shell('cat /sdcard/ui.xml'))
+        found = re.search(r'text="((?:This view is|The kosmos could not)[^"]*)"', phone.shell('cat /sdcard/ui.xml'))
         return found.group(1).replace('&#10;', ', ') if found else 'no words'
 
     def picture(name):
@@ -340,12 +345,32 @@ def kosmos(folder):
     time.sleep(3)
     picture('04-one-taken-back')
     print(file())
+    fingers.play([(0.25, 0.6), (0.75, 0.55)], wait=0.05, lift=False)                     # the app leaves the screen while the finger still draws: a third stroke
     phone.shell('input keyevent HOME')
+    fingers.lift(1)
     time.sleep(2)
     before = file()
     phone.shell(f'am force-stop {APP}')
     start()
     picture('05-opened-again')
+    # A full storage and a file that cannot be read, both as far as the app can tell. No stroke may get lost.
+    folder_there = f'/data/data/{APP}/files/kosmos'
+    phone.shell(f'chmod 500 {folder_there}')
+    key('Carve')
+    stroke((0.35, 0.8), (0.6, 0.8))
+    picture('05a-not-stored')
+    phone.shell(f'chmod 700 {folder_there}')
+    time.sleep(6)
+    picture('05b-stored-later')
+    stored = file()
+    phone.shell(f'input keyevent HOME; am force-stop {APP}; chmod 000 {folder_there}/*.kosmos')
+    start()
+    picture('05c-cannot-be-read')
+    phone.shell(f'am force-stop {APP}; chmod 600 {folder_there}/*.kosmos')
+    print('the file is', 'the same' if file().split('\n')[-1] == stored.split('\n')[-1] else f'NOT THE SAME: {stored} and {file()}')
+    start()
+    time.sleep(12)
+    picture('05d-opened-again')
     key('Look')
     fingers.play([(0.45, 0.6), (0.25, 0.7)], [(0.55, 0.55), (0.75, 0.45)])
     time.sleep(3)

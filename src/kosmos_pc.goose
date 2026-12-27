@@ -66,6 +66,42 @@ fn against_rule(step: i32) -> f64, f64 {
     return 100 * wrong / max(many, 1), 100 * sky / max(many, 1);
 }
 
+// Right after `against_rule` with the same step: for those pixels, does the sun shine there? Asked in four places around each pixel, so that the edge of a shadow does not count. Per cent of
+// the stone where the picture says something else than the exact rule.
+let TOLD_LIT: u32 = 1 << 26;                // LIT in shaders/common.glsl
+fn light_against_rule(step: i32) -> f64 {
+    let w = &rays::world;
+    let across = (w.width + step - 1) / step;
+    let half = step / 2;
+    var wrong = 0.0; var many = 0.0;
+    for y in w.height / step { for x in w.width / step {
+        let look = phone::word(phone::TOLD, 1024 + 2 * (y * across + x) + 1);
+        if (look >> 30 & 1) != 0 { continue; }
+        many += 1;
+        var sunny = 0; var asked = 0;
+        for k in 4 {
+            let px = x * step + half + 0.5 + (if k == 0 { 1.5 } else if k == 1 { -1.5 } else { 0 }); let py = y * step + half + 0.5 + (if k == 2 { 1.5 } else if k == 3 { -1.5 } else { 0 });
+            let d = rays::unit(kosmos::you.ahead + kosmos::you.right * ((px - w.width / 2.0) * w.size) - kosmos::you.up * ((py - w.height / 2.0) * w.size));
+            let list = far::list(d);
+            let t = far::trace(kosmos::DRAWN, list, w.size, 1e30, 2147483647);
+            if t < 0 || far::hit() == 1 { continue; }
+            far::copy_spot(kosmos::SPARE, kosmos::DRAWN);
+            far::move(kosmos::SPARE, d * t, kosmos::you.low);
+            var n: f64[3] = [0; 3];
+            far::field(kosmos::SPARE, n);
+            let out = rays::unit(far::vec(n));
+            asked += 1;
+            if rays::dot(out, kosmos::sunward) <= 0 { continue; }
+            far::move(kosmos::SPARE, out * (4 * w.size * t + 3), kosmos::you.low);
+            let to = far::list(kosmos::sunward);
+            let s = far::trace(kosmos::SPARE, to, 0.004, 1e30, 2147483647);
+            if s < 0 || far::hit() == 1 { sunny += 1; }
+        }
+        if asked == 4 && (sunny == 4 && (look & TOLD_LIT) == 0 || sunny == 0 && (look & TOLD_LIT) != 0) { wrong += 1; }
+    } }
+    return 100 * wrong / max(many, 1);
+}
+
 fn beginning(from: i32) {
     var p = rays::push(rays::world.eye, rays::world.eye);
     p.flags = 1; p.lead_y = from;
@@ -289,21 +325,12 @@ fn works(size: f64, name: i64) -> i32 {
 }
 
 // A new kosmos as the app opens it (play::run), on a chip that is far too slow: the first pictures.
-fn opens(number: i64) -> i32 {
-    let start = (number * 2654435761) as u32;
-    kept::start = start; far::start_number(start);
-    kosmos::stand(rays::Vec { 0.3, 0.8, 0.52 }, 1.7);
-    kosmos::turn_head(0, -0.22);
-    kosmos::anchored = false; kosmos::forget_all = true;
-    kosmos::keep_out();
+// Pictures on a chip that is about 40 times too slow, as the virtual phone has one: the app gives each of them as little work as it can. name: some of them are saved.
+fn slowly(many: i64, name: const u8[:]) {
     var h = hold::Hold { .. };
     hold::goal = 250;
-    rays::set_size(hold::usual_size());
     var cost: f64[>..] = []; var pixels: f64[>..] = []; var rooms: f64[>..] = [];
-    let first = kosmos::first_view(100);
-    print("first view: ", first, " pictures, ", rays::count_of(rays::world.turn - 1), " nodes ", phone::word(phone::CONTROL, 0));
-    save(str("open", number, "_00"));
-    for i in 40 {
+    for i in many {
         if i >= 4 { let n = i - 3; kosmos::learned(h, cost[n * 7..n * 7 + 7], rays::world.turn - 3, pixels[n], rooms[n]); }
         hold::extra = hand::needs(h.node);
         let s = hold::choose(h);
@@ -312,9 +339,23 @@ fn opens(number: i64) -> i32 {
         let ms: f64[7] = [2.0 * n * slow, 3.6 * n * slow, c.rays * 137.0 * slow, (c.suns + c.scouts) * 137.0 * slow, c.wishes * 390.0 * slow, 0.9 * n * slow, 20];
         for x in ms { cost.push(x); }
         pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
-        print("    ", i, ": ", c, " nodes ", phone::word(phone::CONTROL, 0), " path ", phone::word(phone::CONTROL, 20), " fine ", h.fine);
-        if i == 0 || i == 2 || i == 5 || i == 10 || i == 20 || i == 39 { save(str("open", number, "_", 10 + i)); }
+        if debug { print("    ", i, ": ", c, " nodes ", phone::word(phone::CONTROL, 0), " path ", phone::word(phone::CONTROL, 20), " fine ", h.fine); }
+        if name.len > 0 && (i == 0 || i == 2 || i == 5 || i == 10 || i == 20 || i == 39) { save(str(name, "_", 10 + i)); }
     }
+    hold::extra = 0;
+}
+fn opens(number: i64) -> i32 {
+    let start = (number * 2654435761) as u32;
+    kept::start = start; far::start_number(start);
+    kosmos::stand(rays::Vec { 0.3, 0.8, 0.52 }, 1.7);
+    kosmos::turn_head(0, -0.22);
+    kosmos::anchored = false; kosmos::forget_all = true;
+    kosmos::keep_out();
+    rays::set_size(hold::usual_size());
+    let first = kosmos::first_view(100);
+    print("first view: ", first, " pictures, ", rays::count_of(rays::world.turn - 1), " nodes ", phone::word(phone::CONTROL, 0));
+    save(str("open", number, "_00"));
+    slowly(40, str("open", number));
     let m = compared(1);
     print("start ", number, ": first view after ", first, " pictures. Some pictures later on a slow chip: ", m.far_shape, " % shape and ", m.far_light, " % light against the right one; blotches ", m.blotch, " %");
     return if m.far_shape > 20 || m.blotch > 16 { 1 } else { 0 };
@@ -386,7 +427,53 @@ fn long_run(minutes: i64) -> i32 {
     save("long_right");
     let c = one(rays::Share { .. }, false);
     print("after ", minutes, " minutes: late ", 100.0 * all_late / (minutes * 7200), " %; wrong ", bad, " % against the rule, sky ", sky, " %, ", m.far_shape, " % shape and ", m.far_light, " % light against a new picture");
-    if bad > 3 || 100.0 * all_late > minutes * 72 { wrong += 1; print("  WRONG"); }
+    if bad > 3 || all_late > minutes * 72 { wrong += 1; print("  WRONG"); }              // at least 99 of 100 in time
+    return wrong;
+}
+
+// As on the phone, step by step: strokes with few places in each picture, leave, open again, one more stroke. The light in the grooves must be right before and after.
+fn light_in_grooves() -> i32 {
+    kept::start = 7; far::start_number(7);
+    kosmos::stand(rays::Vec { 0.3, 0.8, 0.52 }, 1.7); kosmos::turn_head(0, -0.22);
+    kosmos::forget_all = true;
+    kept::begin();
+    var wrong: i32 = 0;
+    kosmos::first_view(100); rest(40);
+    let xs: f64[12] = [0.15, 0.45, 0.7, 0.2, 0.5, 0.7, 0.25, 0.5, 0.75, 0.35, 0.475, 0.6]; let ys: f64[12] = [0.55, 0.62, 0.52, 0.75, 0.68, 0.72, 0.6, 0.575, 0.55, 0.8, 0.8, 0.8];
+    for s in 5 {
+        if s < 4 {
+            hand::wanted = if s == 1 || s == 2 { hand::ADD } else { hand::CARVE };
+            for i in 15 {
+                let u = i / 14.0 * 2; let k = 3 * s + min(floor(u) as i64, 1); let v = u - floor(min(u, 1.999));
+                one_with(i < 14, xs[k] + (xs[k + 1] - xs[k]) * min(v, 1), ys[k] + (ys[k + 1] - ys[k]) * min(v, 1), false);
+            }
+        } else {                            // open the file, as the app does
+            let long = kept::whole_file(hand::whole());
+            let file = copy(kept::file);
+            if !kept::from_file(file[..]) { print("  WRONG: the file cannot be read"); return 1; }
+            kosmos::anchored = false; kosmos::forget_all = true;
+            kosmos::keep_out();
+            rays::set_size(hold::usual_size());
+            kosmos::first_view(0.5);
+            for i in 4 {
+                slowly(if i == 0 { 6 } else { 30 }, "");
+                let bad, sky = against_rule(2);
+                let dark = light_against_rule(2);
+                print("  after ", 6 + 30 * i, " pictures on a slow chip: shape ", bad, " % wrong, light ", dark, " % wrong");
+                if dark > 4 { wrong += 1; print("  WRONG"); }
+                save(str("groove", s, "_", i));
+            }
+        }
+        rest(60);
+        save(str("groove", s));
+        let bad, sky = against_rule(3);
+        let dark = light_against_rule(3);
+        let m = compared(1);
+        save(str("groove", s, "_right"));
+        let bad1, sky1 = against_rule(3);
+        print(if s < 4 { "stroke " } else { "opened again " }, s, ": against the rule: shape ", bad, " % wrong, light ", dark, " % wrong; against a new picture: ", m.far_shape, " % and ", m.far_light, " %; the new picture against the rule: ", bad1, " % and ", light_against_rule(3), " %");
+        if bad > 5 || dark > 2 { wrong += 1; print("  WRONG"); }
+    }
     return wrong;
 }
 
@@ -399,6 +486,7 @@ export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
     if only >= 100 { return replay(only / 100 - 1, (only % 100) / 10.0, clock, software); }
     if only >= 70 { return long_run(if only == 70 { 10 } else { only - 70 }); }
     if only >= 60 { return opens(only); }
+    if only == 59 { return light_in_grooves(); }
     if only >= 50 { let at: f64[8] = [1.7, 1e-6, 1e-15, 1e-60, 300, 3e6, 2e4, 1e-300]; wrong = works(at[only - 50], only - 50); text.clear(); phone::trouble(text); if text.len > 0 { print("WRONG: ", text); wrong += 1; } return wrong; }
     let sizes: f64[12] = [0.5, 1.7, 100, 20000, 3000000, 1e-6, 1e-15, 1e-60, 1e10, 1e21, 1e70, 1e86];
     for size, i in sizes {
@@ -416,11 +504,13 @@ export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
         kosmos::forget_all = true;
         let rounds = settle_down(100);
         save(str("size", i));
-        let bad, sky = against_rule(if software { 5 } else { 16 });
+        let step: i32 = if software { 5 } else { 16 };
+        let bad, sky = against_rule(step);
+        let dark = light_against_rule(step);
         let near = kosmos::you.near; let low = kosmos::you.low;
-        print("size ", size, " m: eye 2^", low, " x ", near, " units from the stone; ", rounds, " pictures, ", phone::word(phone::CONTROL, 0), " nodes, sky ", sky, " %, wrong ", bad, " %; way there ", ready - start, " s, all ", phone::now() - start, " s");
+        print("size ", size, " m: eye 2^", low, " x ", near, " units from the stone; ", rounds, " pictures, ", phone::word(phone::CONTROL, 0), " nodes, sky ", sky, " %, wrong ", bad, " %, light wrong ", dark, " %; way there ", ready - start, " s, all ", phone::now() - start, " s");
         if bad > 50 || debug { beginning(16); if debug { beginning(80); beginning(144); beginning(208); } }
-        if rounds < 0 || bad > 3 { print("  WRONG"); wrong += 1; }
+        if rounds < 0 || bad > 3 || dark > 3 { print("  WRONG"); wrong += 1; }
     }
     text.clear();
     phone::trouble(text);
