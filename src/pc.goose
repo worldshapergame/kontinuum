@@ -175,7 +175,7 @@ fn pretend(kind: i32) -> i32 {
 // turn like this, and it smeared.
 // `clock`: of the chip, 1 is its best (numbers of "RAYS", run 3 in docs/11). 0.45: as slow as in the whole pictures of run 3. 0: it is at its best at first and slows down whenever it has time to spare.
 fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
-    let names: const u8[:][3] = ["looking around", "turning fast", "walking fast"];
+    let names: const u8[:][7] = ["looking around", "turning fast", "walking fast", "slow, 0.9 m/s", "jog, 2.5 m/s", "sprint, 8 m/s", "standing still"];
     let place = [rays::moving(way, 0)];
     let made = rays::build_at(place[..], 10000, 1);
     rays::set_size(hold::least_size());
@@ -183,9 +183,8 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
     var cost: f64[>..] = []; var pixels: f64[>..] = []; var counts: rays::Count[>..] = []; var rooms: f64[>..] = [];
     var sums: f64[>..] = [];
     var speed = if clock > 0 { clock } else { 1.0 };
-    var share = 0.0; var least = 1.0; var fine = 0.0; var asked = 0.0; var width = 0.0; var late = 0.0; var drawn = 0.0; var scouts = 0.0; var unready = 0.0;
+    var halves = 0; var share = 0.0; var least = 1.0; var fine = 0.0; var asked = 0.0; var width = 0.0; var late = 0.0; var drawn = 0.0; var scouts = 0.0; var unready = 0.0;
     let many = (seconds * 120) as i64 + 1;
-    let ns = 0.000001;                        // to ms
     for i in many {
         if counts.len >= 4 { let n = counts.len - 3; hold::learned(h, cost[n * 7..n * 7 + 7], counts[n], pixels[n], rooms[n]); }
         var s = hold::choose(h);
@@ -196,11 +195,12 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
         if !phone::end() { return 1; }
         let c = rays::count_of(rays::world.turn - 1);
         let n = rays::world.pixels as f64;
-        let one: f64[7] = [2.0 * n * ns, 3.6 * n * ns, c.rays * 137.0 * ns, 0.03 + (c.suns + c.scouts) * 137.0 * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.8 * n * ns, 0.68];
+        let one = hold::on_phone(c, s.wishes, n);
         var sum = 0.0;
         for x in one { sum += x / speed; cost.push(x / speed); }
         counts.push(c); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
         if clock == 0 { let busy = sum / 8.333; if busy < 0.75 { speed = max(speed * 0.98, 0.35); } else if busy > 0.9 { speed = min(speed * 1.08, 1); } }
+        if s.half { halves += 1; }
         if i > 3 { sums.push(sum); share += s.holes / 65536.0; least = min(least, s.holes / 65536.0); fine += h.fine; asked += c.wishes; width += rays::world.width; drawn += 100.0 * c.rays / n; scouts += c.scouts; unready += c.unready; if sum > 8.333 { late += 1; } }
     }
     let k = max(many - 4, 1) as f64;
@@ -212,9 +212,9 @@ fn replay(way: i64, seconds: f64, clock: f64) -> i32 {
     let m = rays::compared(1, true, 10000);
     var text: u8[>..] = [];
     let v = [seconds, clock, speed, numbers::middle(sums), numbers::at_share(sums, 0.99), 100 * late / k, width / k, fine / k, asked / k, used, drawn / k, scouts / k, 100 * unready / max(scouts, 1), 100 * least,
-             last.holes / n, last.poor / n, m.far_shape, m.far_light, m.guess, m.later, m.seen, m.seen_light, m.seen_coarse, m.blotch];
-    let t: const u8[:][24] = [" ", " s, clock ", " -> ", ": ms ", " slowest ", " late % ", " | width ", " voxel ", " nodes ", " MB ", " rays % ", " ahead ", " unready % ", " holes done, least % ",
-                               " | last: holes ", " poor ", " | shape ", " light ", " unseen ", " coarse ", " | SEEN ", " light ", " coarse ", " BLOTCHES "];
+             last.holes / n, last.poor / n, m.far_shape, m.far_light, m.guess, m.later, m.seen, m.seen_light, m.seen_coarse, m.blotch, phone::word(phone::TOLD, 31) * 16 / n, phone::word(phone::TOLD, 32) / n, phone::word(phone::TOLD, 33) / n, last.cracks / n, last.fills / n, last.checks / n, last.suns / n, last.lent / n, last.rays / n, 100.0 * halves / k, 100 * h.missing];
+    let t: const u8[:][35] = [" ", " s, clock ", " -> ", ": ms ", " slowest ", " late % ", " | width ", " voxel ", " nodes ", " MB ", " rays % ", " ahead ", " unready % ", " holes done, least % ",
+                               " | last: holes ", " poor ", " | shape ", " light ", " unseen ", " coarse ", " | SEEN ", " light ", " coarse ", " BLOTCHES ", " SMALL ", " | off: waiting ", " others ", " cracks ", " filled ", " checks ", " | light rays ", " borrowed ", " rays ", " half % ", " missing % "];
     text.append(names[way]);
     for x, j in v { text.append(t[j]); numbers::put(text, x, if j == 0 { 1 } else { 2 }); }
     print(text);
