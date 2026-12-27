@@ -3,6 +3,8 @@
 
   phone.py on                 starts the phone (needs Linux with /dev/kvm, 3 GB of memory, 3 GB in the temporary folder). It ends by itself 20 minutes after its last use
   phone.py check [folder]     installs build/kontinuum-check-emulator.apk, runs the whole check, takes pictures on the way and saves the report
+  phone.py kosmos [folder]    Stage 1: opens a new kosmos, zooms in and out with + and - and with two fingers, carves, adds, takes back, leaves the app, comes back, and looks if the file
+                              holds everything. Saves pictures on the way
   phone.py leave              starts the check, goes to the home screen in the middle, comes back, and starts it again
   phone.py off                ends the phone and deletes everything about it
 
@@ -242,6 +244,136 @@ def check(folder):
     print(text)
 
 
+class Fingers:
+    """Two fingers at once: `input` of Android only knows one. Writes to the touch screen itself, as its driver would."""
+
+    def __init__(self, phone):
+        self.phone = phone
+        phone.adb('root', check=False)
+        time.sleep(2)
+        phone.adb('wait-for-device')
+        said, self.device = phone.shell('getevent -pl'), None
+        for part in said.split('add device')[1:]:
+            if 'ABS_MT_POSITION_X' in part and 'ABS_MT_SLOT' in part:
+                self.device = re.search(r'(/dev/input/event\d+)', part).group(1)
+                self.wide, self.high = (int(re.search(name + r'.*?max (\d+)', part).group(1)) for name in ('ABS_MT_POSITION_X', 'ABS_MT_POSITION_Y'))
+                break
+        size = re.search(r'(\d+)x(\d+)', phone.shell('wm size'))
+        self.screen = int(size.group(1)), int(size.group(2))
+
+    def play(self, *ways, steps=12, wait=0.02):
+        """Each way is a list of places (x, y) on the screen, 0 to 1. All fingers go along theirs at the same time."""
+        def at(way, u):
+            k = min(int(u * (len(way) - 1)), len(way) - 2) if len(way) > 1 else 0
+            v = u * (len(way) - 1) - k
+            a, b = way[k], way[min(k + 1, len(way) - 1)]
+            return int((a[0] + (b[0] - a[0]) * v) * self.wide), int((a[1] + (b[1] - a[1]) * v) * self.high)
+        lines, d = [], self.device
+        for i in range(steps + 1):
+            for slot, way in enumerate(ways):
+                x, y = at(way, i / steps)
+                lines.append(f'sendevent {d} 3 47 {slot}')
+                if i == 0:
+                    lines.append(f'sendevent {d} 3 57 {100 + slot}')
+                lines += [f'sendevent {d} 3 53 {x}', f'sendevent {d} 3 54 {y}', f'sendevent {d} 3 58 50']
+            if i == 0:
+                lines.append(f'sendevent {d} 1 330 1')
+            lines += [f'sendevent {d} 0 0 0', f'sleep {wait}']
+        for slot, _ in enumerate(ways):
+            lines += [f'sendevent {d} 3 47 {slot}', f'sendevent {d} 3 57 4294967295']
+        lines += [f'sendevent {d} 1 330 0', f'sendevent {d} 0 0 0']
+        self.phone.shell('; '.join(lines))
+
+
+# Where the keys of KosmosActivity are, in 360ths of the width, from the right and from below
+KEYS = {'-': 14, '+': 66, 'Undo': 132, 'Add': 184, 'Carve': 236, 'Look': 288}
+
+
+def kosmos(folder):
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+    phone.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
+    phone.shell(f'pm clear {APP}; logcat -c')
+    fingers = Fingers(phone)
+    wide, high = fingers.screen
+
+    def key(name, hold=0.15):
+        x, y = wide - (12 + 23) * wide / 360, high - (KEYS[name] + 23) * wide / 360
+        phone.shell(f'input swipe {x:.0f} {y:.0f} {x:.0f} {y:.0f} {hold * 1000:.0f}')
+
+    def words():
+        phone.shell('uiautomator dump /sdcard/ui.xml')
+        found = re.search(r'text="(This view is [^"]*)"', phone.shell('cat /sdcard/ui.xml'))
+        return found.group(1).replace('&#10;', ', ') if found else 'no words'
+
+    def picture(name):
+        phone.shot(folder / f'{name}.png')
+        print(f'{name}: {words()}', flush=True)
+        said = phone.log()
+        if 'FATAL' in said or 'Fatal signal' in said:
+            raise RuntimeError(said[-6000:])
+
+    def start():
+        phone.shell(f'am start -W -n {APP}/.CheckActivity')
+        time.sleep(1)
+        phone.tap('Open your kosmos')
+        time.sleep(6)
+
+    def stroke(*places, steps=14):
+        fingers.play([(x, y) for x, y in places], steps=steps, wait=0.05)
+        time.sleep(3)
+
+    def file():
+        return phone.shell(f'cd /data/data/{APP}/files/kosmos && ls -l *.kosmos && md5sum *.kosmos', check=False).strip()
+
+    start()
+    picture('01-new')
+    print(file())
+    key('Carve')
+    stroke((0.15, 0.55), (0.45, 0.62), (0.7, 0.52))
+    picture('02-carved')
+    key('Add')
+    stroke((0.2, 0.75), (0.5, 0.68), (0.7, 0.72))
+    picture('03-added')
+    stroke((0.3, 0.45), (0.6, 0.45))
+    key('Undo')
+    time.sleep(3)
+    picture('04-one-taken-back')
+    print(file())
+    phone.shell('input keyevent HOME')
+    time.sleep(2)
+    before = file()
+    phone.shell(f'am force-stop {APP}')
+    start()
+    picture('05-opened-again')
+    key('Look')
+    fingers.play([(0.45, 0.6), (0.25, 0.7)], [(0.55, 0.55), (0.75, 0.45)])
+    time.sleep(3)
+    picture('06-pinched-in')
+    key('+', 6)
+    time.sleep(3)
+    picture('07-deep')
+    key('Carve')
+    stroke((0.2, 0.5), (0.5, 0.6), (0.7, 0.5))
+    picture('08-carved-deep')
+    key('Look')
+    for i in range(3):
+        key('-', 9)
+        time.sleep(2)
+        picture(f'09-out-{i}')
+    stroke((0.3, 0.5), (0.7, 0.5))
+    picture('10-turned-in-space')
+    key('-', 12)
+    time.sleep(2)
+    picture('11-far-out')
+    print(before)
+    print(file())
+    phone.shell('input keyevent HOME')
+    time.sleep(1)
+    print(phone.log()[-1500:])
+    phone.shell(f'am force-stop {APP}')
+
+
 def leave():
     phone = device()
     phone.begin()
@@ -268,6 +400,8 @@ if __name__ == '__main__':
         switch_off()
     elif args[:1] == ['check']:
         check(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
+    elif args[:1] == ['kosmos']:
+        kosmos(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
     elif args == ['leave']:
         leave()
     else:
