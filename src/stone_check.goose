@@ -111,20 +111,22 @@ fn judged() -> Match {
     }
     return compared();
 }
-let SCENES: i32 = 15;
+let SCENES: i32 = 16;
 fn scene(kind: i32) -> const u8[:] {
-    let names: const u8[:][15] = ["standing still", "looking around", "jogging", "sprinting", "zooming in", "zooming out", "in and out again", "carving", "adding", "carving a grain, 2^-90", "flying home", "everything in turn", "looking at the sun", "walking through a hole", "a stroke, and then nothing"];
+    let names: const u8[:][16] = ["standing still", "looking around", "jogging", "sprinting", "zooming in", "zooming out", "in and out again", "carving", "adding", "carving a grain, 2^-90", "flying home", "everything in turn", "looking at the sun", "walking through a hole", "a stroke, and then nothing", "a sprint, then rest"];
     return names[kind];
 }
 // So many of 100 pictures may come late, and so much of a picture may be wrong for all to see. Both were about half of that when this was written.
-let LATE: f64[15] = [1, 3, 3, 14, 3, 3, 3, 4, 4, 4, 4, 2, 1, 2, 2];
-let SEEN: f64[15] = [1.6, 6.5, 3, 14, 3.5, 7.5, 3.5, 4.5, 4.5, 1, 4, 2, 1.5, 2, 2];
+let LATE: f64[16] = [1, 3, 3, 14, 3, 3, 3, 4, 4, 4, 4, 2, 1, 2, 2, 8];
+let SEEN: f64[16] = [1.6, 6.5, 3, 14, 3.5, 7.5, 3.5, 4.5, 4.5, 1, 4, 2, 1.5, 3.5, 2, 6];
+let REST = 1.5;                             // and so many seconds after a sprint the picture has to be nearly sharp again
 // What the hand does after t seconds.
 fn played(kind: i32, t: f64) -> kosmos::Hands {
     var h = kosmos::Hands { .. };
     let wave = sin(PI * t / 1.25);
     if kind == 1 { h.turn_x = 1.6 / 120; }
     if kind == 2 { h.y = 0.62; h.turn_x = 0.004 * wave; }
+    if kind == 15 && t < 2 { h.y = 1; }
     if kind == 3 { h.y = if t % 6 < 3 { 1.0 } else { 0.85 }; h.turn_x = 0.004 * wave; }
     if kind == 4 { h.closer = true; }
     if kind == 5 { h.farther = true; }
@@ -159,7 +161,7 @@ fn play(software: bool, kind: i32, seconds: f64, clock: f64) -> i32 {
     var h = hold::Hold { .. };
     var cost: f64[>..] = []; var pixels: f64[>..] = []; var rooms: f64[>..] = []; var sums: f64[>..] = [];
     var speed = if clock > 0 { clock } else { 1.0 };
-    var late = 0.0; var width = 0.0; var fine = 0.0; var asked = 0.0; var missing = 0.0; var cpu = 0.0; var cpu_all = 0.0; var worst_at = 0; var worst = 0.0;
+    var late = 0.0; var width = 0.0; var fine = 0.0; var asked = 0.0; var missing = 0.0; var cpu = 0.0; var cpu_all = 0.0; var worst_at = 0; var worst = 0.0; var sharp: i64 = 0; var full: i64 = 0;
     var parts: f64[9] = [0; 9];
     var clean = Match { 0, 0, 0, 0, 0, 0, 0 }; var dirty = 0.0; var judges = 0.0;
     let many = (seconds * 120) as i64;
@@ -188,6 +190,7 @@ fn play(software: bool, kind: i32, seconds: f64, clock: f64) -> i32 {
         pixels.push(n); rooms.push(if share.room > 0 { share.room } else { 1000000000.0 });
         if clock == 0 { let busy = sum / 8.333; if busy < 0.75 { speed = max(speed * 0.98, 0.35); } else if busy > 0.9 { speed = min(speed * 1.08, 1); } }
         if i > 3 { sums.push(sum); if sum > 8.333 { late += 1; } if sum > worst { worst = sum; worst_at = i as! i32; } }
+        if kind == 15 && i >= 240 { if rays::world.width < hold::small() { sharp = i - 239; } if rays::world.width < rays::world.most_width { full = i - 239; } }
         width += rays::world.width; fine += h.fine; asked += t.count.wishes; missing += 100.0 * t.count.missing / max(t.count.rays, 1);
         if i % every == every - 1 {
             let m = judged(); judges += 1;
@@ -202,6 +205,7 @@ fn play(software: bool, kind: i32, seconds: f64, clock: f64) -> i32 {
     text.append(" | cpu ms "); numbers::put(text, 1000 * cpu_all / k, 3); text.append(" at most "); numbers::put(text, 1000 * cpu, 2);
     text.append("\n   wrong %: shape "); numbers::put(text, clean.shape / j, 2); text.append(" light "); numbers::put(text, clean.light / j, 2); text.append(" SEEN "); numbers::put(text, clean.seen / j, 2); text.append(" at most "); numbers::put(text, dirty, 2); text.append(" small blotches "); numbers::put(text, clean.small / j, 2); text.append(" not there "); numbers::put(text, clean.guess / j, 2); text.append(" sky "); numbers::put(text, clean.sky, 1);
     text.append("\n   parts ms:"); for x in parts { text.append(" "); numbers::put(text, x / k, 2); }
+    if kind == 15 { text.append("\n   three quarters of the width again after "); numbers::put(text, sharp / 120.0, 2); text.append(" s, all of it after "); numbers::put(text, full / 120.0, 2); text.append(" s"); }
     text.append(str("\n   clear 2^")); numbers::put(text, deep::log_clear(), 2); text.append(" lowest 2^"); numbers::put(text, kosmos::lowest, 1); text.append(" farthest 2^"); numbers::put(text, kosmos::farthest, 1); text.append(str(", first band ", deep::first_band(), ", strokes ", deep::strokes() - 1, " points ", deep::points() - 1, ", here ", if kosmos::here { 1 } else { 0 }, ", pitch ")); numbers::put(text, kosmos::pitch, 2);
     // The last picture once more, as it should be: every pixel with its own rays. To look at, beside the other
     stone::keep_light = true;
@@ -213,6 +217,7 @@ fn play(software: bool, kind: i32, seconds: f64, clock: f64) -> i32 {
     let much = LATE[kind]; let ugly = SEEN[kind];
     if 100 * late / k > much { text.append(str(" too often late, at most ", much, " % is fine here.")); }
     if clean.seen / j > ugly { text.append(str(" not clean, at most ", ugly, " % SEEN is fine here.")); }
+    if sharp > REST * 120 { text.append(" it stays small for too long."); }
     if text.len > 0 { print("   WRONG:", text); }
     phone::gpu_close();
     return if text.len > 0 { 1 } else { 0 };

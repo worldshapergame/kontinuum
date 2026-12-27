@@ -49,6 +49,7 @@ struct Hold {
     calm: i64 = 0,                          // pictures in a row for which a larger one would have fitted
     since: i64 = 0, wait: i64 = 240,        // pictures since the last attempt with a larger picture, and how long to wait for the next one
     trial: i64 = 0,                         // pictures left of such an attempt
+    resized: i64 = 1000, grown: i64 = 1000, over: i64 = 0, patience: i64 = 10, held: bool = true,      // Stage 1: pictures since the size changed, since it grew, with too much work in a row; and how long it must be calm to grow
     slow: i64 = 0, slow_at: f64 = 0         // for how many pictures the chip has been slower than it can be, and what a colour took at the start of that
 }
 
@@ -105,6 +106,7 @@ fn least_ms(h: const Hold&, width: i32) -> f64 {
 // Voxels grow when more new detail is asked for than fits, the more the faster, and shrink again slowly.
 fn finer(fine: f64, asked: f64, nodes: f64) -> f64 { return if asked > nodes { min(fine * clamp(pow(asked / max(nodes, 1), 0.15), 1.03, 1.2), 4) } else if asked < 0.6 * nodes { max(fine * 0.97, 1) } else { fine }; }
 
+let MOST_PATIENCE = 60;                     // pictures: half a second
 fn small() -> i32 { rays::world.most_width / 4 * 3 }                          // 384 of 512. Below that only when it cannot be done otherwise (Stage 1):
 fn bound(width: i32, goal: f64) -> f64 { return if width <= small() { 1.2 * goal } else { goal }; }      // so before that, a few rays are left out
 
@@ -120,19 +122,31 @@ fn choose(h: Hold&) -> rays::Share {
         h.trial -= 1;
         if h.trial == 0 && least_ms(h, width) <= goal { h.wait = 240; h.since = h.wait - 60; }      // it fits: try the next one soon
     }
-    if h.trial == 0 && least_ms(h, width) > bound(width, goal) && width > least_size() {
+    // A new size tears the old picture, and that is work for some pictures. Once the control took it for too much work and went back at once, and so on for as long as one played.
+    // So in Stage 1 it lets that pass, and becomes smaller only when there is too much to do for a while. Until then a few rays are left out
+    let quick = smallest >= 0.75;
+    h.resized += 1; h.grown += 1;
+    h.over = if least_ms(h, width) > bound(width, goal) { h.over + 1 } else { 0 };
+    if h.trial == 0 && least_ms(h, width) > bound(width, goal) && width > least_size() && (quick || (h.resized > 8 && h.over > 2)) {
         while least_ms(h, width) > bound(width, goal) && width > least_size() { width -= step; }
         h.calm = 0;
+        if h.grown < 240 { h.patience = min(h.patience * 2, MOST_PATIENCE); }        // the larger one did not hold for long
+        h.held = false;
         if h.since < 120 { h.wait = min(h.wait * 2, 7680); }                   // the last attempt was one too many: wait longer next time
     } else if h.trial == 0 && width < most {
         h.calm = if least_ms(h, width + step) < 0.95 * bound(width + step, goal) { h.calm + 1 } else { 0 };
-        if h.calm > (if width < small() { 10 } else { 60 }) { width += step; h.calm = 0; }
+        if h.calm > (if quick { 60 } else if width < small() { h.patience } else { max(h.patience, 30) }) { width += step; h.calm = 0; }
         else if h.colour > 1.12 * h.best && h.since > h.wait && least_ms(h, width + step) < 1.2 * goal {
             width += step; h.since = 0; h.trial = 30;                           // the chip runs slowly because it has little to do. More work may wake it up
         }
     }
     if width != rays::world.width {
         if width > rays::world.width { h.holes += 0.05; h.poor += 0.07; }          // the old picture does not fill the larger one: it tears, and that is work for one picture
+        if width > rays::world.width {
+            if h.held { h.patience = max(h.patience / 2, 10); }                    // and the one before did: soon the next
+            h.held = true; h.grown = 0;
+        }
+        h.resized = 0;
         rays::set_size(width);
     }
 

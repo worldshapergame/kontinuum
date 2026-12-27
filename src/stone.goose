@@ -211,6 +211,7 @@ fn seven(ms: const f64[:]) -> f64[7] {
 var levels: f64 = 0;                        // ms for windows that move and stone that the hand changes, lately
 var hand_soon: bool = false;                // a finger has just come down. The stone changes three pictures later, and what that takes is known three more pictures later: too late
 let FOR_HAND = 1.8;                         // so this is kept free for it, in ms
+let SPARE = 1.25;                           // what the hand changes next can be more than lately. Without this 2 to 4 pictures of 100 were late while one carved, with it 1 or 2
 // For hold::learned: rays for other things are work, too.
 fn count_of(t: const Told&) -> rays::Count {
     var c = t.count;
@@ -239,7 +240,8 @@ fn tend(t: const Told&) {
 }
 // How much the next picture may do.
 fn share(h: hold::Hold&, extra: Extra&) -> rays::Share {
-    hold::aside = if hand_soon { max(levels, FOR_HAND * hold::goal / 7) } else { levels };
+    hold::aside = SPARE * levels;
+    if hand_soon { hold::aside = max(hold::aside, FOR_HAND * hold::goal / 7); }
     let s = hold::choose(h);
     let work = (if s.room > 0 { s.room as f64 } else { 2.0 * rays::world.pixels }) / 1.2 / (1 - hold::elsewhere) / BOUNCE_WORK;      // in rays, all together
     let tiles = rays::world.pixels / 64.0;
