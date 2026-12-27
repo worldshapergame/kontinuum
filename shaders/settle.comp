@@ -70,6 +70,11 @@ bool other_light(ivec2 old, uint than) {      // does this old pixel see stone w
     return (o & (EMPTY | GUESS)) == 0u && ((o ^ than) & LIT) != 0u;
 }
 
+bool is_stone(ivec2 old) {
+    if (any(lessThan(old, ivec2(0))) || old.x >= pc.was_width || old.y >= pc.was_height) return false;
+    return (seen[pc.at_before + place_in(old, pc.was_width)].y & EMPTY) == 0u;
+}
+
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     uint me = gl_LocalInvocationIndex;
@@ -112,6 +117,7 @@ void main() {
                 bool sky = (s.y & (EMPTY | GUESS)) == EMPTY && all(greaterThanEqual(at, vec2(0.0))) && all(lessThan(at, vec2(most + 1)));
                 fill = !sky && (pc.flags & 256) != 0 && (pixel.x + pixel.y + pc.turn & 1) == 0 && pixel.x > 0 && pixel.x < pc.width - 1;        // every second one gets no ray but what is between its neighbours
                 if (!sky) { hole = true; s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT); }
+                else from = old;
             }
         }
     }
@@ -155,9 +161,17 @@ void main() {
         if ((s.y & (LENT | EMPTY)) == LENT)                                     // only where light and shadow meet, the borrowed light may be wrong
             borrowed = other_light(from - ivec2(2, 0), s.y) || other_light(from + ivec2(2, 0), s.y) || other_light(from - ivec2(0, 2), s.y) || other_light(from + ivec2(0, 2), s.y);
         if (borrowed) { atomicAdd(lent, 1u); ray = ray || dice < uint(pc.check * 4); }
-        if ((s.y & EMPTY) != 0u) ray = ray && (h >> 20 & 3u) == 0u;             // the sky changes least, and its rays are the longest
+        int stones = 0;
+        if ((s.y & EMPTY) != 0u) {
+            ray = ray && (h >> 20 & 3u) == 0u;                                  // the sky changes least, and its rays are the longest
+            // But when finer stone was made, there may be stone now where the sky was. A bit of sky with stone on two sides is most likely such a place, one with stone on one side may be.
+            if ((pc.flags & 1024) != 0) {
+                stones = int(is_stone(from - ivec2(1, 0))) + int(is_stone(from + ivec2(1, 0))) + int(is_stone(from - ivec2(0, 1))) + int(is_stone(from + ivec2(0, 1)));
+                ray = ray || stones > 0 && dice < uint(pc.check) * (stones > 1 ? 24u : 4u);
+            }
+        }
         if (ray) atomicAdd(checks, 1u);
-        how = (h >> 16 & 7u) == 0u ? 1u << 21 : 0u;                             // each eighth starts from zero again
+        how = (h >> 16 & 7u) == 0u || stones > 0 ? 1u << 21 : 0u;               // each eighth starts from zero again
         how |= borrowed || (h >> 24 & 3u) == 0u ? 1u << 22 : 0u;                // each fourth asks the sun again
     }
     if (crack) atomicAdd(cracks, 1u);

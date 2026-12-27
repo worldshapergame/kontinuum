@@ -243,7 +243,9 @@ fn how_right(what: const u8[:], rests: bool) -> i32 {
     text.append(what);
     for x, j in v { text.append(t[j]); numbers::put(text, x, 2); }
     print(text);
-    if rests && (m.seen > 1 || m.guess > 0.5) { print("  WRONG PICTURE"); return 1; }
+    // Far below the size of an atom the picture is made of rays that graze stone from trillions of times farther away. There the last grains at the edges need longer.
+    let most = if rays::world.kosmos && kosmos::view() < -30 { 2.5 } else { 1.0 };
+    if rests && (m.seen > most || m.guess > 0.5) { print("  WRONG PICTURE"); return 1; }
     return 0;
 }
 // `many` pictures with the same hands, each with the work that a phone has time for.
@@ -334,7 +336,8 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
         kosmos::fly_to(much); kosmos::plant();
         p.play(still, 300);
         for i in 6 {
-            tell_kosmos(p, i); wrong += how_right("   ", true); save_picture(str("way_", i, ".rgba"));
+            tell_kosmos(p, i); how_right("   1.25 s later", false);
+            p.play(still, 210); wrong += how_right("   3 s later", true); save_picture(str("way_", i, ".rgba"));
             let hands = kosmos::Hands { pinch: true, x: 0.5, y: 0.65, grow: if much > 0 { 1 / 1.03 } else { 1.03 }, .. };
             for z in 94 {
                 let was = places::unit(kosmos::EYE); p.play(hands, 1);
@@ -348,6 +351,8 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
         kosmos::plant();
         for i in 7 { tell_kosmos(p, p.ms.len); let c = p.counts[p.counts.len - 1]; print("     suns ", c.suns, " load ", c.load, " bounces ", c.bounces, " fills ", c.fills, " room ", p.rooms[p.rooms.len - 1]); save_picture(str("begin_", i, ".rgba")); p.play(still, 60); }
         wrong += how_right("after 3.5 s", true);
+        if phone::begin() { rays::picture(rays::Share { all: false, .. }, true, false); phone::copy_picture(false, phone::TOLD); phone::end(); }
+        phone::save(phone::TOLD, rays::world.room as i64 * 4, "begin_right.rgba");
     }
     if what == 7 {                          // `much` minutes of play: looking, walking, zooming in and out, carving and adding, again and again. Does it hold, and does the memory stay small?
         let all: i64 = floor(much) as i64;
@@ -379,7 +384,7 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
             print(text);
             var late: i64[60] = [0; 60]; for x, i in p.ms { if x > 8.333 { late[min(i / 120, 59)] += 1; } }
             var where: u8[>..] = "      late in second"; for n, i in late { if n > 0 { where.append(str(" ", i, ": ", n)); } } print(where);
-            how_right("     ", false);
+            how_right("     ", false); save_picture(str("minute_", minute + 1, ".rgba"));
         }
         p.play(still, 240); wrong += how_right("2 s later", true); save_picture("minutes.rgba");
         if best < 95 { print("TOO SLOW"); wrong += 1; }

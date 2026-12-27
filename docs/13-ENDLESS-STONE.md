@@ -81,5 +81,6 @@ MEASURED_NUMBERS
 - **Your phone decides.** The times above are calculated. The heat is not calculated at all.
 - After a stroke, the new surface is a little coarse for up to half a second.
 - When you run so fast that every picture shows new land, it is coarse until you slow down. Being in time goes first.
+- **A kosmos is full after 16,384 pieces of strokes.** A long stroke with 40 points has about 21, a tap has 1. So that is about 760 long strokes, or 32 KB. Then the app says so and takes no more. You decided that a kosmos keeps growing, so Stage 2 has to lift this: strokes that made one shape get folded together.
 - Bounced light needs about a second to settle where a place comes into view for the first time.
 - Undo, copying, materials and lamps are Stage 2.

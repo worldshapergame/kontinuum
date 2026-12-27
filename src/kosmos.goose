@@ -187,8 +187,12 @@ fn move(h: const Hands&, dt: f64) {
     let own = near / exp2(size - unit_now());
     keep_off(exp2(size - unit_now()) * 0.3);
     if near < 1700 || near >= 10000 { fit(); }
-    // Where you were in your own size is where you come home to.
-    if abs(size - log2(YOU) - METRE) < 2.5 && own > 0.5 && own < 2 && free == 0 { places::copy(places::HOME, EYE); }
+    // Where you were in your own size is where you come home to: not up where a zoom or the arrow has just taken you, but on the ground below, as high as your eyes are.
+    if abs(size - log2(YOU) - METRE) < 2.5 && own > 0.5 && own < 2 && free == 0 {
+        places::copy(places::HOME, EYE);
+        let down = list(vec(away) * (YOU * exp2(METRE - unit_now()) - near));
+        places::move(places::HOME, down);
+    }
 }
 
 // Two fingers hold a place of the stone. Opening them brings it nearer, and it stays under them; moving them goes around it. There is no smallest and no largest.
