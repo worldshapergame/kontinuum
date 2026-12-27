@@ -1,0 +1,66 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 0, the new way, after 3 of 4: pixels between two others that are known. When the eye walks, the ground in front of it spreads, and between two old pixels a new one
+// opens: 4 of 100 pixels in each picture. Up to 0.1.6 they showed a copy of the pixel beside them, at the wrong distance, until a ray had time for them. More of them came
+// than rays could mend, so a fifth of the picture was made of copies. Now the rule of the ground itself says what is between the two (relief.glsl), at once and without a
+// ray. Where everything is new, at the edge of a turning picture, every second pixel gets a ray and this finds the others.
+#define CONTROL_W
+#define SEEN_W
+#define LIST_W
+#include "walk.glsl"
+#include "relief.glsl"
+layout(local_size_x = 64) in;
+shared uint many, first;
+shared uvec2 mine[64];
+
+void main() {
+    uint job = gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
+    if (me == 0u) many = 0u;
+    barrier();
+    if (job < control.fills) {
+        uint e = list[AT_SUN - 1u - job];
+        ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u), side = (e >> 21 & 1u) != 0u ? ivec2(0, 1) : ivec2(1, 0);
+        int i = pc.at_now + place(pixel);
+        uvec2 a = seen[pc.at_now + place(pixel - side)], b = seen[pc.at_now + place(pixel + side)];
+        uint one = a.y | b.y, both = a.y & b.y;
+        if ((both & EMPTY) != 0u && (one & GUESS) == 0u) seen[i] = uvec2(0u, EMPTY);
+        else if ((one & GUESS) == 0u) {
+            float near = deep_of(a.x), far = deep_of(b.x), apart = max(near, far) / min(near, far);
+            bool found = false;
+            if ((one & EMPTY) == 0u && apart < 1.7) {                           // not one hill behind the other
+                Camera c = cameras[pc.now];
+                vec3 d = along(c, vec2(pixel) + 0.5);
+                float len = length(d), t = 2.0 * len / (1.0 / near + 1.0 / far) * c.right.w, off = 9.0;
+                d /= len;
+                int band = band_for(t);
+                // It has to lie between the two, or up to 4 pixels beside them. Where the ground is nearly parallel to the ray, one step could go far too long, and the next rays would begin
+                // there, below the ground. And where the hand was, the rule alone would put back what is carved away.
+                float middle = 2.0 / (1.0 / near + 1.0 / far), room = 1.0 + 4.0 * c.ahead.w;
+                uint look = 0u;
+                if (rule_counts(band, c.ahead.w * t)) look = on_ground(band, d, t, t * min(near, far) / (middle * room), t * max(near, far) / middle * room, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, off);
+                vec3 n = direction(look);
+                found = abs(off) < 4.0 && dot(n, d) < 0.0;
+                if (found) {
+                    vec3 sun = vec3(pc.a, pc.b, pc.c);                          // a stone that faces away from the sun is dark, but that says nothing about shadow here
+                    bool away_a = dot(direction(a.y), sun) <= 0.0, away_b = dot(direction(b.y), sun) <= 0.0;
+                    uint light = LENT | one & POOR | (away_a && !away_b ? b.y : away_b && !away_a ? a.y : both) & LIT | one & UNLIT;
+                    if (dot(n, sun) <= 0.0) light = one & POOR;
+                    else if ((away_a && away_b || !away_a && !away_b && ((a.y ^ b.y) & LIT) != 0u) && (one & UNLIT) == 0u) { light = UNLIT | one & POOR; mine[atomicAdd(many, 1u)] = uvec2(e & 0x1fffffu | uint(band) << 25, floatBitsToUint(t)); }     // one is in the light, the other is not
+                    seen[i] = uvec2(pack_where(to_picture(t, band) / len, vec2(0.5)), look | light | (abs(off) > 0.8 ? POOR : 0u));      // a long last step may not have been exact: a ray has to look
+                }
+            }
+            if (!found) {                                                       // the farther of the two: what comes into sight was behind. And a ray has to look
+                uvec2 s = (a.y & EMPTY) != 0u || ((b.y & EMPTY) == 0u && far > near) ? b : a;
+                seen[i] = uvec2(pack_where(deep_of(s.x), vec2(0.5)), s.y | POOR | LENT);
+            }
+        }
+    }
+    barrier();
+    if (me == 0u && many > 0u) {
+        first = atomicAdd(control.suns, many);
+        uint from = first + 63u >> 6, to = first + many + 63u >> 6;
+        if (to > from) atomicAdd(control.sun_x, to - from);
+    }
+    barrier();
+    if (me < many) { list[AT_SUN + 2u * (first + me)] = mine[me].x; list[AT_SUN + 2u * (first + me) + 1u] = mine[me].y; }
+}

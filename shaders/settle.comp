@@ -3,13 +3,13 @@
 // Stage 0, the new way, 2 of 4: every pixel takes the point that came to it. Where none came: a crack one pixel wide takes from its neighbours, the sky stays sky,
 // and the rest is a hole. A hole shows what is known beside it until a ray was there, so nothing is ever empty.
 // Then the list of rays: holes first, then what is only nearly right, then some old pixels in turn. pc.holes, pc.poor, pc.check say how many.
-// flags 16: there is no picture before, everything is a hole.
+// flags 16: there is no picture before, everything is a hole. flags 2048: in holes, only every second pixel gets a ray.
 #define SEEN_W
 #define CONTROL_W
 #define LIST_W
 #include "common.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
-shared uint many, load, lent, holes, poor, cracks, checks, first, light[2], mine[64], anchor;
+shared uint many, load, lent, holes, poor, cracks, checks, first, light[2], mine[64], fills, first_fill, mine_fill[64], anchor;
 
 uint claim(ivec2 p) { return any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height ? NOBODY : blocks[place(p)]; }
 ivec2 source(ivec2 pixel, uint w) { return usual(pixel) + ivec2(w & 255u, w >> 8 & 255u) - 128; }
@@ -39,11 +39,12 @@ bool other_light(ivec2 old, uint than) {      // does this old pixel see stone w
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     uint me = gl_LocalInvocationIndex;
-    if (me == 0u) { many = load = lent = holes = poor = cracks = checks = 0u; light[0] = light[1] = 0u; anchor = 64u; }
+    if (me == 0u) { many = load = lent = holes = poor = cracks = checks = fills = 0u; light[0] = light[1] = 0u; anchor = 64u; }
     barrier();
 
     uvec2 s = uvec2(0u, EMPTY | GUESS | UNLIT);
-    bool hole = (pc.flags & 16) != 0, crack = false;
+    bool hole = (pc.flags & 16) != 0, crack = false, fill = false;
+    uint across = 0u;                                                           // 1: it lies between the pixels above and below, not left and right
     ivec2 from = ivec2(-9);                                                     // the old pixel that this one comes from
     if (!hole) {
         uint w = blocks[place(pixel)];
@@ -58,6 +59,7 @@ void main() {
             uint l = claim(pixel - ivec2(1, 0)), r = claim(pixel + ivec2(1, 0)), u = claim(pixel - ivec2(0, 1)), d = claim(pixel + ivec2(0, 1));
             bool row = l != NOBODY && r != NOBODY, column = u != NOBODY && d != NOBODY;
             crack = row || column;
+            across = row || !column ? 0u : 1u;                                  // a new place lies between left and right. In 0.1.8 it asked above and below: in the lowest row that is outside of the picture
             // Two points on one pixel leave the pixel beside it empty: the one that lost belongs here.
             uvec2 lost = uvec2(0u);
             if (row) lost = lost_between(pixel, source(pixel - ivec2(1, 0), l), source(pixel + ivec2(1, 0), r));
@@ -66,7 +68,8 @@ void main() {
             else if (crack) {                                                        // the farther of the two: what comes into sight was behind
                 ivec2 beside = row ? ivec2(l > r ? -1 : 1, 0) : ivec2(0, u > d ? -1 : 1);
                 s = old_of(pixel + beside, row ? max(l, r) : max(u, d), p);
-                s = uvec2(pack_where(p.z, vec2(0.5)), s.y | POOR | LENT);
+                s = uvec2(pack_where(p.z, vec2(0.5)), s.y | POOR | LENT);       // only if fill.comp finds no ground between the two
+                fill = true;
             } else {
                 Camera c = cameras[pc.now];
                 vec3 q = vec3(vec2(pixel) + 0.5, 1.0), o = vec3(dot(c.back[0].xyz, q), dot(c.back[1].xyz, q), dot(c.back[2].xyz, q));
@@ -74,6 +77,7 @@ void main() {
                 ivec2 most = ivec2(pc.was_width, pc.was_height) - 1, old = clamp(ivec2(floor(clamp(at, vec2(-9.0), vec2(most + 9)))), ivec2(0), most);
                 s = seen[pc.at_before + place_in(old, pc.was_width)];
                 bool sky = (s.y & (EMPTY | GUESS)) == EMPTY && all(greaterThanEqual(at, vec2(0.0))) && all(lessThan(at, vec2(most + 1)));
+                fill = !sky && (pc.flags & 2048) != 0 && (pixel.x + pixel.y + pc.turn & 1) == 0 && pixel.x > 0 && pixel.x < pc.width - 1;        // every second one gets no ray but what is between its neighbours
                 if (!sky) { hole = true; s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT); }
             }
         }
@@ -86,7 +90,7 @@ void main() {
         vec3 d = along(cameras[pc.now], vec2(pixel) + 0.5);
         float len = length(d), middle = dot(changed.xyz, d) / len, beside = dot(changed.xyz, changed.xyz) - middle * middle, wide = changed.w * changed.w;
         float seen_at = (s.y & EMPTY) != 0u ? SKY : deep_of(s.x) * len;
-        if (beside < wide && middle + changed.w > 0.0 && seen_at > 0.98 * (middle - sqrt(wide - beside))) { cut = hole = true; crack = false; s.y |= GUESS | UNLIT; }
+        if (beside < wide && middle + changed.w > 0.0 && seen_at > 0.98 * (middle - sqrt(wide - beside))) { cut = hole = true; crack = fill = false; s.y |= GUESS | UNLIT; }
         else if (beside < 9.0 * wide && (s.y & EMPTY) == 0u && abs(seen_at - middle) < 3.0 * changed.w && (mixed(uvec3(pixel, pc.turn + 7)) & 15u) == 0u) s.y |= UNLIT;      // its shadow may be here
     }
 
@@ -94,7 +98,8 @@ void main() {
     uint h = mixed(uvec3(pixel, pc.turn)), dice = h & 0xffffu;
     bool not_yet = !hole && (s.y & (POOR | UNLIT)) != 0u, ray = false;
     uint how = 0u;
-    if (hole) {
+    if (fill) mine_fill[atomicAdd(fills, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | across << 21;
+    else if (hole) {
         atomicAdd(holes, 1u);
         ray = dice < uint(pc.holes);
         how = 3u << 22 | (cut ? 1u << 21 : 0u);                                  // it lights its neighbours, too
@@ -145,6 +150,11 @@ void main() {
         first = many > 0u ? atomicAdd(control.rays, many) : 0u;
         uint from = first + 63u >> 6, to = first + many + 63u >> 6;
         if (to > from) atomicAdd(control.ray_x, to - from);
+        if (fills > 0u) {
+            first_fill = atomicAdd(control.fills, fills);
+            uint a = first_fill + 63u >> 6, b = first_fill + fills + 63u >> 6;
+            if (b > a) atomicAdd(control.fill_x, b - a);
+        }
         if (holes > 0u) atomicAdd(control.holes, holes);
         if (poor > 0u) atomicAdd(control.poor, poor);
         if (cracks > 0u) atomicAdd(control.cracks, cracks);
@@ -159,5 +169,6 @@ void main() {
         list[AT_FROM + 2u * t + 1u] = s.x;
     }
     if (me < many) list[first + me] = mine[me];
+    if (me < fills) list[AT_SUN - 1u - first_fill - me] = mine_fill[me];
     seen[pc.at_now + place(pixel)] = s;
 }

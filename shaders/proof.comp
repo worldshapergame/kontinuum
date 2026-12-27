@@ -42,7 +42,7 @@ void main() {
         float far_away = z * length(ray) * cameras[pc.now].right.w, size = cameras[pc.now].ahead.w * far_away, part_of = 1.0;
         int band = band_for(far_away);
         size = cameras[pc.now].ahead.w * far_away;
-        Place p = Place(band, normalize(ray) * far_away + n * (5.0 * size + 2.0), n);
+        Place p = Place(band, normalize(ray) * far_away + n * (6.0 * size + 2.0), n);
         for (int bounce = 0; bounce < 8; bounce++) {
             vec2 u = fract(dice(uint(pixel.x), uint(pixel.y), uint(bounce)) + float(pc.shift_x) * vec2(0.7548777, 0.5698403) + vec2(dice(uint(pc.shift_x), uint(bounce), 7u)) * float(min(bounce, 1)));
             Place there;

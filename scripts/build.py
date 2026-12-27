@@ -30,7 +30,7 @@ SHADERS = {                                    # name in the app: file and switc
     'trace_last': ('trace.comp', 'WAY=2'), 'trace_last_tell': ('trace.comp', 'WAY=2', 'TELL'),
     'ray': ('ray.comp', 'ASKS'), 'ray_tell': ('ray.comp', 'ASKS', 'TELL'), 'ray_all': ('ray.comp', 'ASKS', 'GOES_ON'), 'thick': ('thick.comp',), 'thick_tell': ('thick.comp', 'TELL'), 'sun': ('sun.comp', 'ASKS'), 'sun_tell': ('sun.comp', 'ASKS', 'TELL'), 'sun_all': ('sun.comp', 'ASKS', 'GOES_ON'), 'scout': ('scout.comp', 'ASKS'), 'scout_tell': ('scout.comp', 'ASKS', 'TELL'),
     'remake': ('make.comp', 'REMAKE'), 'sweep1': ('sweep.comp', 'PASS=1'), 'sweep2': ('sweep.comp', 'PASS=2'),
-    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'shade', 'compare', 'peek', 'tops', 'far', 'edit', 'bounce', 'proof')},
+    **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'fill', 'shade', 'compare', 'peek', 'tops', 'far', 'edit', 'bounce', 'proof')},
     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
 }

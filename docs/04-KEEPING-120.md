@@ -34,7 +34,7 @@ The plan was calculated. The last column is what version 0.1.1 needed on your ph
 
 **Version 0.1.2 holds 120 on your phone:** 119.6 to 120.1 pictures a second while looking around, turning fast and walking. [All numbers](11-PHONE-MEASUREMENTS.md#run-3-app-012-26-december-2026-from-your-phone-all-numbers-count). But it pays for that with a small picture of 256 x 560 pixels, a quarter of the plan, and new places [smear at first](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches).
 
-The chip ran at only 51 to 69 % of its best speed, because it seemed to have time to spare. **Version 0.1.4 asks Android for full speed** and uses it for a larger picture, at least 384 x 840 pixels. Calculated with the costs of your phone: 7.23 ms in the fast turn. [It waits for your phone](11-PHONE-MEASUREMENTS.md#version-014-waiting-for-your-phone).
+The chip ran at only 51 to 69 % of its best speed, because it seemed to have time to spare. **Version 0.1.4 asks Android for full speed** and uses it for a larger picture, at least 384 x 840 pixels. Calculated with the costs of your phone: 7.23 ms in the fast turn. [It waits for your phone](11-PHONE-MEASUREMENTS.md#version-014-the-clean-picture).
 
 The rest is a reserve, because a warm phone gets slower. Solids run on the processor at the same time.
 
@@ -55,13 +55,14 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 - New detail may take 0.7 to 1.4 ms of a picture. So when much new land comes into view, it starts coarse and gets fine. In a fast turn that was too slow in 0.1.2.
 - **Since 0.1.4 it looks ahead:** up to 18 % of the work for rays goes past the edge of the screen, to the side where you turn. So the stone there is ready, or nearly, when you see it.
 - **It keeps the chip awake.** It tells Android after each picture how long it took. While the chip runs slower than it can, a picture may fill 94 % of its time instead of 84. If the chip is hot, that cannot help, and the app stops trying after half a second.
+- **Since 0.1.8 the ground's own rule fills the pixels that open while you walk.** That costs about a fifth of a ray, by my count. So rays are left for what is truly new.
 - If a picture would come too late for the screen, a few of the newest pixels at the edge wait for the next one.
 
 **Added in Stage 1** (0.2.0, for Play):
 
 - **Bounced light** gets at most a fifth of the time for rays, and next to nothing while a picture is full of new places.
 - **The hand** gets a fifth of a picture, and only every third picture: 40 times a second is enough for a finger. A large stroke would make some 40,000 pieces of the tree new, which takes your phone about 15 ms. So the coarse ones are made at once, and the finest ones in the next pictures, only where somebody looks.
-- **The zoom buttons never go faster than the chip can follow.** If pictures take longer than 7.8 ms, the zoom gets slower, down to a third of its speed.
+- **The zoom buttons never go faster than the chip can follow.** If pictures take longer than 7.7 ms, the zoom gets slower, down to a quarter of its speed.
 - **The memory forgets** what nobody sees, a little in each picture. So there is no moment any more when the stone has to be made anew.
 - **It watches the heat now.** Android says how close the phone is to slowing down: 1 means that it does. From 0.85 on, each picture gets less work, up to a quarter less. A cooler chip that keeps its speed shows more than a hot one that lost it.
 

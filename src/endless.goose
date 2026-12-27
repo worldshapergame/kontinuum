@@ -30,7 +30,7 @@ fn depth(which: i64) -> i32 {
         if missing <= rays::few() { break; }
         if r >= 79 && missing < rays::world.pixels / 25 { break; }          // rays to a low sun, over land of 90 sizes: each size takes a round. What is seen is compared below
         if r % 40 == 39 { print("  round ", r + 1, ": missing ", missing, ", asked for ", rays::count_of(rays::world.turn - 1).wishes, ", nodes ", phone::word(phone::CONTROL, 0) as i64, " full ", phone::word(phone::CONTROL, 2) as i64); }
-        if phone::now() - begin > 40 { print("  WRONG: still not finished"); return 1; }
+        if phone::now() - begin > 90 { print("  WRONG: still not finished"); return 1; }
     }
     let eye = rays::world.eye as! i32;
     print("the view is ", size, " m from the stone (", phone::eye_info(eye, 3), "), bands ", phone::eye_info(eye, 0), " to ", phone::eye_info(eye, 1), ": ", rounds, " rounds, ", (phone::now() - begin) as f32, " s, ", phone::word(phone::CONTROL, 16) as i64, " nodes made, ", missing, " missing");
@@ -361,13 +361,13 @@ fn game(which: i64, seconds: f64) -> i32 {
     if which == 4 { for k in 14 { let a = 0.35 + 0.3 * (k % 4) / 3.0; stroke_at(-1, a, 0.5 + 0.012 * k, a + 0.05, 0.5 + 0.02 * k, 0.16); } rays::edited = -1; }
     fly::look();
     let nowhere: rays::Pose[>..] = [];
-    rays::build_at(nowhere[..], if which == 4 { 20 } else { 10 }, 1);
+    rays::build_at(nowhere[..], 60, 1);            // it ends when the stone is ready
     rays::set_size(hold::least_size());
     var h = hold::Hold { .. };
     var cost: f64[>..] = []; var pixels: f64[>..] = []; var counts: rays::Count[>..] = []; var rooms: f64[>..] = []; var sums: f64[>..] = [];
     let more = 569344.0 / rays::world.room; // the small pictures count as if they were as large as on the phone
-    let ns = 0.000001 * more;
-    var width = 0.0; var fine = 0.0; var nodes = 0.0; var late = 0.0; var edits = 0.0; var bounced = 0.0; var worst = 1.0;
+
+    var width = 0.0; var fine = 0.0; var nodes = 0.0; var late = 0.0; var edits = 0.0; var bounced = 0.0; var worst = 1.0; var braked = 0.0;
     let start = phone::now();
     var i = 0;
     while i < (seconds * 120) as i64 && phone::now() - start < 32 {
@@ -393,11 +393,11 @@ fn game(which: i64, seconds: f64) -> i32 {
         if !phone::end() { return 1; }
         let c = rays::count_of(rays::world.turn - 1);
         let n = rays::world.pixels as f64;
-        let one: f64[7] = [(2.0 * n + 585.0 * c.edits) * ns, 3.6 * n * ns + 0.1, c.rays * 137.0 * ns, 0.03 + (c.suns + c.scouts + 2 * c.bounces) * 137.0 * ns + n / 64 * 15 * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 2.3 * n * ns, 0.68];
+        let one = hold::on_phone(c, s.wishes, n);
         var sum = 0.0;
         for x in one { sum += x; cost.push(x); }
         counts.push(c); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
-        if i > 5 { sums.push(sum); width += n; fine += h.fine; nodes += c.wishes; edits += c.edits; bounced += c.bounces; worst = max(worst, h.fine); if sum > 8.333 { late += 1; } }
+        if i > 5 { sums.push(sum); width += n; fine += h.fine; nodes += c.wishes; edits += c.edits; bounced += c.bounces; worst = max(worst, h.fine); braked += h.brake; if sum > 8.333 { late += 1; } }
         if which == 3 && i % 60 == 40 || i == (seconds * 120) as i64 - 1 { phone::begin(); phone::copy_picture(false, phone::TOLD); phone::end(); phone::save(phone::TOLD, rays::world.room as i64 * 4, str("game", which, "_", rays::world.width, "_", 1000 + i, ".rgba")); }
         i += 1;
     }
@@ -408,14 +408,19 @@ fn game(which: i64, seconds: f64) -> i32 {
     text.append(names[which]);
     for x, j in v { text.append(t[j]); numbers::put(text, x, if j == 0 || j == 3 || j == 5 { 1 } else if j < 3 || j == 6 { 2 } else { 0 }); }
     print(text);
-    text.clear(); text.append("  brake "); numbers::put(text, h.brake, 2); text.append(", ms:");
+    text.clear(); text.append("  brake "); numbers::put(text, h.brake, 2); text.append(", on average "); numbers::put(text, braked / k, 2); text.append(", ms:");
     let parts: const u8[:][7] = [" move ", ", settle ", ", rays ", ", light ", ", make ", ", colour ", ", enlarge "];
     for j in 7 { var all = 0.0; for q in 6..counts.len { all += cost[q * 7 + j]; } text.append(parts[j]); numbers::put(text, all / k, 2); }
     var all = rays::Count { .. }; for c, q in counts { if q > 5 { rays::add(all, c); } }
     let per = 0.01 * width;
     text.append("; of the pixels %:"); numbers::put(text, all.holes / per, 1); text.append(" new,"); numbers::put(text, all.poor / per, 1); text.append(" nearly right,"); numbers::put(text, all.rays / per, 1); text.append(" rays,"); numbers::put(text, all.suns / per, 1); text.append(" to the sun,"); numbers::put(text, all.scouts / per, 1); text.append(" ahead,"); numbers::put(text, all.missing / per, 1); text.append(" missing");
     print(text);
+    let m = rays::compared(1, false, 0);         // fast is not enough: pixels that began below the ground once ate their way through the picture, and only a look at it showed that
+    print("  its last picture, wrong %: shape ", m.far_shape as f32, " light ", m.far_light as f32, " coarse ", m.later as f32, ", in blotches ", m.blotch as f32, ", in small ones ", m.small as f32);
     if 100 * late / k > 3 { print("  WRONG: this would not hold 120"); return 1; }
+    if m.blotch > (if which == 3 { 18 } else { 12 }) || m.far_shape > 14 {      // where the finger has just carved, light and shadow are a few pictures old
+        print("  WRONG: this is not the right picture"); return 1;
+    }
     return 0;
 }
 

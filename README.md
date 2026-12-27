@@ -6,7 +6,7 @@ A physics and building game with no largest and no smallest thing, for phone and
 
 **It waits for a test on the real phone.** Whether 120 pictures a second hold there for ten minutes is only calculated so far. [What to try](docs/08-STAGES.md#stage-1-the-endless-stone). [All numbers](docs/14-STAGE-1-NUMBERS.md).
 
-**Still in the app from Stage 0:** walk mode ("Walk around", [how it works](docs/12-WALK-MODE.md)) and the check of the phone. On 26 December 2026 version 0.1.2 held 120 pictures a second on the real phone, with a small picture. 0.1.4 made it cleaner and larger.
+**Still in the app from Stage 0:** walk mode ("Walk around", [how it works](docs/12-WALK-MODE.md)) and the check of the phone. On 26 December 2026 version 0.1.2 held 120 pictures a second on the real phone, with a small picture. 0.1.4 made it cleaner and larger, and 0.1.8 repaired blotches while walking, so far only in the replay. All of that is in 0.2.0, too.
 
 ## The plan in one minute
 

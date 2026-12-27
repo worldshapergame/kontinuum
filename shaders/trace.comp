@@ -3,6 +3,7 @@
 // Stage 0, the two old ways to find out what each pixel sees. They stay as a yardstick for the new one (move, settle, ray, sun).
 //   WAY=1  from zero          every ray starts at the eye and goes down from the whole cube
 //   WAY=2  last picture       every ray starts where the last picture knew that nothing is in the way (carry.comp). The way of 0.1.1
+//   flags 128: as the new way does it, the ray goes on from the cell to the ground itself. For the comparison only, so the times are those of the old ways
 //   ASKS   puts missing detail on the list for make.comp       TELL   also counts steps, and compares with the other picture
 #ifdef ASKS
 #define NODES_W
@@ -13,6 +14,7 @@
 #define LOOK_W
 #define TOLD_W
 #include "walk.glsl"
+#include "relief.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 
 void main() {
@@ -33,6 +35,10 @@ void main() {
     int i = place(pixel);
     Found f = Found(SKY, 0u, false, 0, 0, 0, 0);
     if (!sky) f = walk_from_eye(d, start, 0.0, size * pc.fine, true);
+    if ((pc.flags & 128) != 0 && f.t < 1e29) {
+        float cell = float(1u << f.shift), off;
+        if (cell < 8.0 * size * f.t && (f.look & TOUCHED) == 0u && rule_counts(f.band, size * f.t)) f.look = on_ground(f.band, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
+    }
     if (f.t < 1e29) f.t = to_picture(f.t, f.band);
     far[pc.at_now + i] = f.t;
     look[pc.at_now + i] = f.look;

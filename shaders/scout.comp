@@ -68,7 +68,7 @@ void main() {
     if (dot(n, sun) > 0.0) {                            // the same light ray as in sun.comp
         atomicAdd(suns, 1u);
         float size = pixel * f.t;
-        uvec3 start = eye + uvec3(ivec3(floor(d * f.t + n * (10.0 * size + 3.0))));
+        uvec3 start = eye + uvec3(ivec3(floor(d * f.t + n * (11.0 * size + 3.0))));
         Found s = walk_to_sun(f.band, start, sun, c.ball.xyz + d * f.t / uintBitsToFloat(EYE_IN(f.band).w), 4.0 * size, max(4.0 * pixel, 0.0093));
         if (s.missing) atomicAdd(control.scouts_missing, 1u);
 #ifdef TELL

@@ -63,6 +63,7 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
     uint moved, bounces, spares[6];                                             // bounces: rays for bounced light in this picture
     uint thick_x, thick_y, thick_z, thicks;                                     // for thick.comp: tiles of 8 x 8 pixels with many holes
     uint lent, late, make_first, make_most;                                     // lent: pixels with the light of a neighbour. late: wishes that can wait, in the second part
+    uint fill_x, fill_y, fill_z, fills;                                         // groups for fill.comp, and entries at the end of the first list, backwards
     uint scouts, scouts_missing;                                                // rays that looked ahead (scout.comp), and how many of them met missing detail
 } control;
 layout(std430, binding = 3) WISH_W buffer Wishes { uvec4 wish[]; };                  // xyz: a place inside the cell, w: pack_node
@@ -77,6 +78,7 @@ layout(std430, binding = 9) LIST_W buffer List { uint list[]; };                
 #define AT_START uint(pc.most * 3 + pc.most / 64)   // for each tile: how far the thick ray found nothing
 #define AT_FROM uint(pc.most * 3 + pc.most / 32)    // for each tile, two words: where in the picture before it was (+ 1024, x and y), and how deep it is now
 layout(std430, binding = 10) TOLD_W buffer Told { uint told[]; };                    // numbers for the processor
+#define FILLS_AT 640u           // here: how many pixels fill.comp got, in the last eight pictures
 
 // What native/deep.cpp writes, see native/deep.h. In rows of 16 bytes.
 layout(std430, binding = 7) readonly buffer Deep { uvec4 deep[]; };

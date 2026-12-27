@@ -72,7 +72,7 @@ void main() {
     if (fract(float(h >> 8 & 0xffffu) / 65536.0) < turn_of) {
         // A ray from this place, somewhere up from its ground
         vec2 u = fract(dice(uint(tile.x), uint(tile.y), face) + float(pc.turn & 0xffff) * vec2(0.7548777, 0.5698403));
-        Place start = Place(band, here.at + n * (5.0 * size + 2.0), n), there;
+        Place start = Place(band, here.at + n * (6.0 * size + 2.0), n), there;
         float cell;
         marks = (h >> 24 & 7u) == 0u;
         vec3 d = around_normal(n, u);

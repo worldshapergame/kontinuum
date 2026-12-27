@@ -25,8 +25,8 @@ void main() {
         control.sweep_many = min(many, (size - control.tail) >> 2);
         control.sweep_x = (control.sweep_many + 63u) >> 6; control.sweep_y = control.sweep_z = 1u;
         control.life = uint(clamp(mix(200.0, 4.0, (full - 0.5) / 0.35), 4.0, 200.0));               // 13 seconds, down to a quarter of one
-        control.ray_x = control.sun_x = control.thick_x = 0u;
-        control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = 1u;
+        control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = 0u;
+        control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = 1u;
         control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = control.bounces = 0u;
         uint note = 512u + uint(pc.turn & 7) * 16u;
         told[note + 12u] = told[note + 13u] = 0u;
@@ -43,5 +43,6 @@ void main() {
         uint remade = 0u;
         for (int i = 0; i < 12; i++) remade += tops[EDIT_AT + 4 * i];
         told[at + 15u] = remade;                                                 // by the newest stroke of the hand, in this picture or a while ago
+        told[FILLS_AT + uint(pc.turn & 7)] = control.fills;
     }
 }

@@ -59,6 +59,10 @@ The knob stops at the ring, as in Trivox, but your finger may go on.
 
 - **The same controls and the same speed.** Below them is the new engine of Stage 1: the memory that forgets, and places without an end. The light is the old one, without bounces.
 
+## What changed in 0.1.8
+
+- **Only the picture.** The stone no longer gets blotches while you walk. [Why it did](11-PHONE-MEASUREMENTS.md#version-018-blotches-while-walking). Stick, buttons, looking around and speeds are exactly those of 0.1.7.
+
 ## What changed in 0.1.7
 
 - **Far slower from the ring on.** The ring begins at 30 m/s and not at 300. In 0.1.6 a finger far outside was faster than light at once, and the speed doubled the more often the farther out it was. Now it begins with 1 km/s at most and doubles once a second everywhere.

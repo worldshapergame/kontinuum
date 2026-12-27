@@ -23,6 +23,7 @@ shared vec4 whole, longer[MANY + 1];         // longer[n]: the n longest waves o
 shared float heights[64];
 shared uint picked[128];                     // which strokes of the hand reach this node, one bit each
 shared bool strokes_here;
+shared uint changed;                         // is the ground here another one than without the hand?
 #ifdef REMAKE
 shared uvec4 before;
 shared uint first_child;
@@ -42,20 +43,6 @@ vec4 half_wave(int band, uvec3 p, int k, uint upper) {
     vec2 w = mix(v.xz, v.yw, u.x);
     float here = mix(w.x, w.y, u.y), part_of = upper == 1u ? u.z : 1.0 - u.z, more = upper == 1u ? du.z : -du.z;
     return vec4(vec3(du.x * mix(v.y - v.x, v.w - v.z, u.y) * part_of, du.y * (w.y - w.x) * part_of, here * more), here * part_of * exp2(float(k))) * o.size;
-}
-// How much farther from a line or a point is it at x than at the eye? u: from there to the eye, bend: 1 / how far. |q + x| - |q|, without large numbers.
-float grown(vec3 u, float bend, vec3 x) {
-    vec3 s = abs(x);
-    float m = max(s.x, max(s.y, s.z));
-    if (m == 0.0) return 0.0;
-    vec3 y = x / m;
-    float b = bend * m, a = 2.0 * dot(u, y) + b * dot(y, y);
-    return m * a / (1.0 + sqrt(max(1.0 + b * a, 0.0)));
-}
-// The land without strokes, r units from the eye: how much higher than at the eye? `ground`: the waves there, from the shortest that counts to wave `longest`.
-float land_change(int band, int longest, vec3 r, float ground) {
-    vec4 beyond = WAVES_IN(16 * band + longest);
-    return grown(normalize(cameras[pc.now].ball.xyz), uintBitsToFloat(OVER_LOW(band).w), r) + beyond.w * exp2(float(longest)) - dot(beyond.xyz, r) - ground;
 }
 // The strokes, as the eye knows them: native/deep.cpp, struct Shape. Lengths are in 2^e of the smallest steps, f and `before` in units of the picture. At the eye: f: its own land,
 // before: the land without it and all later ones, gap: f - before, but with all digits. soft: how wide the rounded edge is, below 0: it carves. shows: it is a part of the surface there.
@@ -156,7 +143,7 @@ void main() {
     }
     barrier();
     if (i == 0u) {
-        strokes_here = false;
+        strokes_here = false; changed = 0u;
         for (uint k = 0u; k < (strokes + 31u) >> 5; k++) if (picked[k] != 0u) strokes_here = true;
     }
     if (i == 0u) whole = some[0] + some[1] + some[2] + some[3] + some[4] + some[5] + some[6] + some[7];
@@ -183,7 +170,9 @@ void main() {
     // Shorter waves, the corners of the cell, and what the numbers cannot tell apart.
     float left = (2.0 * height_left(16 * band + cell + 1) + 1.25) * c;
     if (touched) {
+        float alone = f;
         f = with_strokes(band, cell, last, r, off, change, waves, ground);
+        if (abs(f - alone) > 0.05 * c && min(abs(f), abs(alone)) < 8.0 * c) atomicOr(changed, 1u);
         heights[i] = with_strokes(band, cell, last, r, off, land_change(band, last, r, ground), vec3(0.0), ground);      // for the slope: only waves that are long here. ray.comp adds the others
     }
     if (abs(f) < left) atomicOr(mask[i >> 5], 1u << (i & 31u));
@@ -209,7 +198,7 @@ void main() {
 #ifdef REMAKE
         first_child = state;
 #endif
-        nodes[node] = uvec4(mask[0], mask[1], state, pack_ground(up) | (touched ? TOUCHED : 0u));
+        nodes[node] = uvec4(mask[0], mask[1], state, pack_ground(up) | (touched && changed != 0u ? TOUCHED : 0u));
         atomicAdd(control.made, 1u);
     }
 #ifdef REMAKE

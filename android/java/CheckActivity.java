@@ -321,7 +321,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     }
 
     private void showInterrupted() {                             // a call came, or the person left: the numbers would be wrong
-        showStart("The check was interrupted", "It has to run in one go, about two minutes. Please start it again.", "Start again");
+        showStart("The check was interrupted", "It has to run in one go, about three minutes. Please start it again.", "Start again");
     }
 
     private void showStart(String what, String why, String start) {

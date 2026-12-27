@@ -12,7 +12,7 @@ Stage 1, version 0.2.0. One bare moon, one sun, and a hand that carves and adds 
 | Two fingers apart or together | Zooms, around the place between your fingers |
 | Two fingers turned | Turns the view around that place |
 | Two fingers up or down | Tilts the view, from straight down to the horizon |
-| **+** and **−** | Zoom while you hold them: 3 times as large in the first second, after six seconds 20 times in each second. If the chip cannot follow, slower, so that 120 holds |
+| **+** and **−** | Zoom while you hold them: 3 times as large in the first second, after six seconds 20 times in each second. If the chip cannot follow, slower, so that 120 holds. Near the ground, calculated for your phone: 3 to 4 times in each second on the way in, 2 to 3 times on the way out |
 | One finger, tool **Carve** or **Add** | Takes stone away or adds it, where the finger is. Two fingers still move and zoom |
 | **Size** | How thick the stroke is, as a part of the screen. So the same finger makes a scratch in a grain or a valley in the moon |
 | **Menu** | Go home, a new kosmos, copy the report |
@@ -29,7 +29,7 @@ If you get lost far outside: the moon keeps a thin amber ring around it, and "Go
 | The farthest place | about 10^37 metres, ten thousand million times the width of the universe that people can see |
 | The land | There is new relief at every size, all the way down. Some depths are rough and some are calm, so no depth looks like the last one |
 
-**Honest: there is an end, but you will hardly get there.** Holding + from the start, the deepest place comes after about three and a half minutes of nothing but zooming. It is one number in the source (`LIMBS` in `native/deep.cpp`). A true end cannot be avoided, because every place has to fit into memory somewhere. But it can be moved as far as you like.
+**Honest: there is an end, but you will hardly get there.** Holding + from the start, the deepest place comes after three and a half minutes at full speed, and after about ten at the speed that I calculated for your phone. It is one number in the source (`LIMBS` in `native/deep.cpp`). A true end cannot be avoided, because every place has to fit into memory somewhere. But it can be moved as far as you like.
 
 ### How it works
 
