@@ -39,7 +39,7 @@ Please tell me about: stutter, blocks, smears, flicker, a warm phone, and if the
 
 ## How it works
 
-**The planet is a rule.** It is a ball, 1,900 km wide, pushed in and out by an endless row of waves. Each wave is half as long as the one before. Every second one is not a wave but a scattering of craters and boulders. Nothing of this is stored. Any place at any size can be asked, and always gives the same answer.
+**The planet is a rule.** It is a ball, 1,900 km wide, pushed in and out by an endless row of waves. Each wave is half as long as the one before. Every second one is not a wave but a scattering of craters and boulders. Nothing of this is stored. Any place at any size can be asked, and always gives the same answer. A boulder is 0.56 of its radius high: when they were higher, a few floated in the air.
 
 **Below a billionth of a metre the relief gets gentler:** half as steep, then a quarter, then an eighth. The reason: all slopes add up. With the same steepness everywhere, the stone would turn into a dark sponge far down. I saw that in a test and changed the rule.
 
@@ -67,6 +67,8 @@ Please tell me about: stutter, blocks, smears, flicker, a warm phone, and if the
 - If a file is from a newer version, it is put aside and never deleted.
 
 **No waiting, no holes.** What is not ready yet is shown coarser, never empty and never black. When you fall from space to the ground, all that was seen from far away is asked again at once.
+
+**When there is no time for all new pixels,** in a fast turn on a hot chip, whole tiles of 8 x 8 pixels take their turn. In them every second pixel gets a ray, and the others are filled from the two beside them. Before, new pixels waited one by one, and half of the picture was old.
 
 ## What was measured
 
@@ -178,6 +180,7 @@ The whole test from above was played there: stand, zoom in, carve, add, close, o
 - **If the chip gets hot** and falls to half its speed, 120 should still hold, but with a softer picture of 256 x 560 pixels. Since 0.1.4 the app asks Android for a fast chip. Whether your phone listens, the report shows.
 - **A few pixels keep a wrong shadow** for up to 4 seconds, most of all where you have just carved. Each pixel asks the sun again only that often.
 - **Faint light needs time.** Where no sun shines, light comes only from the stone around, and a patch gets about 9 rays a second for it. So for some seconds a night or a deep shadow looks blotchy.
+- **Now and then a small dark spot has no stone above it.** It is the shadow of a boulder that the rule nearly made. Light rays use larger voxels than your eye, and there such a place counts as stone. In one tested view I saw one, 10 pixels wide.
 - **At great depth it is often dark.** Down in a crevice no sun arrives. Zoom out a bit and look for a lit slope.
 - **Stars are not drawn.** They only give a little light. They belong to a later stage.
 - **The planet does not turn,** so the sun stands still. Zoom out and walk around the planet to find the night.
