@@ -64,7 +64,12 @@ void main() {
                 if (q.t > 1e29) light += SUNSHINE * shine;
                 sure = sure && !q.missing;
             }
-            light += lamps_near(f.w, there, m, max(lamp_size(length(there)), f.shift)).x;
+            int wide = max(lamp_size(length(there)), f.shift);
+            vec2 other = lamps_near(f.w, there, m, wide);
+            if (other.y == 0.0) other = lamps_near(f.w, there, m, wide + 2);     // two levels are written for each place, and one of them is still there when the view is twice as large
+            if (other.y == 0.0) other = lamps_near(f.w, there, m, wide + 1);
+            if (other.y == 0.0 && light == 0.0) sure = false;                    // nobody looked there yet. That is not the same as dark: it left black specks in the shade while zooming
+            light += other.x;
             light *= 0.5;                                                        // what the stone gives back
         }
         if (sure) {

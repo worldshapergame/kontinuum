@@ -23,8 +23,8 @@ void light_up() {
     int size = lamp_size(length(at));
     float sun = (s.y & LIT) != 0u ? SUNSHINE * max(dot(n, vec3(pc.a, pc.b, pc.c)), 0.0) : 0.0;
     vec2 light = sun > 0.3 ? lamps_near(w, at, n, size) : lamps_around(w, at, n, size);       // beside the sun nobody sees the difference
-    if (light.y < 0.3) {
-        vec2 rough = lamps_around(w, at, n, size + 2);
+    for (int k = 0; k < 2; k++) if (light.y < 0.3) {                            // rougher ones: two levels up, and one, which was the right one until the view got twice as large
+        vec2 rough = lamps_around(w, at, n, size + 2 - k);
         light = light.y + rough.y > 0.0 ? vec2((light.x * light.y + rough.x * rough.y) / (light.y + rough.y), light.y + rough.y) : light;
     }
     if (light.y > 0.0) {

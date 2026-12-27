@@ -23,6 +23,7 @@ extern char trouble_text[2048];
 
 // What the starter gives: the window of the phone, or nothing when it runs without one.
 extern void *gpu_window;
+extern uint64_t gpu_patience;                                       // how long one picture may take
 bool k_stopped(void);
 void hurry_told(double start, double cpu, double gpu);              // native/hurry.c: after each picture that was shown, seconds
 void hurry_end(void);

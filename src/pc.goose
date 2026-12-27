@@ -392,8 +392,9 @@ fn played(minutes: f64, start: f64) -> i32 {
     var h = hold::Hold { .. };
     var cost: f64[>..] = []; var pixels: f64[>..] = []; var counts: rays::Count[>..] = []; var rooms: f64[>..] = [];
     var all_late = 0.0; var all = 0.0; var tapped = false; var waits = 0.0;
+    for i in (start * 120) as i64 { play::by_itself(i / 120.0, tapped); play::act(1.0 / 120, i / 120.0 + 1); }      // up to there without pictures: the same strokes, the same place
+    rays::strokes_new = 0; rays::strokes_fresh = 0; play::jumped = false;
     if !arrived(true) { return 1; }
-    if start >= 46 && start < 51 { for i in 90 { kosmos::zoom(kosmos::view, 1 / 1.5, 0, 0); kosmos::lean(kosmos::view, -0.4, 10); } play::jumped = true; }      // out there already
     let parts = (minutes * 6 + 0.5) as i64;
     for part in parts {
         var sums: f64[>..] = []; var width = 0.0; var fine = 0.0; var asked = 0.0; var late = 0.0; var glows = 0.0; var holes = 0.0; var redone = 0.0; var each: f64[7] = [0; 7];
@@ -469,6 +470,11 @@ fn only_the_eye(minutes: f64) -> i32 {
             nearest = 1000; farthest = 0;
         }
     }
+    play::path = str("eye.kosmos");
+    play::save();
+    print("  the file: ", play::size, " bytes, ", play::size as f64 / place::count(), " for each piece");
+    place::written();
+    if play::size > 10000 { print("  WRONG: that is not a few KB"); return 1; }
     if place::count() < 60 * minutes { print("  WRONG: the hand did not reach the stone"); return 1; }
     return if inside > 0 { 1 } else { 0 };
 }

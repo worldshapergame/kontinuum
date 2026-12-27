@@ -26,15 +26,26 @@ LARGETABLE
 
 ### The zoom
 
-At each size the picture is compared with the exact calculation, which knows no tree. 16 stops, no walls between them:
+At each size the picture is compared with the exact calculation, which knows no tree. No walls between them. All three test chips agree.
 
-SCALETABLE
+| From eye to stone | Pixels wrong |
+| --- | --- |
+| 1.47 m | 0.36 % |
+| 740 µm | 0.36 % |
+| 289 nm | 0.18 % |
+| 0.84 atoms | 0.18 % |
+| 2.5 x 10^-14 m | 0.00 % |
+| seven more stops, down to 1.2 x 10^-38 m | 0.00 % |
+| 4.13 km, 44,620 km, 151 million km | 0.00 % |
+| 501,519 million km, 176 light-years, 586,162 light-years | 0.00 % |
+| 1,950 and 50,000 million light-years | 0.00 % |
+| Next to a carved furrow and a dam, 16 stops from 1.47 m to 1.5 x 10^-24 m | 0.00 to 0.36 % |
 
 ### Strokes and the file
 
 | | |
 | --- | --- |
-| 32 strokes at five sizes, from 2 nm to 1,000 km thick | 0.0 to 0.54 % of the pixels wrong |
+| A hole, a ball, a furrow and a tower, made at five heights from 3 nm to 3,400 km | 0.0 to 0.71 % of the pixels wrong |
 | 400 strokes at random places | 0 of 3,361 places wrong |
 | Adding a piece of a stroke, 500 are there | 0.34 ms on this computer |
 | The same, 2,000 are there | 1.8 ms, at worst 31 ms |

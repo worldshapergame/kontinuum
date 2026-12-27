@@ -23,6 +23,7 @@ void trouble(const char *how, ...) {
     n = strlen(trouble_text);
     if (n + 1 < sizeof trouble_text) { trouble_text[n] = '\n'; trouble_text[n + 1] = 0; }
 }
+uint64_t gpu_patience = 20000000000ull;                             // nanoseconds: a chip that takes longer hangs
 void k_trouble(Out out) { out_text(out, trouble_text); trouble_text[0] = 0; }
 
 // ── The functions of Vulkan ─────────────────────────────────────────────────────────────
@@ -413,7 +414,7 @@ static void collect(int i) {                                       // reads the 
 }
 static bool finish(int i) {
     if (!g.slot[i].busy) return true;
-    if (!ok(vkWaitForFences(g.device, 1, &g.slot[i].done, VK_TRUE, 20000000000ull), "waiting for the graphics chip")) return false;
+    if (!ok(vkWaitForFences(g.device, 1, &g.slot[i].done, VK_TRUE, gpu_patience), "waiting for the graphics chip")) return false;
     vkResetFences(g.device, 1, &g.slot[i].done);
     g.slot[i].busy = false;
     collect(i);

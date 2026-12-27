@@ -18,5 +18,8 @@ void k_about(Out out) { out_text(out, "a computer"); }
 double k_float(uint32_t w) { float f; memcpy(&f, &w, 4); return f; }
 int main(int n, char **args) {
     goose_init(n, args);
-    return pc_check(n < 2 || strcmp(args[1], "large"), n < 3 ? -1 : atoi(args[2]), n < 4 ? 1 : atof(args[3]));
+    gpu_patience = 300000000000ull;                                     // a chip made of software on a busy computer is slow, not broken
+    int wrong = pc_check(n < 2 || strcmp(args[1], "large"), n < 3 ? -1 : atoi(args[2]), n < 4 ? 1 : atof(args[3]));
+    if (trouble_text[0]) printf("STOPPED: %s\n", trouble_text);
+    return wrong;
 }
