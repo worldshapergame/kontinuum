@@ -56,7 +56,7 @@ fn through(x: f64, y: f64) -> rays::Vec {
 fn fit() {
     for i in 400 {
         near = places::above(EYE, away);
-        if near >= 1700 && near < 10000 { break; }
+        if near < 0 || near >= 1700 && near < 10000 { break; }                     // below 0: inside of the stone. No unit is fine enough for that; keep_off() takes the eye out first
         var steps = 2;                      // the unit is always an even power of two, as the tree goes in steps of four
         if near > 1e5 || (near > 0 && near < 100) { steps = max(abs(floor((log2(max(near, 0.001)) - 12) / 2) as i64) * 2, 2); }
         let u = places::unit(EYE) as i64;

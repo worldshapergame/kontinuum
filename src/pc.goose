@@ -248,6 +248,8 @@ fn how_right(what: const u8[:], rests: bool) -> i32 {
     if rests && (m.seen > most || m.guess > 0.5) { print("  WRONG PICTURE"); return 1; }
     return 0;
 }
+let SLOW_HANDS = 3.0;                                               // ms: when the processor needs longer for the hands, the picture is late, too. The phone's processor is about 2.8 times slower
+extern fn worked() -> f64 = "k_worked";                        // seconds that the processor has worked for this thread
 // `many` pictures with the same hands, each with the work that a phone has time for.
 root struct Played { moves: f64[>..], ms: f64[>..], h: hold::Hold, cost: f64[>..], pixels: f64[>..], rooms: f64[>..], counts: rays::Count[>..], lost: i64, least: f64 }
 fn play(p: Played&, h: const kosmos::Hands&, many: i64) {
@@ -255,10 +257,10 @@ fn play(p: Played&, h: const kosmos::Hands&, many: i64) {
         let k = p.counts.len;
         if k >= 4 { let n = k - 3; hold::learned(p.h, p.cost[n * 7..n * 7 + 7], p.counts[n], p.pixels[n], p.rooms[n]); }
         let s = hold::choose(p.h);
-        let from = phone::now();
+        let from = worked();
         kosmos::move(h, 1.0 / 120);
         kosmos::draw(h);
-        let took = 1000 * (phone::now() - from);
+        let took = 1000 * (worked() - from);
         p.moves.push(took);
         if !phone::begin() { return; }
         kosmos::next_picture(h, s, k == 0, false);
@@ -271,7 +273,7 @@ fn play(p: Played&, h: const kosmos::Hands&, many: i64) {
     }
 }
 fn in_time(p: const Played&) -> i32 {
-    var good = 0.0; for x in p.ms { if x < 8.333 { good += 1; } }
+    var good = 0.0; for x, i in p.ms { if x < 8.333 && p.moves[i] < SLOW_HANDS { good += 1; } }
     var text: u8[>..] = [];
     let first = p.counts.len - p.ms.len;    // the late ones: what took so long?
     var shown = 0;
@@ -375,14 +377,14 @@ fn in_kosmos(what: i32, much: f64) -> i32 {
                     for j in n { p.counts[j] = p.counts[from + j]; p.pixels[j] = p.pixels[from + j]; p.rooms[j] = p.rooms[from + j]; for l in 7 { p.cost[j * 7 + l] = p.cost[(from + j) * 7 + l]; } }
                     p.counts.resize(n); p.pixels.resize(n); p.rooms.resize(n); p.cost.resize(n * 7); }
             }
-            var good = 0.0; for x in p.ms { if x < 8.333 { good += 1; } }
+            var good = 0.0; for x, i in p.ms { if x < 8.333 && p.moves[i] < SLOW_HANDS { good += 1; } }
             let share = 100 * good / p.ms.len; best = min(best, share);
             var text: u8[>..] = "minute "; text.append(str(minute + 1));
             let v = [share, numbers::middle(p.ms), numbers::at_share(p.ms, 0.99), numbers::at_share(p.moves, 0.99), rays::in_use() * 16.0 / 1048576, places::pieces(), places::size(), kosmos::view(), p.h.fine];
             let u: const u8[:][9] = [": in time % ", ", ms ", ", slowest of 100: ", ", the hands: ", "; memory MB ", "; pieces ", ", file bytes ", "; view 2^", " m, voxel "];
             for x, j in v { text.append(u[j]); numbers::put(text, x, if j == 5 || j == 6 { 0 } else { 2 }); }
             print(text);
-            var late: i64[60] = [0; 60]; for x, i in p.ms { if x > 8.333 { late[min(i / 120, 59)] += 1; } }
+            var late: i64[60] = [0; 60]; for x, i in p.ms { if x > 8.333 || p.moves[i] >= SLOW_HANDS { late[min(i / 120, 59)] += 1; } }
             var where: u8[>..] = "      late in second"; for n, i in late { if n > 0 { where.append(str(" ", i, ": ", n)); } } print(where);
             how_right("     ", false); save_picture(str("minute_", minute + 1, ".rgba"));
         }
