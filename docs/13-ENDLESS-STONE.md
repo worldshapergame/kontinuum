@@ -84,7 +84,7 @@ It keeps what your hands did, never the stone.
 | Three more strokes | 100 % | 5.8 to 6.0 ms | 7.2 to 7.4 ms |
 | **Ten minutes of play, each minute by itself** | **99.7 to 99.9 %** | 7.0 to 7.3 ms | 7.8 to 7.9 ms |
 
-The ten minutes are mixed: looking, walking, zooming in, carving and adding, zooming out, 1:1, again each minute.
+The ten minutes are mixed: looking, walking, zooming in, carving and adding, zooming out, 1:1, again each minute. The tenth minute had 99.5 % at first. After the last improvement (far strokes cost nothing) I measured that minute again, with the same strokes: 99.8 %.
 
 **Is the picture right?** I compare it with one where every pixel gets its own ray from the beginning. Share of the pixels where a person would see a difference:
 
@@ -110,9 +110,10 @@ The ten minutes are mixed: looking, walking, zooming in, carving and adding, zoo
 - **Black dots in the far stone,** for seconds. Where finer stone had come, some pixels still showed the sky that was there before. Now sky with stone beside it is looked at first.
 - **Stutters of 200 to 300 ms** when you run into a wall that you have carved. Inside of the stone, the processor looked for a unit that is fine enough, 400 times. The first ten minutes did not count this as late, because only the graphics chip was counted. Now both are.
 - **1:1 took you home too high,** up to 9 m above the ground. Now your eyes are as high as you are.
+- **Walk mode stayed black** when you opened it from the kosmos, and so did the kosmos when you came back. Android starts the new screen before it ends the old one, and the end of the old one stopped the new one. Now a screen can only stop itself.
 - **A damaged file:** what you made after it was lost the next time you opened it. Now it stays.
 
-VIRTUAL_PHONE
+**The app itself, on an Android 16 in a computer** (`python3 tests/phone.py kosmos`): opened, zoomed in with two fingers, carved, added, closed, opened again, zoomed out to 56 km, and home with 1:1. The view and both strokes were there again, the file had 133 bytes. It makes only 10 to 20 pictures a second there, because its graphics chip is made of software. So that says nothing about 120.
 
 ## What is not good yet
 

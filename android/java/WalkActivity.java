@@ -31,6 +31,7 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
     private Pad controls;
     private TextView words;
     private boolean visible;
+    private int run;                                              // what CheckActivity.begin() gave
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -79,7 +80,7 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
         if (width != 960 || visible) return;                     // it also comes once before the size is right
         visible = true;
         want();
-        CheckActivity.begin(holder.getSurface(), getApplicationInfo().nativeLibraryDir, getFilesDir().getPath());
+        run = CheckActivity.begin(holder.getSurface(), getApplicationInfo().nativeLibraryDir, getFilesDir().getPath());
         clock.post(tick);
     }
 
@@ -89,7 +90,7 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
         visible = false;
         clock.removeCallbacks(tick);
         controls.letGo();
-        CheckActivity.stop();                                    // comes back when nothing draws any more
+        CheckActivity.stop(run);                                    // comes back when nothing draws any more
     }
 
     private final Runnable tick = new Runnable() {

@@ -49,6 +49,7 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
     private SharedPreferences kept;
     private Hands controls;
     private boolean visible;
+    private int run;                                              // what CheckActivity.begin() gave
     private final double[] values = { -1, -1, -1, -1, -1, -1, -1, -1 };
     private long warmthAt, openedAt;
 
@@ -97,7 +98,7 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
         want(file().getPath());
         controls.choose(0);
         warmthAt = CheckActivity.look(this, values, 0);
-        CheckActivity.begin(holder.getSurface(), getApplicationInfo().nativeLibraryDir, getFilesDir().getPath());
+        run = CheckActivity.begin(holder.getSurface(), getApplicationInfo().nativeLibraryDir, getFilesDir().getPath());
         clock.post(tick);
     }
 
@@ -107,7 +108,7 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
         visible = false;
         clock.removeCallbacks(tick);
         controls.letGo();
-        CheckActivity.stop();                                    // comes back when nothing draws any more, and everything is in the file
+        CheckActivity.stop(run);                                    // comes back when nothing draws any more, and everything is in the file
     }
 
     private final Runnable tick = new Runnable() {

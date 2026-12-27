@@ -41,8 +41,9 @@ import java.util.List;
 public class CheckActivity extends Activity implements SurfaceHolder.Callback, Choreographer.FrameCallback {
     static { System.loadLibrary("kontinuum"); }
 
-    static native void begin(Object surface, String programs, String files);
-    static native void stop();
+    static native int begin(Object surface, String programs, String files);
+    static native void stop(int which);              // the number that begin() gave: a run that belongs to another screen goes on
+    private int run;
     static native int state();
     private static native int wanted();
     static native String text(int which);
@@ -142,7 +143,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         if (width == 960 && running && !visible) {               // it also comes once before the size is right
             visible = true;
             warmthAt = look(this, values, warmthAt);
-            begin(holder.getSurface(), getApplicationInfo().nativeLibraryDir, getFilesDir().getPath());
+            run = begin(holder.getSurface(), getApplicationInfo().nativeLibraryDir, getFilesDir().getPath());
         }
     }
 
@@ -150,7 +151,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     public void surfaceDestroyed(SurfaceHolder holder) {
         if (!visible) return;
         visible = false;
-        stop();                                                  // comes back when nothing draws any more
+        stop(run);                                               // comes back when nothing draws any more
     }
 
     private final Runnable tick = new Runnable() {

@@ -141,7 +141,8 @@ static void *life(void *nothing) {
 
 #define JAVA(kind, name) JNIEXPORT kind JNICALL Java_com_brainiac_kontinuum_CheckActivity_##name
 
-JAVA(void, begin)(JNIEnv *env, jclass c, jobject surface, jstring programs, jstring files) {
+// Gives back a number for this run. When Android goes from one screen of the app to another, the new one begins before the old one hears that it is gone: so what still runs ends first.
+JAVA(jint, begin)(JNIEnv *env, jclass c, jobject surface, jstring programs, jstring files) {
     (void)c;
     const char *p = (*env)->GetStringUTFChars(env, programs, NULL), *f = (*env)->GetStringUTFChars(env, files, NULL);
     snprintf(make_programs, sizeof make_programs, "%s", p);
@@ -149,6 +150,7 @@ JAVA(void, begin)(JNIEnv *env, jclass c, jobject surface, jstring programs, jstr
     (*env)->ReleaseStringUTFChars(env, programs, p);
     (*env)->ReleaseStringUTFChars(env, files, f);
     pthread_mutex_lock(&lock);
+    while (started && asked != done) { atomic_store(&stop_now, true); pthread_cond_wait(&wake, &lock); }
     if (asked == done) {
         gpu_window = ANativeWindow_fromSurface(env, surface);
         atomic_store(&stop_now, false);
@@ -165,14 +167,15 @@ JAVA(void, begin)(JNIEnv *env, jclass c, jobject surface, jstring programs, jstr
         }
         pthread_cond_broadcast(&wake);
     }
+    int which = asked;
     pthread_mutex_unlock(&lock);
+    return which;
 }
-// The window goes away: Android waits until nobody draws into it any more.
-JAVA(void, stop)(JNIEnv *env, jclass c) {
+// The window goes away: Android waits until nobody draws into it any more. which: the run that drew into it. If another one runs by now, that one goes on.
+JAVA(void, stop)(JNIEnv *env, jclass c, jint which) {
     (void)env; (void)c;
-    atomic_store(&stop_now, true);
     pthread_mutex_lock(&lock);
-    while (started && asked != done) pthread_cond_wait(&wake, &lock);
+    while (started && asked == which && asked != done) { atomic_store(&stop_now, true); pthread_cond_wait(&wake, &lock); }
     pthread_mutex_unlock(&lock);
 }
 JAVA(jint, state)(JNIEnv *env, jclass c) { (void)env; (void)c; pthread_mutex_lock(&lock); int s = state; pthread_mutex_unlock(&lock); return s; }
