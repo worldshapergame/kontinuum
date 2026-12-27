@@ -24,6 +24,7 @@ import java.util.Arrays;
 
 public class HomeActivity extends Activity {
     private static final String END = ".kosmos";                 // native/files.c keeps them in the same folder
+    static HomeActivity open;                                    // while this page is in front. A kosmos closes after it is there again, and then its file is new
     private FrameLayout root;
 
     @Override
@@ -40,12 +41,19 @@ public class HomeActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        open = this;
         show();
+    }
+
+    @Override
+    protected void onPause() {
+        open = null;
+        super.onPause();
     }
 
     private File folder() { return new File(getFilesDir(), "kosmos"); }
 
-    private void show() {
+    void show() {
         root.removeAllViews();
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -60,7 +68,7 @@ public class HomeActivity extends Activity {
         Arrays.sort(all, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
         for (File f : all) {
             String name = f.getName().substring(0, f.getName().length() - END.length());
-            Button open = button(name + "\n" + KosmosActivity.bytes(f.length()) + ", " + DateUtils.getRelativeTimeSpanString(f.lastModified(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS), () -> play(name));
+            Button open = button(name + "\n" + KosmosActivity.bytes(f.length()) + ", " + when(f.lastModified()), () -> play(name));
             open.setOnLongClickListener(v -> { forget(f, name); return true; });
             page.addView(open, new LinearLayout.LayoutParams(-1, dp(64)));
         }
@@ -85,6 +93,11 @@ public class HomeActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(page);
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private static CharSequence when(long time) {
+        long now = System.currentTimeMillis();
+        return now - time < DateUtils.MINUTE_IN_MILLIS ? "just now" : DateUtils.getRelativeTimeSpanString(time, now, DateUtils.MINUTE_IN_MILLIS);
     }
 
     private String free() {                                      // the first name that nobody has

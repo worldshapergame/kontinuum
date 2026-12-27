@@ -110,9 +110,9 @@ fn judged() -> Match {
     }
     return compared();
 }
-let SCENES: i32 = 14;
+let SCENES: i32 = 15;
 fn scene(kind: i32) -> const u8[:] {
-    let names: const u8[:][14] = ["standing still", "looking around", "jogging", "sprinting", "zooming in", "zooming out", "in and out again", "carving", "adding", "carving a grain, 2^-90", "flying home", "everything in turn", "looking at the sun", "walking through a hole"];
+    let names: const u8[:][15] = ["standing still", "looking around", "jogging", "sprinting", "zooming in", "zooming out", "in and out again", "carving", "adding", "carving a grain, 2^-90", "flying home", "everything in turn", "looking at the sun", "walking through a hole", "a stroke, and then nothing"];
     return names[kind];
 }
 // What the hand does after t seconds.
@@ -131,6 +131,7 @@ fn played(kind: i32, t: f64) -> kosmos::Hands {
         else if t % 1.5 < 1.1 { h.touch = 1 + (t / 1.5) as i64; h.touch_x = 0.5 + 0.3 * sin(t * 2.3); h.touch_y = 0.55 + 0.25 * cos(t * 1.7); }
         if kind == 13 && t > 4 { h.touch = 0; h.y = 0.5; }
     }
+    if kind == 14 { h.tool = kosmos::CARVE; if t > 0.1 && t < 0.6 { h.touch = 1; h.touch_x = 0.35 + 0.5 * (t - 0.1); h.touch_y = 0.6 - 0.1 * (t - 0.1); } }
     if kind == 10 { h.homes = if t > 0.2 { 1 } else { 0 }; }
     if kind == 11 {
         let u = t % 60;
@@ -149,7 +150,7 @@ fn lost(when: const u8[:], i: i64) {
     print("   ", when, " ", i, " waiting ", n, " first ", first, " of ", used, " asked now ", phone::word(phone::CONTROL, 3), " ", stone::told(rays::world.turn - 1).count.wishes);
 }
 fn play(software: bool, kind: i32, seconds: f64, clock: f64) -> i32 {
-    let began = phone::now(); tells = clock > 1; 
+    let began = phone::now(); tells = clock == 2;
     var text: u8[>..] = [];
     stone::scarce = true;
     if !phone::gpu_open() || !stone::open(software) { phone::trouble(text); print(text); return 1; }
@@ -162,14 +163,14 @@ fn play(software: bool, kind: i32, seconds: f64, clock: f64) -> i32 {
     let w = way_here();
     var h = hold::Hold { .. };
     var cost: f64[>..] = []; var pixels: f64[>..] = []; var rooms: f64[>..] = []; var sums: f64[>..] = [];
-    var speed = if clock > 0 && clock <= 1 { clock } else { 1.0 };
+    var speed = if clock > 0 && clock != 2 { clock } else { 1.0 };
     var late = 0.0; var width = 0.0; var fine = 0.0; var asked = 0.0; var missing = 0.0; var cpu = 0.0; var cpu_all = 0.0; var worst_at = 0; var worst = 0.0;
     var parts: f64[9] = [0; 9];
     var clean = Match { 0, 0, 0, 0, 0, 0, 0 }; var dirty = 0.0; var judges = 0.0;
     let many = (seconds * 120) as i64;
     let every = max(many / 3, 1);
     // First the stone here is made, as the game does it while it opens
-    for k in (if software { 200 } else { 70 }) { if !kosmos::aim() || !phone::begin() { return 1; } stone::picture(rays::Share { check: 3000, .. }, stone::Extra { bounces: 20000, .. }, k == 0, false); phone::end(); if tells && (k < 12 || k % 20 == 0) { lost("making", k); } if k > 20 && stone::told(rays::world.turn - 1).count.wishes == 0 { break; } }
+    for k in (if clock == 5 { 1 } else if software { 200 } else { 70 }) { if !kosmos::aim() || !phone::begin() { return 1; } stone::picture(rays::Share { check: 3000, .. }, stone::Extra { bounces: 20000, .. }, k == 0, false); phone::end(); if tells && (k < 12 || k % 20 == 0) { lost("making", k); } if k > 20 && stone::told(rays::world.turn - 1).count.wishes == 0 { break; } }
     for i in many {
         let turn = rays::world.turn - 3;
         if i >= 3 { let seen = stone::told(turn); stone::tend(seen); let n = (i - 3) * 9; let s7 = stone::seven(cost[n..n + 9]); hold::learned(h, s7[..], stone::count_of(seen), pixels[i - 3], rooms[i - 3]); }

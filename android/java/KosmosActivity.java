@@ -96,6 +96,7 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
         CheckActivity.stop();                                    // comes back when nothing draws any more and the kosmos is on the disk
         String said = report();
         if (!said.isEmpty()) getSharedPreferences(LAST, MODE_PRIVATE).edit().putString(REPORT, said).apply();
+        if (HomeActivity.open != null) HomeActivity.open.show();
     }
 
     private final Runnable tick = new Runnable() {

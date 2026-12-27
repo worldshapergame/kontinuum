@@ -43,7 +43,7 @@ DECLARE(GetInstanceProcAddr) DECLARE(CreateInstance) DECLARE(EnumerateInstanceVe
 DECLARE(GetPhysicalDeviceSurfaceSupportKHR) DECLARE(GetPhysicalDeviceSurfaceCapabilitiesKHR) DECLARE(GetPhysicalDeviceSurfaceFormatsKHR)
 DECLARE(GetPastPresentationTimingGOOGLE) DECLARE(GetRefreshCycleDurationGOOGLE)
 
-enum { SLOTS = 3, STAMPS = 64, IMAGES = 8, BUFFERS = 11, CAMERAS = 13, SECOND = 14, ALL_BUFFERS = 16, EYES = 64, EYE = 160, PIPES = 48, PUSH = 112 };
+enum { SLOTS = 3, STAMPS = 64, IMAGES = 8, BUFFERS = 11, CAMERAS = 13, SECOND = 14, ALL_BUFFERS = 16, SHOT = 16, EYES = 64, EYE = 160, PIPES = 48, PUSH = 112 };
 enum { AT_PICTURE_WRITE = 11, AT_PICTURE_READ = 12 };
 
 static struct {
@@ -69,7 +69,7 @@ static struct {
     int now;                                                       // the slot that is being filled
     double ms[STAMPS];
     uint32_t ms_count;
-    struct { VkBuffer buffer; VkDeviceMemory memory; uint8_t *mapped; uint64_t size; } buffers[ALL_BUFFERS];
+    struct { VkBuffer buffer; VkDeviceMemory memory; uint8_t *mapped; uint64_t size; } buffers[ALL_BUFFERS + 1];
     struct Image { VkImage image; VkDeviceMemory memory; VkImageView view; } picture, last;
     uint32_t width, height, last_width, last_height;
     VkRenderPass last_pass, screen_pass;
@@ -587,9 +587,11 @@ static bool show_nobody(const void *push) {
     k_draw_last(push);
     k_stamp();
     const char *name = pc_shot();
-    if (name) k_copy_picture(true, 8);
+    const int64_t bytes = (int64_t)g.last_width * g.last_height * 4;
+    if (name && !g.buffers[SHOT].buffer && !k_buffer(SHOT, bytes, true)) return false;
+    if (name) k_copy_picture(true, SHOT);
     if (!send(VK_NULL_HANDLE, VK_NULL_HANDLE)) return false;
-    if (name) { k_idle(); k_save(8, (int64_t)g.last_width * g.last_height * 4, (Bytes){ (const uint8_t *)name, (int64_t)strlen(name) }); }
+    if (name) { k_idle(); k_save(SHOT, bytes, (Bytes){ (const uint8_t *)name, (int64_t)strlen(name) }); }
     return true;
 }
 #endif
@@ -633,7 +635,7 @@ void k_gpu_close(void) {
         vkDestroyFramebuffer(g.device, g.last_frame, NULL);
         vkDestroyRenderPass(g.device, g.last_pass, NULL); vkDestroyRenderPass(g.device, g.screen_pass, NULL);
         drop_image(&g.picture); drop_image(&g.last);
-        for (int i = 0; i < ALL_BUFFERS; i++) { vkDestroyBuffer(g.device, g.buffers[i].buffer, NULL); vkFreeMemory(g.device, g.buffers[i].memory, NULL); }
+        for (int i = 0; i <= ALL_BUFFERS; i++) { vkDestroyBuffer(g.device, g.buffers[i].buffer, NULL); vkFreeMemory(g.device, g.buffers[i].memory, NULL); }
         for (int i = 0; i < SLOTS; i++) { vkDestroyFence(g.device, g.slot[i].done, NULL); vkDestroySemaphore(g.device, g.slot[i].ready, NULL); }
         vkDestroyQueryPool(g.device, g.stamps, NULL); vkDestroyCommandPool(g.device, g.commands, NULL);
         vkDestroySampler(g.device, g.smooth, NULL);

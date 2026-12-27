@@ -194,10 +194,14 @@ fn step(h: const Hands&, dt: f64) {
     // Stone that was added where the eye is pushes it out
     if clear < want - 2.5 && !flying { keep(want - 2.5, 1000000000000.0); }
     turn_up();
+    // A tap may be over before anyone knows what lies under it. It counts all the same
+    if h.tool == LOOK || flying { touch_now = 0; }
+    else if h.touch != 0 { if h.touch != touch_now { touched = 0; } touch_now = h.touch; touch_at = [h.touch_x, h.touch_y]; }
+    else if hand_on || touched > PATIENCE { touch_now = 0; }
+    touched += dt;
     hand(h);
     lowest = min(lowest, if clear > -100000 { clear } else { lowest }); farthest = max(farthest, clear);
     pinch_now = h.pinches; pinch_at = [h.pinch_x, h.pinch_y];
-    touch_now = if h.tool != LOOK { h.touch } else { 0 }; touch_at = [h.touch_x, h.touch_y];
 }
 fn aim() -> bool {
     let z = flat * cos(pitch) + up * sin(pitch); let r = to_right();
@@ -209,8 +213,9 @@ fn aim() -> bool {
 
 struct Asked { zoom: i32[2], hand: i32[2], pinch: bool, touch: i64, view: stone::View }
 var asked: Asked[8];
-var pinch_now: bool = false; var pinch_at: f64[2] = [0.5, 0.5]; var touch_now: i64 = 0; var touch_at: f64[2] = [0, 0];
-struct Hit { there: bool = false, sky: bool = true, for_pinch: bool = false, touch: i64 = 0, way: rays::Vec = rays::Vec { 0, 0, 1 }, far: f64 = 0, out: rays::Vec = rays::Vec { 0, 1, 0 }, pixel: f64 = 0 }      // way: unit vector to it, far: doublings of a unit. out: straight out of the stone there. pixel: how large one is, 1 unit deep
+var pinch_now: bool = false; var pinch_at: f64[2] = [0.5, 0.5]; var touch_now: i64 = 0; var touch_at: f64[2] = [0, 0]; var touched: f64 = 0;      // touched: for so many seconds
+struct Hit { there: bool = false, sky: bool = true, for_pinch: bool = false, touch: i64 = 0, way: rays::Vec = rays::Vec { 0, 0, 1 }, far: f64 = 0, out: rays::Vec = rays::Vec { 0, 1, 0 }, pixel: f64 = 0, rough: bool = false }      // rough: finer stone will come soon. way: unit vector to it, far: doublings of a unit. out: straight out of the stone there. pixel: how large one is, 1 unit deep
+let PATIENCE = 0.6;                         // seconds that a finger waits for finer stone
 let LATER: i32 = 3;                         // so many pictures later
 
 fn pixel_of(at: f64[2]) -> i32[2] { return [clamp(at[0] * rays::world.width, 0, rays::world.width - 1) as! i32, clamp(at[1] * rays::world.exact, 0, rays::world.height - 1) as! i32]; }
@@ -235,7 +240,7 @@ fn hit_of(hand: bool) -> Hit {
     let ex = (w[1] & 2047) as f64 / 2047 * 2 - 1; let ey = (w[1] >> 11 & 2047) as f64 / 2047 * 2 - 1;
     let nz = 1 - abs(ex) - abs(ey); let q = max(-nz, 0.0);
     let n = rays::unit(rays::Vec { ex + (if ex >= 0 { -q } else { q }), ey + (if ey >= 0 { -q } else { q }), nz });
-    return Hit { there: true, sky: sky, for_pinch: a.pinch || !pinch_now, touch: a.touch, way: d / len, far: ((w[0] >> 12) + 0.5) / 2048 + log2(len) + 8 * v.first - 3, out: n, pixel: v.size };
+    return Hit { there: true, sky: sky, for_pinch: a.pinch || !pinch_now, touch: a.touch, way: d / len, far: ((w[0] >> 12) + 0.5) / 2048 + log2(len) + 8 * v.first - 3, out: n, pixel: v.size, rough: (w[1] & 0x10000000) != 0 };
 }
 fn put_mark(what: i32, h: const Hit&, off: f64) {                               // off: so far out of the stone, as a share of the way to it
     let e = floor(h.far); let m = exp2(h.far - e);
@@ -251,10 +256,11 @@ var hand_on: bool = false;                  // it has begun
 var hand_far: f64 = 0; var hand_size: i32 = 0; var hand_out: rays::Vec = rays::Vec { 0, 1, 0 };
 var changed: f64 = -1; var changed_first: f64 = -1;                             // when the last and the first change came that are not kept yet
 fn hand(h: const Hands&) {
-    if h.touch == 0 || h.tool == LOOK || flying { hand_on = false; stroke_of = 0; return; }
-    if h.touch != stroke_of { stroke_of = h.touch; hand_on = false; }
+    if touch_now == 0 { hand_on = false; stroke_of = 0; return; }
+    if touch_now != stroke_of { stroke_of = touch_now; hand_on = false; }
     var t = hit_of(true);
-    if t.touch != h.touch || !t.there { return; }
+    if t.touch != touch_now || !t.there { return; }
+    if !hand_on && t.rough && touched < PATIENCE { return; }      // the true stone lies deeper than the coarse one that is there now: the stroke would hang in the air
     let side = if h.tool == CARVE { 0.25 } else { -0.25 };                      // so far out of the stone lies the middle of the ball, in its own size
     if !hand_on {
         if t.sky || t.far > 90 { return; }

@@ -167,6 +167,42 @@ static void keeping(const char *what, int strokes, int points) {            // l
     printf("%-34s %s  %d strokes, %d points: %lld bytes, %.1f for each new point. %.2f ms to write, %.2f the next time, %.2f to read\n", what, good ? "right" : "WRONG", s, p, (long long)len, (double)len / (p - before), t1 * 1e3, t2 * 1e3, t3 * 1e3);
     free(file); free(again);
 }
+// Strokes at the body, then far in and back: is the stone at the body the same as before?
+static void and_back(const char *what, double octaves) {
+    k_mark(MARK_BODY, -1, 0, 0, 0, 0);
+    for (int i = 0; i < 4; i++) k_aim((int)frame++);
+    double c = k_log_clear();
+    Vec3 a = k_away();
+    int e = (int)floor(c);
+    double w = exp2(c - e);
+    for (int n = 0; n < 2; n++) {
+        k_stroke(n ? OP_ADD : OP_CARVE, (int)floor(c * 4) - 8);
+        for (int j = 0; j < 10; j++) { k_mark(MARK_HAND, -1, -a.x * w + (n ? 0.4 : -0.4), -a.y * w + j * 0.05, -a.z * w + j * 0.05, e); k_stroke_on(); }
+        k_aim((int)frame++);
+    }
+    k_aim((int)frame++);
+    enum { TRIES = 400 };
+    static float before[TRIES], at[TRIES][3];
+    int first = k_first_band(), hits = 0;
+    uint32_t pieces = bands[((frame - 1) & 3) * BANDS + (first & 127)].hand[1];
+    double unit = first * 8 - 3;
+    for (int t = 0; t < TRIES; t++) {
+        const double way[3] = { -a.x * w + rnd() * 0.6, -a.y * w + rnd() * 0.6, -a.z * w + rnd() * 0.6 };
+        for (int i = 0; i < 3; i++) at[t][i] = (float)(way[i] * exp2(e - unit));
+        before[t] = field(bands[((frame - 1) & 3) * BANDS + (first & 127)], at[t], 0);
+    }
+    int64_t len;
+    free(k_pack(&len));                                                    // the game writes the file while one looks at it
+    if (octaves > 0) zoom(octaves, -0.05);
+    k_eye_toward(MARK_BODY, 1);
+    for (int i = 0; i < 3; i++) k_aim((int)frame++);
+    const Band &b = bands[((frame - 1) & 3) * BANDS + (first & 127)];
+    double worst = 0;
+    for (int t = 0; t < TRIES; t++) { double off = fabs(field(b, at[t], 0) - before[t]) / exp2(c - unit); if (off > worst) worst = off; hits += off > 0.001; }
+    bool good = worst < 0.001 && b.hand[1] == pieces;
+    bad += !good;
+    printf("%-34s %s  worst %.5f of the way, %d of %d places, band %d and %d, pieces %u and %u\n", what, good ? "right" : "WRONG", worst, hits, TRIES, first, k_first_band(), pieces, b.hand[1]);
+}
 int main() {
     setvbuf(stdout, NULL, _IOLBF, 0);
     k_begin_again();
@@ -211,6 +247,7 @@ int main() {
     keeping("kept, very deep", 3, 20);
     k_eye_toward(MARK_BODY, 1); k_aim((int)frame++);
     keeping("kept, a building", 300, 25);
+    and_back("written, and still there", 0); and_back("a little in and back", 3); and_back("far in and back", 40);
     k_eye_toward(MARK_SUN, 0.99); check("near the sun", 100, 1);
     k_eye_go(1, 0.5, 0.2, 100); k_aim((int)frame++);
     printf("2^100 units away: first band %d, clear 2^%.1f, sun 2^%.1f\n", k_first_band(), k_log_clear(), k_log_far(MARK_SUN));
