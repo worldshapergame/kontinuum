@@ -170,7 +170,7 @@ fn move(h: const Hands&, dt: f64) {
     }
     if h.home && going_home == 0 { start_home(); }
     if going_home > 0 {
-        if h.pinch || h.right != 0 || h.ahead != 0 || h.rise != 0 { going_home = 0; } else { fly_home(); return; }
+        if h.pinch || h.right != 0 || h.ahead != 0 || h.rise != 0 { going_home = 0; } else { fly_home(dt); return; }
     }
     pinch(h, dt);
     stick(h, dt, above, free);
@@ -306,19 +306,20 @@ fn start_home() {
     let down = list(vec(away) * -near);
     places::move(UNDER, down);
 }
-fn fly_home() {
+fn fly_home(dt: f64) {
+    let pictures = dt * 120;                                                        // it takes as long when the phone shows fewer pictures
     let own = log2(YOU) + METRE;
     let to = from_eye(places::HOME); let d = length(to);
     let far = log2(max(d, 0.001)) + unit_now();
     if size < own - 1 && far > size + 3 {                                         // as small as dust: straight out of the stone first
-        places::scale(EYE, UNDER, exp2(going_home));
+        places::scale(EYE, UNDER, exp2(going_home * pictures));
     } else if far > METRE - 9 {
-        places::scale(EYE, places::HOME, exp2(-max(going_home, 0.06)));
+        places::scale(EYE, places::HOME, exp2(-max(going_home, 0.06) * pictures));
         let p = planet();
         let above = rays::Vec { p[0], p[1], p[2] };
         let flat = rays::unit(rays::cross(above, rays::unit(right - above * rays::dot(right, above))));
         let wish = rays::unit(flat - above * 0.14);
-        let blend = clamp(going_home * 0.4, 0.03, 0.2);
+        let blend = min(clamp(going_home * 0.4, 0.03, 0.2) * pictures, 0.7);
         right = rays::unit(right + (rays::cross(wish, above) - right) * blend); ahead = rays::unit(ahead + (wish - ahead) * blend);
         tidy();
     } else { places::copy(EYE, places::HOME); going_home = 0; }

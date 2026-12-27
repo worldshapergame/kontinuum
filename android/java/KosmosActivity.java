@@ -42,7 +42,7 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
     private static native double says(int what);
     private static native String report();
 
-    private static final int VIEW = 0, SPEED = 1, BYTES = 2, SHOWN = 3, STROKES = 4, OPENED = 5, FULL = 7, IN_TIME = 8;       // what says() knows, as in kosmos.goose
+    private static final int VIEW = 0, SPEED = 1, BYTES = 2, SHOWN = 3, STROKES = 4, OPENED = 5, MINUTES = 6, FULL = 7, IN_TIME = 8;       // what says() knows, as in kosmos.goose
     private static final int FAILED = 3, CARVE = 1, ADD = 2, CHOSEN = 0xC04B6FA8, IDLE = 0x5A000000;
     private static final double[] BRUSHES = { 0.03, 0.08, 0.2 };  // the radius, in widths of the picture
     private final Handler clock = new Handler(Looper.getMainLooper());
@@ -177,12 +177,26 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
             }
             if (i == 2) files();
             if (i == 3) {
-                ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Kontinuum report", report() + (crash.isEmpty() ? "" : "\n" + crash)));
+                ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Kontinuum report", report() + before() + (crash.isEmpty() ? "" : "\n" + crash)));
                 kept.edit().remove("crash").apply();
             }
             if (i == 4) startActivity(new Intent(this, WalkActivity.class));
             if (i == 5) startActivity(new Intent(this, CheckActivity.class));
         }).show();
+    }
+
+    // The report begins anew each time a kosmos opens. So the last one with whole minutes stays here, or ten minutes of play would be lost by a look at another app.
+    private long keptOf;
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (!visible || says(MINUTES) < 1) return;
+        keptOf = openedAt;
+        kept.edit().putString("last", report()).apply();
+    }
+    private String before() {
+        String last = kept.getString("last", "");
+        return last.isEmpty() || keptOf == openedAt ? "" : "\nTHE TIME BEFORE THAT, with whole minutes\n" + last;
     }
 
     private void files() {
