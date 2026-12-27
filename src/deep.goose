@@ -39,6 +39,6 @@ extern fn away() -> rays::Vec = "k_away";
 extern fn view_put(i: i32, v: f64) = "k_view_put";                              // 16 numbers of the view that are kept, too
 extern fn view_get(i: i32) -> f64 = "k_view_get";
 extern fn kosmos_keep(name: const u8[:], wait: bool) -> bool = "k_kosmos_keep";
-extern fn kosmos_open(name: const u8[:]) -> i32 = "k_kosmos_open";               // 0: it is here, 1: broken, 2: from a newer version, 3: there was none. Only after 0 it is not a new one
+extern fn kosmos_open(name: const u8[:]) -> i32 = "k_kosmos_open";               // 0: it is here, 1: broken, 2: from a newer version, 3: there was none, 4: it is there, but cannot be read now. Only after 0 it is not a new one
 extern fn kosmos_bytes() -> i64 = "k_kosmos_bytes";
 extern fn kosmos_failed() -> bool = "k_kosmos_failed";

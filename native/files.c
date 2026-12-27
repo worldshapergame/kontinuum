@@ -71,6 +71,7 @@ bool k_kosmos_keep(Bytes name, bool wait) {
 int64_t k_kosmos_bytes(void) { pthread_mutex_lock(&lock); int64_t n = written; pthread_mutex_unlock(&lock); return n; }        // of the last one that was kept
 bool k_kosmos_failed(void) { pthread_mutex_lock(&lock); bool b = failed; pthread_mutex_unlock(&lock); return b; }
 // 0: here it is. 1: it is broken, and is kept beside the new one, as .broken. 2: a newer version made it, nobody touches it. 3: there is none, so it is a new kosmos.
+// 4: it is there, but it cannot be read now. Nobody may write over it.
 int32_t k_kosmos_open(Bytes name) {
     char n[200], path[800];
     snprintf(n, sizeof n, "%.*s", (int)name.len, (const char *)name.data);
@@ -79,7 +80,7 @@ int32_t k_kosmos_open(Bytes name) {
     written = 0; failed = false;
     pthread_mutex_unlock(&lock);
     FILE *f = fopen(path, "rb");
-    if (!f) { k_unpack(NULL, 0); return 3; }
+    if (!f) { int why = errno; k_unpack(NULL, 0); return why == ENOENT ? 3 : 4; }
     uint8_t *data = NULL;
     int64_t len = 0, room = 0;
     for (;;) {

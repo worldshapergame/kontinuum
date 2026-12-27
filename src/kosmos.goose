@@ -402,6 +402,7 @@ fn run(about: const u8[:], as_phone: bool) -> i32 {
     phone::wish(2);
     let found = deep::kosmos_open(name[..]);
     if found == 2 { phone::say("", "A newer version of Kontinuum made this kosmos. Please update."); return 1; }
+    if found == 4 { phone::say("", "The file could not be opened. It is still there. Please try again."); return 1; }
     if found == 0 { view_in(); } else { begin_new(); }
     phone::say("", if found == 1 { "This kosmos was broken. It lies beside the new one, as .broken" } else { "" });
     wake_hands(); homes = 0;
