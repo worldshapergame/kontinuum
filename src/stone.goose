@@ -131,6 +131,8 @@ fn find(pick: endless::Pick, eye: i64, x: f64, y: f64, last: bool, which: i32) -
     return guess;
 }
 
+let OUTSIDE = 1e34;                         // metres, 10^18 light years. The long numbers end at 6 * 10^35 m: beyond that the eye would come in again from the other side
+
 // Everything that the person did in this picture: afterwards the eye is where it should be, and the camera, too.
 // pick: what the chip saw at the finger, in the picture of `eye`. dt: seconds.
 fn move(dt: f64, pick: endless::Pick, eye: i64, known: bool) {
@@ -164,7 +166,8 @@ fn move(dt: f64, pick: endless::Pick, eye: i64, known: bool) {
     }
     if abs(rise) > 0.001 {
         // Up and down. In a zoomed view the way doubles by itself, because the scale grows with it.
-        let far_up = if in_body { climb * dt } else { max(ground, 0.0) * clamp(rise * dt * (1.2 + min(climbing, 2.0)), -0.2, 0.25) };
+        let much = if in_body { climb * dt } else { max(ground, 0.0) * clamp(rise * dt * (1.2 + min(climbing, 2.0)), -0.2, 0.25) };
+        let far_up = min(much, max(OUTSIDE - from_middle(), 0));
         let by = up * far_up;
         deep::go(deep::EYE, by);
         if in_body { high = max(high + far_up, 0.3); stands = high < 3; }
@@ -173,9 +176,9 @@ fn move(dt: f64, pick: endless::Pick, eye: i64, known: bool) {
     speed = max(flat, abs(climb) * (if abs(rise) > 0.001 { 1.0 } else { 0.0 })) * scale;
 
     // Zoom: towards the stone under the fingers, or away from it.
-    let z = clamp(i.zoom + i.hold_zoom * zoom_speed(dt, i.hold_zoom), -1.2, 1.2);
+    let z = clamp(i.zoom + i.hold_zoom * zoom_speed(dt, i.hold_zoom), if from_middle() < OUTSIDE { -1.2 } else { 0.0 }, 1.2);
     if z != 0 {
-        if in_body { in_body = false; deep::copy(deep::BODY, deep::EYE); body_yaw = yaw; body_pitch = pitch; body_far = far; body_ground = max(ground, 0.05); }
+        if in_body { leave_body(); }
         if known {
             let t = find(pick, eye, i.x, i.y, false, deep::FOCUS);
             if t > 0 { far = t; }
@@ -228,6 +231,21 @@ fn keep_out(dt: f64) {
     }
 }
 
+// The view goes on without the body. Where the body looks to is kept from a direction that belongs to its place, because `front` turns while the eye goes around the planet.
+fn leave_body() {
+    in_body = false;
+    deep::copy(deep::BODY, deep::EYE);
+    let north = north_at(up);
+    let forward = front * cos(yaw) + rays::cross(front, up) * sin(yaw);
+    body_yaw = angle_of(rays::dot(forward, north), rays::dot(forward, rays::cross(north, up)));
+    body_pitch = pitch; body_far = far; body_ground = max(ground, 0.05);
+}
+fn north_at(up: rays::Vec) -> rays::Vec {
+    let n = rays::cross(rays::Vec { 1, 0.1, 0 }, up);
+    return rays::unit(if rays::dot(n, n) > 0.01 { n } else { rays::cross(rays::Vec { 0, 0, 1 }, up) });
+}
+fn angle_of(x: f64, y: f64) -> f64 { let a = acos(clamp(x / max(sqrt(x * x + y * y), 1e-300), -1, 1)); return if y < 0 { -a } else { a }; }
+
 // Back to the body: up as far as the way is long, over, and down again.
 fn body_way() {
     var v = rays::Vec { 0, 0, 0 };
@@ -244,17 +262,19 @@ fn fly_home(dt: f64) {
     let all = sqrt(rays::dot(v, v));
     let k = 1 - exp(-rate * dt);
     let turn = 1 - exp(-6 * dt);
-    yaw = yaw + shortest(body_yaw - yaw) * turn; pitch = pitch + (body_pitch - pitch) * turn;
+    var other = rays::Vec { 0, 0, 0 };
+    deep::up(deep::BODY, other);
+    let north = north_at(other); let forward = north * cos(body_yaw) + rays::cross(north, other) * sin(body_yaw);      // where the body looks to
+    let aim = angle_of(rays::dot(forward, front), rays::dot(forward, rays::cross(front, up)));
+    yaw = yaw + shortest(aim - yaw) * turn; pitch = pitch + (body_pitch - pitch) * turn;
     if all < 0.003 * body_ground {
         deep::copy(deep::EYE, deep::BODY);
-        in_body = true; flies = false; far = body_far; yaw = body_yaw; pitch = body_pitch;
+        in_body = true; flies = false; far = body_far; front = north; yaw = body_yaw; pitch = body_pitch;
         frame(); aim_focus();
         return;
     }
     let here = max(ground, 0.0);
     // Is the body behind the planet? Then the direction to it says so, not the distance.
-    var other = rays::Vec { 0, 0, 0 };
-    deep::up(deep::BODY, other);
     let angle = acos(clamp(rays::dot(up, other), -1, 1));
     let arc = if angle > 0.001 { angle * RADIUS } else { way };
     if here < 0.4 * arc {                    // too low to go over there

@@ -10,7 +10,7 @@ Stage 1, the endless stone:
                       ways 2 20.0 is a walk of 20 seconds: does the memory stay as it is?
                       14 is eleven seconds long: out into space until all stone is forgotten, and then home. Is the planet there again?
                       ways 13 600.0 are ten minutes of play, in about an hour: walk, turn, zoom, carve, look, out into space, home, again and again. Each minute is counted for itself
-  run.py home         "Back to my body" from 27 places, from 10^-200 m above the stone to 10^30 m away and behind the planet. No pictures, a few seconds
+  run.py home         "Back to my body" from 30 places, from 10^-200 m above the stone to 10^30 m away and behind the planet, in small and in large steps, and with a tiny stroke. No pictures, a few seconds
 
 Stage 0. The last moving picture of each view is saved as build/test/small/view0.png and so on.
 
