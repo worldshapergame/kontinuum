@@ -215,7 +215,7 @@ fn replay(kind: i64, seconds: f64, clock: f64, software: bool) -> i32 {
         for x in ms { sum += x; cost.push(x); }
         counts.push(c); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
         if i > 3 { sums.push(sum); if sum > 8.333 { late += 1; lates.append(str(" ", i)); } width += rays::world.width; fine += h.fine; asked += c.wishes; light += jobs; redone += again; least = min(least, s.holes / 65536.0); }
-        if debug && i % 20 == 19 { print("    ", i, ": ", c, " ms ", sum, " size ", kosmos::reach() - 11, " low ", kosmos::you.low, " nodes ", phone::word(phone::CONTROL, 0), " fine ", h.fine, " jobs ", jobs, " redone ", again, " path ", phone::word(phone::CONTROL, 20)); }
+        if debug && (i % 20 == 19 || sum > 8.333) { print("    ", i, ": ", c, " ms ", sum, " ", ms, " width ", rays::world.width, " ray ", h.ray, " share ", s, " size ", kosmos::reach() - 11, " low ", kosmos::you.low, " nodes ", phone::word(phone::CONTROL, 0), " fine ", h.fine, " jobs ", jobs, " redone ", again, " path ", phone::word(phone::CONTROL, 20)); }
     }
     save(str("move", kind));
     let k = max(many - 4, 1) as f64;

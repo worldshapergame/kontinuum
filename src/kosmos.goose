@@ -315,7 +315,7 @@ fn learned(h: hold::Hold&, ms: const f64[:], turn: i32, pixels: f64, room: f64) 
     redone = max(again, redone * 0.95);
     hold::learned(h, parts[..], c, pixels, room);
     if h.node > 0 { at_most = clamp(0.7 * (hold::goal - h.last - pixels * h.pixel - 0.25 * hold::goal) / h.node, 1000, 8000); }     // the last round has most of them, 70 %. A quarter of the time stays for rays and other nodes
-    light_takes = 2 * jobs * h.ray;
+    light_takes = max(2 * jobs * h.ray, light_takes * 0.8);                          // in one picture there can be twice as many as in the next
     let wished = jobs / max(light_share, 0.01);
     light_share = clamp(FOR_LIGHT * hold::goal / max(2 * wished * h.ray, 0.000001), 0.1, 1);
 }
