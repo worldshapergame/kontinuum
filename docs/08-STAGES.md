@@ -111,7 +111,7 @@ These lines in the report are the answers:
 
 ## Stage 1: The endless stone
 
-**State: built as version 0.2.0. It waits for your phone.** [How it works and what you can do](13-KOSMOS-MODE.md). [All numbers](11-PHONE-MEASUREMENTS.md#version-020-waiting-for-your-phone).
+**State: built as version 0.2.0. You chose this build and tried it. You saw stone that smears over the sky. That is repaired in 0.2.1, and it waits for your phone.** [How it works and what you can do](13-KOSMOS-MODE.md). [What was wrong with the sky, and the numbers](14-STONE-AND-SKY.md). [All other numbers](11-PHONE-MEASUREMENTS.md#version-020-waiting-for-your-phone).
 
 The smallest thing that proves the engine.
 
@@ -126,19 +126,22 @@ The smallest thing that proves the engine.
 | A file of a few KB | Built and measured. A new kosmos has about 50 bytes, a stroke adds 20 to 26. So 100 strokes are about 2.5 KB |
 | Our path tracer | Built. Direct light and shadows for each pixel, and now light that bounces |
 | Carve and add, save and load | Built, at every size. Undo came along, because it was cheap |
-| 120 FPS after ten minutes | **Only your phone can show it.** In a replay with the costs of your phone, all 15 ways to move are in time with a cool chip, and 10 of 11 with a hot one at 60 % of its speed. In ten minutes of play, 307 of 72,000 pictures were late, 0.4 % |
+| 120 FPS after ten minutes | **Only your phone can show it.** In a replay with the costs of your phone, all 15 ways to move are in time with a cool chip. With a hot one at 45 % of its speed, 6 of 11 are, and the others have one to three late pictures. In ten minutes of play with 0.2.0, 307 of 72,000 pictures were late, 0.4 %. With 0.2.1 I ran only the first minute again: 40 of 7,200 late, 0.6 % |
+| Stone is stone, sky is sky | **Repaired in 0.2.1.** In 0.2.0 up to 7.5 % of the picture was false stone in a fast swipe. Now at most 0.02 %, and 0.1 % on a hot chip. **Only your eyes can say if it is gone** |
 
 ### Your part
 
 1. Install the new version over the old one and tap **Open your kosmos**.
-2. **Zoom in** with two fingers or by holding **+** until you are tired of it.
-3. **Zoom out** to space, by holding **−**.
-4. **Go back in**, tap **Carve** and draw on the stone. Tap **Add** and draw. Try **Undo**.
-5. **Close the app and open it again.** Is everything there? The size of the file stands at the top.
-6. **Play for ten minutes.** Then tap **Menu**, **Copy report** and paste it here. It has one line for each minute: how many pictures a second, how many in time, and how warm the phone was.
+2. **Look at the skyline and swipe as fast as you can,** to the side and up from the ground. Do it standing, very near and from space. Does the stone still smear over the sky?
+3. **Zoom in** with two fingers or by holding **+** until you are tired of it.
+4. **Zoom out** to space, by holding **−**.
+5. **Go back in**, tap **Carve** and draw on the stone. Tap **Add** and draw. Try **Undo**.
+6. **Close the app and open it again.** Is everything there? The size of the file stands at the top.
+7. **Play for ten minutes.** Then tap **Menu**, **Copy report** and paste it here. It has one line for each minute: how many pictures a second, how many in time, and how warm the phone was.
 
 Tell me about:
 
+- **Clean?** Any stone in the sky, any lines at the edge while you swipe.
 - **Smooth?** While you zoom, while you carve, and after ten minutes.
 - **Does it look right?** Blotches, holes, flicker, stone that jumps when it gets finer.
 - **Does the brush feel right?** Its width, and that it follows your finger.

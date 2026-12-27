@@ -38,7 +38,7 @@ In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On you
 
 **Since 0.1.2 only new places ask for light**, 1 to 2 pixels in 100 even when you turn fast. One ray lights four new pixels side by side.
 
-**In 0.1.2 new pixels borrowed light from the pixel beside them. That was a mistake:** on your phone it [pulled shadows along](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches) when you turned. **Since 0.1.4 nothing borrows light.** Each new place asks the sun itself, and once more when its stone has become fine.
+**In 0.1.2 new pixels borrowed light from the pixel beside them. That was a mistake:** on your phone it [pulled shadows along](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches) when you turned. **Since 0.1.4 nothing borrows light.** Each new place asks the sun itself, and once more when its stone has become fine. **Since 0.2.1, in your kosmos,** one ray to the sun lights a new place of 4 x 4 pixels for a moment, until its pixels ask themselves. It is never pulled along, because each new place has its own.
 
 **Since 0.2.0, in your kosmos, light bounces** (`shaders/kosmos/bounce.comp`). The check and walk mode still have only the direct light of the sun.
 

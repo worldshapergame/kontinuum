@@ -1,6 +1,6 @@
 # Your kosmos
 
-New in version 0.2.0. This is Stage 1: one bare planet of stone with a sun, and no end inwards or outwards.
+New in version 0.2.0. This is Stage 1: one bare planet of stone with a sun, and no end inwards or outwards. **Version 0.2.1 repairs the stone that smeared over the sky** when you turned fast: [what was wrong](14-STONE-AND-SKY.md).
 
 **Start it:** open the app and tap **Open your kosmos**. The first time, it makes a new one. After that, it opens the last one, at the place where you left it. The check and walk mode are still there and have not changed.
 
@@ -45,6 +45,10 @@ At the highest speed of the + key you need about 11 minutes to the end inwards. 
 **Long numbers on the processor, small ones on the graphics chip.** A place is a number with 4,600 binary digits. No graphics chip can work with that. So the processor works out one place near your eye exactly: how high every wave is there, how it leans, and how far each brush stroke is away. The chip only adds the small difference from there to each cell. (`native/place.cpp`, `shaders/kosmos/rule.glsl`)
 
 **The brush is part of the rule.** A stroke is not stored as cells. It is a round way through the stone, and the rule asks: is this cell inside it? When you carve, only the cells at the moving edge of the brush are worked out again.
+
+**A cell is only a box around its stone.** When a ray touches one, it asks the rule if stone is really there. If not, it goes on behind it. So the skyline is sharp, also while the cells are coarse.
+
+**New places are never copied.** When you turn, every fourth new pixel in both directions gets a ray at once. The pixels between them ask the rule. Where stone and sky meet, each pixel gets its own ray, still in the same picture. ([14](14-STONE-AND-SKY.md), `shaders/settle.comp`, `shaders/fill.comp`, `shaders/ray.comp`)
 
 **A ray ends at the true ground, not at a cell.** It goes to the front of a cell as large as a pixel, and from there the rule itself says where the stone is. New pixels that open between two old ones while you walk or zoom ask the rule, too, without a ray. This is what keeps the ground clean while you move. Walk mode has it since [0.1.8](11-PHONE-MEASUREMENTS.md#version-018-blotches-while-walking). Here it also works for grooves of the brush and at every size. (`shaders/kosmos/ground.glsl`)
 

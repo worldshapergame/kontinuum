@@ -4,14 +4,16 @@ Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). 
 
 ## Version 0.2.0, waiting for your phone
 
-Stage 1, [your kosmos](13-KOSMOS-MODE.md). **No number in this part is from your phone.** As for 0.1.8, I counted the work on the test chip here and multiplied it by what your phone needed for each piece of it in run 3. The price of asking the ground's rule is not measured but counted, as in 0.1.8.
+**You tried it and saw stone smear over the sky. Repaired in 0.2.1:** [causes and new numbers](14-STONE-AND-SKY.md).
+
+Stage 1, [your kosmos](13-KOSMOS-MODE.md). **No number in this part is from your phone.** I counted the work on the test chip here and multiplied it by what your phone needed for it in run 3. The price of asking the ground's rule is not measured but counted, as in 0.1.8.
 
 ### In short
 
 | Goal | Result here |
 | --- | --- |
 | 120 pictures a second | Yes in all 15 movements that I tried with a cool chip. With a chip at 60 % of its speed at most 1.8 % late. At 45 % not always |
-| After ten minutes | Calculated: 307 of 72,000 pictures late, 0.4 %, with a chip that falls to 60 % of its speed on the way |
+| After ten minutes | Calculated for 0.2.0: 307 of 72,000 pictures late, 0.4 %, with a chip that falls to 60 % of its speed on the way |
 | No end to the zoom | From a view of 10^-1200 m to 10^87 m, without a jump |
 | No loading | The first view is there after about 0.3 s. A kosmos is never loaded, only its file is read |
 | A file of a few KB | New: about 50 bytes. Each stroke: 20 to 26 more |
