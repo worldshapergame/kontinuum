@@ -111,13 +111,20 @@ These lines in the report are the answers:
 
 ## Stage 1: The endless stone
 
-It starts when the speed is solved on your phone and you say so.
+**State: built as version 0.2.0. It waits for your phone.** [How to test it, how it works, and all numbers](13-ENDLESS-STONE.md).
 
 The smallest thing that proves the engine.
 
 - **In it:** one bare planet with a sun. Zoom from a grain of its ground out to galaxy distance. Our path tracer. Carve and add. Save as a tiny kosmos. The detail control.
 - **You test:** zoom in until you are tired of it. Zoom out to space. Carve something, close the game, open it again. Look at the file size.
 - **Good when:** 120 FPS after ten minutes, no end to the zoom, no loading, a file of a few KB.
+
+| Goal | State |
+| --- | --- |
+| 120 FPS after ten minutes | **Open. Only your phone can show it.** Calculated from its own numbers it holds, if the chip runs at full speed |
+| No end to the zoom | Built: 10^-267 metres to 6 x 10^35 metres |
+| No loading | Built. The first start after an installation takes longer, because the phone has to translate the shaders once |
+| A file of a few KB | Built: 315 bytes new, 1.7 KB with 62 strokes |
 
 ## Stage 2: Building
 

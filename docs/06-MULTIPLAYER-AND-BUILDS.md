@@ -20,6 +20,7 @@
 - It becomes C, so the same game code runs on Android, Windows and Linux.
 - **Goose:** the game, the world, solids, saving, multiplayer, mods.
 - **C:** a thin layer for Vulkan, window, touch, sound and network. Goose has no ready parts for these. The innermost loops of the solids may also be C, if that proves faster.
+- **C++:** the long numbers of the endless zoom and the kosmos file (`native/deep.cpp`, `native/kosmos.cpp`), since 0.2.0. Goose has no numbers of 1,024 bits, and C++ adds and multiplies them as easily as small ones.
 - **Shaders (GLSL):** everything on the graphics chip: rays, light, flow, new detail.
 
 ## What we reuse from Agon
@@ -33,7 +34,7 @@ It is your own code, and it already does this job:
 
 The newest Agon work is not on its main branch. It is on a side branch at version 0.0.32, and I start from there. The matter system is **not** taken.
 
-**Stage 0 is different:** it needs only a tiny part of this. So it has its own small layer for Android and Vulkan (`native/`), and takes from Agon only the build scripts and the way to build code inside the app.
+**Stages 0 and 1 are different:** they need only a tiny part of this. So they have their own small layer for Android and Vulkan (`native/`), and take from Agon only the build scripts and the way to build code inside the app.
 
 ## Building it yourself
 
@@ -41,11 +42,16 @@ On Linux, with Python 3 and nothing else installed:
 
 ```
 python3 scripts/build.py          the app for the phone
-python3 tests/run.py              the ray tests, on a graphics chip made of software
+python3 tests/run.py numbers      the long numbers and the kosmos file
+python3 tests/run.py endless      the endless stone: nine still views, on a graphics chip made of software
+python3 tests/run.py ways         twelve journeys: look around, turn fast, walk, zoom in, zoom out, carve, fly, out and home, stand still, and straight ahead at three speeds
+python3 tests/run.py home         back to the body from 27 places
+python3 tests/run.py              the ray tests of Stage 0
 python3 tests/run.py swift        the same with another compiler (also: newer, checked, large)
 python3 tests/run.py replay       the moving parts, with the times that your phone reported
 python3 tests/phone.py on         a virtual phone with Android 16
-python3 tests/phone.py check      the whole check on it
+python3 tests/phone.py stone      the endless stone on it: zooms, carves, closes the game, opens it again
+python3 tests/phone.py check      the whole check of Stage 0 on it
 ```
 
 - The scripts fetch every tool in one fixed version (`tools/pins.json`).

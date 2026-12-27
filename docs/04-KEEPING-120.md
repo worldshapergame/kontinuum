@@ -24,7 +24,7 @@ The plan was calculated. The last column is what version 0.1.1 needed on your ph
 | --- | --- | --- |
 | Find what each pixel sees | 1.6 ms | **31.62 ms** |
 | New light rays | 1.1 ms | **6.69 ms** |
-| Remembered light and filter | 1.0 ms | not built yet |
+| Remembered light and filter | 1.0 ms | not built yet (it is in 0.2.0) |
 | Final picture | 1.1 ms | 1.00 ms |
 | Make new detail | 0.5 ms | 0.10 ms |
 | Flow, air, heat | 0.6 ms | not built yet |
@@ -35,6 +35,8 @@ The plan was calculated. The last column is what version 0.1.1 needed on your ph
 **Version 0.1.2 holds 120 on your phone:** 119.6 to 120.1 pictures a second while looking around, turning fast and walking. [All numbers](11-PHONE-MEASUREMENTS.md#run-3-app-012-26-december-2026-from-your-phone-all-numbers-count). But it pays for that with a small picture of 256 x 560 pixels, a quarter of the plan, and new places [smear at first](11-PHONE-MEASUREMENTS.md#why-it-smears-and-looks-like-blotches).
 
 The chip ran at only 51 to 69 % of its best speed, because it seemed to have time to spare. **Version 0.1.4 asks Android for full speed** and uses it for a larger picture, at least 384 x 840 pixels. Calculated with the costs of your phone: 7.23 ms in the fast turn. [It waits for your phone](11-PHONE-MEASUREMENTS.md#version-014-the-clean-picture).
+
+**Version 0.2.0, the endless stone, uses the same control** for zoom, the hand and bounced light, and it is stricter: **being in time comes before everything.** Its speed on your phone is [calculated, not measured](13-ENDLESS-STONE.md#what-was-measured).
 
 The rest is a reserve, because a warm phone gets slower. Solids run on the processor at the same time.
 
@@ -51,7 +53,8 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 
 - If your chip gets slower, it does less in the next pictures.
 - If there is time again, voxels go back to one pixel, and the picture back to full size.
-- Some work it never cuts: every picture gets enough rays for the new places. So on a chip that is far too slow, pictures come late, but they are not gray or empty.
+- In Stage 0, some work is never cut: every picture gets enough rays for the new places. So on a chip that is far too slow, pictures come late, but they are not gray or empty.
+- **The endless stone (0.2.0) turns that around.** What is new and does not fit waits for the next picture, and shows what is known beside it. If it does not fit for 8 pictures in a row, or the chip is slow or hot, the picture gets smaller, down to 256 pixels wide. It grows back as soon as there is time.
 - New detail may take 0.7 to 1.4 ms of a picture. So when much new land comes into view, it starts coarse and gets fine. In a fast turn that was too slow in 0.1.2.
 - **Since 0.1.4 it looks ahead:** up to 18 % of the work for rays goes past the edge of the screen, to the side where you turn. So the stone there is ready, or nearly, when you see it.
 - **It keeps the chip awake.** It tells Android after each picture how long it took. While the chip runs slower than it can, a picture may fill 94 % of its time instead of 84. If the chip is hot, that cannot help, and the app stops trying after half a second.
@@ -60,14 +63,14 @@ The rest is a reserve, because a warm phone gets slower. Solids run on the proce
 
 **3. Least noticed first.** Fast-moving areas, dark areas, far things and the edge of the screen lose detail first. What you hold or look at loses it last.
 
-**4. Watches the heat.** Android can say how close the phone is to slowing down. We lower detail gently before that happens.
+**4. Watches the heat.** Android can say how close the phone is to slowing down. We lower detail gently before that happens. **Built in 0.2.0:** from 0.85 on (1 = the phone slows down) it aims at shorter pictures, at 1 it saves a fifth of the work.
 
 ## What it may lower
 
 | Part | Best | Lowest |
 | --- | --- | --- |
 | Voxel size on screen | 1 pixel | 4 pixels |
-| Picture size before enlarging | 0.4 of the screen's width | 0.3. It was 0.2 until 0.1.3 |
+| Picture size before enlarging | 0.4 of the screen's width | 0.3 in Stage 0. In the endless stone 0.2, but only when 120 would not hold otherwise |
 | Old pixels that are looked at again in each picture | 4 of 100 | 4 of 1,000 |
 | Light blocks | 1 pixel | 16 pixels |
 | Fully worked out solids | as many as fit | about 100 nearest you |

@@ -11,13 +11,13 @@ The file does not store what the world looks like. It stores **what your hands d
 | Part | Size |
 | --- | --- |
 | Start number, rules and their versions, mods | under 1 KB |
-| A stroke of your brush | about 19 bytes |
+| A stroke of your brush | about 19 bytes was the plan. In 0.2.0: 15 to 35 bytes for a short one, and 2 for each point of a long one |
 | A copy, or a million copies in rows | about 20 bytes |
 | A crack, burn or melt | 10 to 30 bytes |
 | A piece that fell and came to rest | about 5.5 bytes |
 | A huge heap of rubble | one coarse shape and a start number |
 
-A new kosmos is **under 1 KB**.
+A new kosmos is **under 1 KB**. In 0.2.0 it takes about 315 bytes, and most of that is where you stand and where your view is.
 
 ## Does it fit? I measured it
 
@@ -31,7 +31,7 @@ I made artificial strokes, like a trembling hand, and packed them (`evidence/str
 - **Under 1 MB:** yes, for about 11 busy days of building.
 - **10 MB:** about 4 months of busy days, or 1 month of extreme days. After that, the file keeps growing.
 
-Real hands may do better than my artificial ones. Stage 1 measures yours.
+Real hands may do better than my artificial ones. The report of 0.2.0 shows the bytes and the strokes of yours.
 
 ## At 10 MB it keeps growing
 
@@ -60,5 +60,6 @@ No method can keep endless, all-different detail in 10 MB. That is a law of math
 ## Safety
 
 - A new file is written completely before the old one is replaced. A crash or an empty battery cannot destroy a kosmos.
-- Every change is added at once in a small journal, so at most the last moment is lost.
+- Every stroke is saved at once, so at most the last moment is lost. In 0.2.0 the whole file is written each time, because it is so small. A journal comes when files are large.
+- The file before is kept, too. If a file is damaged, the app notices it by a check number and takes the one before.
 - Old rule versions stay in the game. So an old kosmos looks the same after an update.
