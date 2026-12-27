@@ -119,7 +119,7 @@ fn zoom(v: View&, times: f64, x: f64, y: f64) {
     // The new distance must stay between the two ends of the numbers, and never go into the stone.
     var part = 1 - 1 / times;                                                   // of the way to that place
     if times > 1 && v.high < LEAST + 1 { return; }
-    if times < 1 && v.high > MOST - 3 { return; }
+    if times < 1 && v.high > MOST - 0.7 { return; }
     let by = log2(times); let from = v.at; let step = log2(abs(part));
     if part > 0 {                                                               // past a wall that is nearer than what one looks at, or into a crack: slower, so the size never falls much faster than the fingers say. Where that is not possible, the eye stays outside
         let wish = v.high - 1.5 * by - 0.001;

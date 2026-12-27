@@ -283,7 +283,7 @@ fn scales(way: i32, begin: i64) -> i32 {
         }
         kosmos::zoom(v, times, 0, -0.2);
         kosmos::level(v, 0.2);
-        if v.high < kosmos::LEAST + 1 || v.high > kosmos::MOST - 2 { break; }
+        if v.high < kosmos::LEAST + 1 || v.high > kosmos::MOST - 0.7 { break; }
     }
     var text: u8[>..] = [];
     phone::trouble(text);
