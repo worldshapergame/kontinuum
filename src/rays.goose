@@ -229,7 +229,8 @@ fn all(pipe: i32, p: const phone::Push&) { phone::run(pipe, p, world.width / 8, 
 // ── The new way ─────────────────────────────────────────────────────────────────────────
 
 // How many rays a picture gets: of the pixels that are new, that are only nearly right, and that are looked at again in turn, each of 65536.
-struct Share { holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, room: i32 = 0, wishes: i32 = 1048576, fine: f64 = 1, all: bool = false, scouts: i32 = 0, half: bool = false }      // half: in new places only every second pixel gets a ray, the others are filled (fill.comp). scouts: at most so many groups of 64 rays look ahead. all: for making the tree. room 0: as many as there are pixels. wishes: nodes to make. fine: the largest voxel, in pixels
+struct Share { holes: i32 = 65536, poor: i32 = 65536, check: i32 = 0, room: i32 = 0, wishes: i32 = 1048576, fine: f64 = 1, all: bool = false, scouts: i32 = 0, half: bool = false, between: i32 = 65536, late: i32 = 1073741824, purse: i32 = 2147483647 }      // half: in new places only every second pixel gets a ray, the others are filled (fill.comp). scouts: at most so many groups of 64 rays look ahead. all: for making the tree. room 0: as many as there are pixels. wishes: nodes to make. fine: the largest voxel, in pixels
+                                            // In a kosmos every fourth new pixel in both directions gets a ray whatever is said here. between: of the others, so many ask the rule of the ground, the rest is only drawn between the rays. holes: so many get a ray where one hill stands before another. late: at most so many rays in the second round, where stone and sky meet. purse: what all of them may take together, in 64ths of a ray
 let FILL_AT = 192;                          // where fill_x is in CONTROL
 let PARTS = 6;                              // what `picture` measures: move, settle, rays, light, make, colour
 
@@ -272,13 +273,13 @@ fn picture(share: Share, fresh: bool, tell: bool) {
     world.check_at = (world.check_at + share.check) & 65535;
     next();
 }
-struct Count { rays: i64 = 0, suns: i64 = 0, holes: i64 = 0, poor: i64 = 0, cracks: i64 = 0, checks: i64 = 0, wishes: i64 = 0, missing: i64 = 0, load: i64 = 0, lent: i64 = 0, scouts: i64 = 0, unready: i64 = 0, fills: i64 = 0 }
+struct Count { rays: i64 = 0, suns: i64 = 0, holes: i64 = 0, poor: i64 = 0, cracks: i64 = 0, checks: i64 = 0, wishes: i64 = 0, missing: i64 = 0, load: i64 = 0, lent: i64 = 0, scouts: i64 = 0, unready: i64 = 0, fills: i64 = 0, late: i64 = 0, longer: i64 = 0 }
 // pixels of one picture; wishes: nodes; missing: rays that met missing detail; load: work for rays; lent: pixels with the light of a neighbour; scouts: rays that looked ahead; unready: how many of them met missing detail
-fn add(c: Count&, d: Count) { c.rays += d.rays; c.suns += d.suns; c.holes += d.holes; c.poor += d.poor; c.cracks += d.cracks; c.checks += d.checks; c.wishes += d.wishes; c.missing += d.missing; c.load += d.load; c.lent += d.lent; c.scouts += d.scouts; c.unready += d.unready; c.fills += d.fills; }
+fn add(c: Count&, d: Count) { c.rays += d.rays; c.suns += d.suns; c.holes += d.holes; c.poor += d.poor; c.cracks += d.cracks; c.checks += d.checks; c.wishes += d.wishes; c.missing += d.missing; c.load += d.load; c.lent += d.lent; c.scouts += d.scouts; c.unready += d.unready; c.fills += d.fills; c.late += d.late; c.longer += d.longer; }
 fn count_of(turn: i32) -> Count {           // of a finished picture, at most seven ago
     let at = 512 + (turn & 7) as i64 * 16;
     let w = phone::TOLD;
-    return Count { phone::word(w, at), phone::word(w, at + 1), phone::word(w, at + 2), phone::word(w, at + 3), phone::word(w, at + 4), phone::word(w, at + 5), phone::word(w, at + 6), phone::word(w, at + 7), phone::word(w, at + 8), phone::word(w, at + 9), phone::word(w, at + 10), phone::word(w, at + 11), phone::word(w, at + 12) };
+    return Count { phone::word(w, at), phone::word(w, at + 1), phone::word(w, at + 2), phone::word(w, at + 3), phone::word(w, at + 4), phone::word(w, at + 5), phone::word(w, at + 6), phone::word(w, at + 7), phone::word(w, at + 8), phone::word(w, at + 9), phone::word(w, at + 10), phone::word(w, at + 11), phone::word(w, at + 12), 4 * (phone::word(w, at + 13) % 65536), 4 * (phone::word(w, at + 13) / 65536) };
 }
 fn sunlight(p: phone::Push) -> phone::Push {
     var q = p;

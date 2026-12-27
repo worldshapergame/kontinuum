@@ -637,11 +637,13 @@ static int hit;
 static double hit_n[3];
 extern "C" int32_t k_hit(void) { return hit; }
 extern "C" void k_hit_lean(double *n) { for (int k = 0; k < 3; k++) n[k] = hit_n[k]; }
+static int trace_steps = 400;                                           // enough for a finger. A ray that goes flat over far hills needs more, and the tests want to be right there, too
+extern "C" void k_trace_steps(int32_t most) { trace_steps = most; }
 extern "C" double k_trace(int32_t spot, const double *d, double pixel, double most, int32_t skip) {
     double o[3], x[3], *n = hit_n, t = 0;
     for (int k = 0; k < 3; k++) { Long e = spots[spot].at[k]; sub(e, a.at.at[k]); o[k] = to_double(e, a.low); }
     double last = 0, f = 0, wide = 0;
-    for (int go = 0; go < 400; go++) {
+    for (int go = 0; go < trace_steps; go++) {
         for (int k = 0; k < 3; k++) x[k] = o[k] + d[k] * t;
         wide = t * pixel;
         int least = wide > 2 ? (int)floor(log2(wide)) : 1;

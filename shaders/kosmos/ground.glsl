@@ -1,6 +1,8 @@
 // Stage 1: from the front of a cell to the stone itself. As in ../relief.glsl since 0.1.8 (docs/11): a point at the wrong distance slides over the ground when the eye moves, and that tears
 // the grain of the stone into soft spots. Here the ground has waves without an end, and strokes of the brush in it.
 #define RAY_TRIES 4
+#define PASS_TRIES 24           // for a ray that may go over the stone: so many steps before the tree is asked again
+#define ON_IT 0.3               // so near to the stone, in sizes of two pixels, a ray has met it
 #define FILL_TRIES 2
 #define NEAR_MOST 6             // so many pieces of strokes may meet at one place. If there are more, the nearest count
 #define HIGHS 40
@@ -19,7 +21,15 @@ vec4 wave_at(uvec3 p, uvec3 p1, uvec3 p2, vec3 more, int k, int f) {
 
 // From the place `t` along the ray d the way goes on to the stone, but at most to `from` or `to`. All in units of frame f. node: what the tree knows there. way: how far it may have to go: waves
 // that are four times as long are nearly straight on that way, and are asked only once. Gives back the look; t is made right; off: how far the stone still is, in sizes of two pixels, never below 0.
-uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, float two_pixels, int tries, out float off) {
+// careful: for a ray that may go over the stone and on to the sky. It goes from `t` to `to` in steps so short that no ridge slips through, but stops where the stone is farther away than `leave`: the tree
+// finds the way through the empty space faster. off <= ON_IT: here is the stone. More: there is none up to t.
+#define LONGER 3                // and with care waves that are 2^3 times longer still are asked again at each step
+int careful_steps = 0;
+#ifndef ENOUGH
+#define ENOUGH false             // ray.comp: no time left for more steps
+#endif
+uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, float two_pixels, int tries, bool careful, float leave, out float off) {
+    if (careful) careful_steps++;                                               // the long waves are as much work as one step
     int base = 16 * f, down = -EYE.low - base;
     uvec3 eye = EYE.at[f].xyz, anchor = RULE.at[f].xyz;
     vec3 rest = f > 0 ? vec3(ivec3(EYE.at[f - 1].xyz & 0xffffu) - ivec3(RULE.at[f - 1].xyz & 0xffffu)) * exp2(-16.0) : vec3(0.0);        // what is below one unit of this frame
@@ -30,7 +40,7 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
     // Waves up to `direct` are worked out at the place itself, the longer ones are straight between the anchor and here.
     int direct = clamp(int(ceil(log2(max(length(x), 1.0)))) + 12 + base, base + 2, max(waves, base + 2));
     direct = min(direct, base + 46);
-    int least = clamp(int(ceil(log2(max(two_pixels * t, 1.0)))), 1, 24), some = clamp(int(ceil(log2(4.0 * way))), least + 1, max(least + 1, direct - base));
+    int least = clamp(int(ceil(log2(max(two_pixels * t, 1.0)))), 1, 24), some = clamp(int(ceil(log2(4.0 * way))) + (careful ? LONGER : 0), least + 1, max(least + 1, direct - base));
     vec3 at = d * t + eye_rest, whole = floor(at), first = x, slope = vec3(0.0);
     uvec3 p = eye + uvec3(ivec3(whole)), p1 = up(p, f), p2 = up(p1, f + 1);
     int end = min(longest + 1, direct), from_here = base + some;
@@ -131,10 +141,16 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
             float high = scaled(s.normal.w, s.powers.x + down) + scaled(some_ones.w, until[k] - base) - part[k].w - dot(all_ones.xyz - some_ones.xyz, x) + side * (dot(s.normal.xyz, y) + 0.5 * dot(y, y) * bend);
             if (side > 0.0 ? high < off : high > off) { off = high; slope = side * (s.normal.xyz + y * bend) - (all_ones.xyz - some_ones.xyz) - part[k].xyz; worked = true; }
         }
+        if (careful) {
+            best = max(off, 0.0); best_t = t; best_slope = slope; best_worked = worked; careful_steps++;
+            if (off <= ON_IT * two_pixels * t || t >= to || off > leave || (careful_steps & 3) == 0 && ENOUGH) break;
+            t = min(t + max(off / max(0.10 - dot(slope, d), 0.10), 0.25 * two_pixels * t), to);        // a wave is a tenth as high as it is long: so the ground ahead may rise by 0.10 more than it does here
+            continue;
+        }
         if (go == 0 || go == tries - 1 && abs(off) < max(best, 0.5 * two_pixels * t)) { best = abs(off); best_t = t; best_slope = slope; best_worked = worked; }
         if (go < tries - 1) t = clamp(t + off / max(-dot(slope, d), 0.05), from, to);
     }
-    if (best_t != t) { at = d * best_t + eye_rest; p = eye + uvec3(ivec3(floor(at))); p1 = up(p, f); }       // and the shade is the one from there
+    if (best_t != t || careful) { at = d * best_t + eye_rest; p = eye + uvec3(ivec3(floor(at))); p1 = up(p, f); }       // and the shade is the one from there
     t = best_t; slope = best_slope; worked = best_worked; off = best / (two_pixels * t);
     uint shade = uint(chance(corner_below(p, p1, p1, least + 1), least + 1 + base) * 2.49 + 2.5);
     return pack_look(normalize(slope), worked ? WORKED + (shade & 1u) : shade);

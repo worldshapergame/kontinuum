@@ -10,6 +10,12 @@
 #include "common.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 shared uint many, load, lent, holes, poor, cracks, checks, first, light[2], mine[64], fills, first_fill, mine_fill[64];
+#ifdef KOSMOS
+shared uint must, mine_must[64];
+#define NEW_RAYS (many + must)
+#else
+#define NEW_RAYS many
+#endif
 
 uint claim(ivec2 p) { return any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height ? NOBODY : blocks[place(p)]; }
 ivec2 source(ivec2 pixel, uint w) { return usual(pixel) + ivec2(w & 255u, w >> 8 & 255u) - 128; }
@@ -51,6 +57,9 @@ void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     uint me = gl_LocalInvocationIndex;
     if (me == 0u) { many = load = lent = holes = poor = cracks = checks = fills = 0u; light[0] = light[1] = 0u; }
+#ifdef KOSMOS
+    if (me == 0u) must = 0u;
+#endif
     barrier();
 
 #ifdef KOSMOS
@@ -59,6 +68,10 @@ void main() {
     uvec2 s = uvec2(0u, EMPTY | GUESS | UNLIT);
 #endif
     bool hole = (pc.flags & 16) != 0, crack = false, fill = false;
+#ifdef KOSMOS
+    bool spread = false;                                                        // a new place. Up to 0.2.0 it showed the nearest pixel at the edge of the old picture until a ray had time for it,
+                                                                                // and the next picture copied the copy: in a quick turn the edge was pulled over the screen, stone over the sky, too
+#endif
     uint across = 0u;                                                           // 1: it lies between the pixels above and below, not left and right
     ivec2 from = ivec2(-9);                                                     // the old pixel that this one comes from
     if (!hole) {
@@ -90,8 +103,12 @@ void main() {
                 ivec2 most = ivec2(pc.was_width, pc.was_height) - 1, old = clamp(ivec2(floor(clamp(at, vec2(-9.0), vec2(most + 9)))), ivec2(0), most);
                 s = seen[pc.at_before + place_in(old, pc.was_width)];
                 bool sky = (s.y & (EMPTY | GUESS)) == EMPTY && all(greaterThanEqual(at, vec2(0.0))) && all(lessThan(at, vec2(most + 1)));
+#ifdef KOSMOS
+                if (!sky) { hole = spread = true; s = uvec2(0u, EMPTY | GUESS | UNLIT | LIT); }
+#else
                 fill = !sky && (pc.flags & 256) != 0 && (pixel.x + pixel.y + pc.turn & 1) == 0 && pixel.x > 0 && pixel.x < pc.width - 1;        // every second one gets no ray but what is between its neighbours
                 if (!sky) { hole = true; s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT); }
+#endif
             }
         }
     }
@@ -142,6 +159,13 @@ void main() {
     bool not_yet = !hole && (s.y & (POOR | UNLIT)) != 0u, ray = false;
     uint how = 0u;
     if (fill) mine_fill[atomicAdd(fills, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | across << 21;
+#ifdef KOSMOS
+    else if (spread) {                                                          // the grid gets its rays whatever else there is to do, the pixels between are filled from it
+        atomicAdd(holes, 1u);
+        if (on_grid(pixel)) mine_must[atomicAdd(must, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | 11u << 22;
+        else mine_fill[atomicAdd(fills, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | 1u << 22;
+    }
+#endif
     else if (hole) {
         atomicAdd(holes, 1u);
         ray = dice < uint(pc.holes);
@@ -187,8 +211,8 @@ void main() {
             if ((k & 15u) == 0u) atomicAdd(control.thick_x, 1u);
         }
         if (many > 0u && atomicAdd(control.load, load) > uint(pc.room)) many = 0u;       // too much for this picture: these pixels wait for the next one
-        first = many > 0u ? atomicAdd(control.rays, many) : 0u;
-        uint from = first + 63u >> 6, to = first + many + 63u >> 6;
+        first = NEW_RAYS > 0u ? atomicAdd(control.rays, NEW_RAYS) : 0u;
+        uint from = first + 63u >> 6, to = first + NEW_RAYS + 63u >> 6;
         if (to > from) atomicAdd(control.ray_x, to - from);
         if (fills > 0u) {
             first_fill = atomicAdd(control.fills, fills);
@@ -203,6 +227,9 @@ void main() {
     }
     barrier();
     if (me < many) list[first + me] = mine[me];
+#ifdef KOSMOS
+    if (me < must) list[first + many + me] = mine_must[me];
+#endif
     if (me < fills) list[AT_SUN - 1u - first_fill - me] = mine_fill[me];
     seen[pc.at_now + place(pixel)] = s;
 }

@@ -99,6 +99,7 @@ void main() {
         control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = 0u;
         control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = 1u;
         control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = 0u;
+        control.late_x = control.lates = control.again = control.late_most = 0u; control.late_y = control.late_z = 1u;
         control.nodes_full = 0u;
         // The eye opens in the dark, slowly.
         float light = state.dark > 0u ? float(state.bright) / 64.0 / float(state.dark) : 1.0, wide = uintBitsToFloat(state.light.w), wish_wide = clamp(pow(0.7 / max(light, 0.0005), 0.9), 1.0, 60.0);
@@ -142,9 +143,10 @@ void main() {
         control.make_x = min(n, 1024u); control.make_y = (n + 1023u) / 1024u; control.make_z = 1u;
         control.asked = control.late = 0u;
         uint at = 512u + uint(pc.turn & 7) * 16u;                               // the last eight pictures
-        told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
+        uint second = min(control.lates, control.late_most), again = control.again + 63u >> 6;
+        told[at] = control.rays + second + again; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
         told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;
         told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing;
-        told[at + 12u] = control.fills; told[at + 13u] = state.forgotten; told[at + 14u] = min(state.light_jobs, 9216u); told[at + 15u] = state.redone;
+        told[at + 12u] = control.fills; told[at + 13u] = min(second + 3u >> 2, 65535u) | min(again + 3u >> 2, 65535u) << 16; told[at + 14u] = min(state.light_jobs, 9216u); told[at + 15u] = state.redone;
     }
 }

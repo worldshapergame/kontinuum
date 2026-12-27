@@ -30,8 +30,11 @@ fn settle_down(most: i64) -> i64 {
     return -1;
 }
 fn save(name: const u8[:]) {
+    var told: u32[>..] = [];                 // the picture lies on the numbers of the last eight pictures for a moment, and the control still needs those
+    for i in 128 { told.push(phone::word(phone::TOLD, 512 + i)); }
     if phone::begin() { phone::copy_picture(false, phone::TOLD); phone::end(); }
     phone::save(phone::TOLD, rays::world.room as i64 * 4, str(name, ".rgba"));
+    for w, i in told { phone::set_word(phone::TOLD, 512 + i, w); }
 }
 
 // The newest picture against the exact rule on the processor, pixel by pixel for a part of the pixels: per cent where the stone is not where it should be.
@@ -233,14 +236,14 @@ fn replay(kind: i64, seconds: f64, clock: f64, software: bool) -> i32 {
     for i in many {
         if counts.len >= 4 { let n = counts.len - 3; kosmos::learned(h, cost[n * 7..n * 7 + 7], rays::world.turn - 3, pixels[n], rooms[n]); }
         hold::extra = hand::needs(h.node);
-        let s = hold::choose(h);
         move_on(kind, i / 120.0);
         kosmos::keep_out();
+        let s = kosmos::plan(h);
         let c = one(s, i == 0);
         let turn = (rays::world.turn - 1) & 7;
         let jobs = phone::word(phone::TOLD, 512 + turn * 16 + 14) as f64; let again = phone::word(phone::TOLD, 512 + turn * 16 + 15) as f64;
         let n = rays::world.pixels as f64;
-        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 390 * ns, (c.rays * (137.0 + hold::RAY_NS) + c.fills * hold::FILL_NS) * ns, 0.03 + (c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];
+        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 390 * ns, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * ns, 0.03 + (c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];
         var sum = 0.0;
         for x in ms { sum += x; cost.push(x); }
         counts.push(c); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
@@ -260,6 +263,121 @@ fn replay(kind: i64, seconds: f64, clock: f64, software: bool) -> i32 {
     if rays::world.unsure { text.append(" (the yardstick is not complete)"); }
     print(text);
     return if m.guess > 5 || m.far_shape > 6 { 1 } else { 0 };
+}
+
+// ── Sky and stone ───────────────────────────────────────────────────────────────────────
+
+// Ways to swipe and to run, for `skyline`. A finger that goes over the whole screen turns the head by 190 degrees, so a quick swipe is 300 to 600 degrees a second: up to a fifth of the
+// picture is new each time. Until 0.2.0 the fastest turn in the tests was 90, and what a phone showed was not seen here.
+// size: metres above the ground. pitch: where it looks at first, radians. right, up: degrees a second while the finger moves. run: how often its own height in a second. zoom: doublings in a second.
+struct Swipe { name: u8[..40], size: f64, pitch: f64, right: f64, up: f64, run: f64, zoom: f64 }
+fn swipes() -> Swipe[17] {
+    [Swipe { "turning 90 degrees a second", 1.7, -0.1, 90, 0, 0, 0 }, Swipe { "a swipe to the side, 300", 1.7, -0.1, 300, 0, 0, 0 }, Swipe { "a hard swipe to the side, 600", 1.7, -0.1, 600, 0, 0, 0 },
+     Swipe { "up from the ground, 300", 1.7, -0.9, 0, 300, 0, 0 }, Swipe { "across, 300 and 150", 1.7, -0.5, 300, 150, 0, 0 }, Swipe { "the view 1 cm wide, across", 0.01, -0.4, 300, 150, 0, 0 },
+     Swipe { "10^-6 m, across", 1e-6, -0.4, 300, 150, 0, 0 }, Swipe { "10^-15 m, across", 1e-15, -0.4, 300, 150, 0, 0 }, Swipe { "300 m, across", 300, -0.4, 300, 150, 0, 0 },
+     Swipe { "20 km, across", 20000, -0.4, 300, 150, 0, 0 }, Swipe { "sprint, 8 m/s", 1.7, -0.1, 0, 0, 5, 0 }, Swipe { "running, 60 m/s, and turning", 1.7, -0.1, 90, 0, 36, 0 },
+     Swipe { "zooming out at full speed", 1.7, -0.15, 0, 0, 0, 6 }, Swipe { "zooming in at full speed", 100, -0.15, 0, 0, 0, -6 }, Swipe { "round the planet, fast", 1.5e6, 0, 300, 100, 0, 0 },
+     Swipe { "between grooves and ridges", 1.7, -0.5, 300, 150, 0, 0 }, Swipe { "standing still after a swipe", 1.7, -0.5, 300, 150, 0, 0 }]
+}
+// Does the exact rule say that there is sky at this place of the newest picture?
+fn sky_at(x: f64, y: f64) -> bool {
+    let w = &rays::world;
+    let d = rays::unit(kosmos::you.ahead + kosmos::you.right * ((x - w.width / 2.0) * w.size) - kosmos::you.up * ((y - w.height / 2.0) * w.size));
+    let list = far::list(d);
+    return far::trace(kosmos::DRAWN, list, w.size, 1e30, 2147483647) < 0;
+}
+// The newest picture: how many of the pixels it looked at are stone and should be sky, and the other way round, in all of it and in the top eighth. An edge may be off by a pixel.
+struct Mixed { many: f64 = 0, stone: f64 = 0, sky: f64 = 0, top: f64 = 0, top_stone: f64 = 0, top_sky: f64 = 0, copied: f64 = 0, poor: f64 = 0, empty: f64 = 0 }
+var map: u8[>..];                           // of the last look, for a person who wants to know where: . sky, # stone, o stone in the sky, X sky in the stone
+fn mixed_up(step: i32) -> Mixed {
+    map.clear();
+    let w = &rays::world;
+    var m = Mixed { .. };
+    var p = rays::push(w.eye, w.eye);
+    p.at_now = w.places[1 - w.slot]; p.lead_x = step;
+    guard phone::begin() else { return m; }
+    phone::run(kosmos::pipes.peek, p, (w.width / step + 8) / 8, (w.height / step + 8) / 8);
+    guard phone::end() else { return m; }
+    let across = (w.width + step - 1) / step;
+    for y in w.height / step { for x in w.width / step {
+        let look = phone::word(phone::TOLD, 1024 + 2 * (y * across + x) + 1);
+        let empty = (look >> 30 & 1) != 0;
+        let px = x * step + step / 2 + 0.5; let py = y * step + step / 2 + 0.5;
+        let top = y * step < w.height / 8;
+        m.many += 1; if top { m.top += 1; }
+        let right = sky_at(px, py);
+        if right { m.empty += 1; }
+        if x == 0 { map.push('\n'); }
+        map.push(if right { if empty { '.' } else { 'o' } } else if empty { 'X' } else { '#' });
+        if right == empty { continue; }
+        if sky_at(px + 1, py) != right || sky_at(px - 1, py) != right || sky_at(px, py + 1) != right || sky_at(px, py - 1) != right { continue; }
+        if empty { m.sky += 1; if top { m.top_sky += 1; } } else { m.stone += 1; if top { m.top_stone += 1; } }
+        if (look >> 29 & 1) != 0 { m.copied += 1; } else if (look >> 28 & 1) != 0 { m.poor += 1; }
+    } }
+    return m;
+}
+fn skyline(kind: i64, clock: f64) -> i32 {
+    far::trace_steps(6000);
+    let list = swipes(); let way = list[kind];
+    start_at(way.size, way.pitch);
+    kosmos::forget_all = true;
+    if kind == 15 {                         // some strokes on the skyline, and some before the feet
+        kept::begin(); settle_down(100);
+        for s in 6 {
+            hand::wanted = if s % 2 == 0 { hand::ADD } else { hand::CARVE };
+            for i in 13 { let u = i / 12.0; one_with(i < 12, 0.1 + 0.8 * u, 0.3 + 0.09 * s + 0.05 * sin(u * 6 + s), false); }
+        }
+        while kosmos::has_work() { rest(1); }
+    }
+    settle_down(100);
+    var h = hold::Hold { .. };
+    rays::set_size(hold::usual_size());
+    let ns = 0.000001 * 569344.0 / rays::world.room / clock;
+    var cost: f64[>..] = []; var pixels: f64[>..] = []; var rooms: f64[>..] = []; var sums: f64[>..] = [];
+    var all = Mixed { .. }; var worst = 0.0; var worst_top = 0.0; var late = 0.0; var width = 0.0; var looked = 0.0; var second = 0.0; var longer = 0.0;
+    let warm = 40; let many = 40 + (if kind == 16 { 60 } else { 108 });
+    let rad = PI / 180 / 120;
+    for i in many {
+        if i >= 4 { let n = i - 3; kosmos::learned(h, cost[n * 7..n * 7 + 7], rays::world.turn - 3, pixels[n], rooms[n]); }
+        hold::extra = hand::needs(h.node);
+        let k = i - warm;                    // first the control learns the prices, looking around slowly
+        let on = k >= 0 && k % 36 < 24;      // the finger: 0.2 s on the way, 0.1 s back to where it began
+        if k < 0 { kosmos::turn_head(0.0029, 0); }
+        else if kind == 14 { if on { let near = kosmos::two(min(kosmos::you.size - kosmos::RADIUS_LOG, 0)); kosmos::go_round(way.right * rad * near, way.up * rad * near); } }
+        else if on && (kind != 16 || k < 24) { kosmos::turn_head(way.right * rad, way.up * rad * (if k < 72 { 1 } else { -1 })); }
+        if k >= 0 && way.run > 0 { kosmos::glide(kosmos::you.ahead, kosmos::log2_(way.run / 120) + kosmos::you.size); }
+        if k >= 0 && way.zoom != 0 { kosmos::zoom(0.5, 0.5, way.zoom / 120); }
+        kosmos::keep_out();
+        let s = kosmos::plan(h);
+        let c = one(s, i == 0);
+        let turn = (rays::world.turn - 1) & 7;
+        let jobs = phone::word(phone::TOLD, 512 + turn * 16 + 14) as f64; let again = phone::word(phone::TOLD, 512 + turn * 16 + 15) as f64;
+        let n = rays::world.pixels as f64;
+        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 390 * ns, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * ns, 0.03 + (c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];
+        var sum = 0.0;
+        for x in ms { sum += x; cost.push(x); }
+        pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
+        if k < 0 { continue; }
+        sums.push(sum); width += rays::world.width; if sum > 8.333 { late += 1; }
+        second += 100 * c.late / n; longer += 100 * c.longer / n;
+        if (debug || clock > 1) && (sum > 8.333 || k < 6) { print("    late ", k, " ms ", sum, " ", ms, " ", c, " width ", rays::world.width, " share ", s, " coming ", hold::coming, " HOLD ", h); }
+        if k % 6 == 5 && (kind != 16 || k > 24) {
+            let m = mixed_up(5);
+            let bad = 100 * (m.stone + m.sky) / m.many; let bad_top = 100 * (m.top_stone + m.top_sky) / max(m.top, 1);
+            if debug || clock > 1 { print("    picture ", k, ": stone in the sky ", 100 * m.stone / m.many, " %, sky in the stone ", 100 * m.sky / m.many, " %, top ", bad_top, " %, copied ", m.copied, " poor ", m.poor, " of ", m.stone + m.sky, " ms ", sum, " ", c, " width ", rays::world.width, " share ", s, " HOLD ", h); if bad > 0.7 { print(map); } }
+            worst = max(worst, bad); worst_top = max(worst_top, bad_top); looked += 1;
+            all.many += m.many; all.stone += m.stone; all.sky += m.sky; all.top += m.top; all.top_stone += m.top_stone; all.top_sky += m.top_sky; all.copied += m.copied; all.poor += m.poor; all.empty += m.empty;
+            if k == 17 || k == 53 || k == 95 { save(str("sky", kind, "_", k, "_w", rays::world.width)); }
+        }
+    }
+    let n = max(all.many, 1) / 100; let t = max(all.top, 1) / 100; let b = max(all.stone + all.sky, 1) / 100;
+    var text: u8[>..] = [];
+    let v = [clock, all.stone / n, all.sky / n, worst, all.top_stone / t, all.top_sky / t, worst_top, all.copied / b, all.poor / b, all.empty / n, numbers::middle(sums), numbers::at_share(sums, 0.99), 100 * late / max(sums.len, 1), width / max(sums.len, 1) * 512 / rays::world.most_width, second / max(sums.len, 1), longer / max(sums.len, 1)];
+    let names: const u8[:][16] = [": clock ", " stone in the sky % ", " sky in the stone % ", " worst % ", " | top eighth: stone in the sky % ", " sky in the stone % ", " worst % ", " | of these copied % ", " coarse % ", " | sky in all % ", " ms ", " slowest ", " late % ", " width ", " | rays of the second round % ", " longer ways % "];
+    text.append(way.name);
+    for x, j in v { text.append(names[j]); numbers::put(text, x, 2); }
+    print(text);
+    return if (all.stone + all.sky) / n > 0.4 || worst > 2 { 1 } else { 0 };
 }
 
 // ── The hand and the file ───────────────────────────────────────────────────────────────
@@ -384,10 +502,10 @@ fn slowly(many: i64, name: const u8[:]) {
     for i in many {
         if i >= 4 { let n = i - 3; kosmos::learned(h, cost[n * 7..n * 7 + 7], rays::world.turn - 3, pixels[n], rooms[n]); }
         hold::extra = hand::needs(h.node);
-        let s = hold::choose(h);
+        let s = kosmos::plan(h);
         let c = one(s, false);
         let n = rays::world.pixels as f64; let slow = 0.00005;
-        let ms: f64[7] = [2.0 * n * slow, 3.6 * n * slow, (c.rays * (137.0 + hold::RAY_NS) + c.fills * hold::FILL_NS) * slow, (c.suns + c.scouts) * 137.0 * slow, c.wishes * 390.0 * slow, 0.9 * n * slow, 20];
+        let ms: f64[7] = [2.0 * n * slow, 3.6 * n * slow, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * slow, (c.suns + c.scouts) * 137.0 * slow, c.wishes * 390.0 * slow, 0.9 * n * slow, 20];
         for x in ms { cost.push(x); }
         pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
         if debug { print("    ", i, ": ", c, " nodes ", phone::word(phone::CONTROL, 0), " path ", phone::word(phone::CONTROL, 20), " fine ", h.fine); }
@@ -442,13 +560,13 @@ fn long_run(minutes: i64) -> i32 {
         if t >= 13 && t < 15 { hand::wanted = hand::ADD; down = t < 14.9; x = 0.8 - 0.3 * (t - 13); y = 0.6 + 0.08 * cos(4 * t); }
         if down { hand::did(if hand::busy { hand::MOVED } else { hand::DOWN }, x, y); } else if hand::busy { hand::did(hand::UP, x, y); }
         hold::extra = hand::needs(h.node);
-        let s = hold::choose(h);
         if t < 3 { move_on(0, t); }
         else if t < 5 { move_on(1, t); }
         else if t < 9 { kosmos::zoom(0.45, 0.6, clamp((deep_in[round % 8] - kosmos::you.size) / max(9 - t, 0.1), -10, 10) * dt); }
         else if t >= 11 && t < 13 { kosmos::glide(kosmos::you.ahead, kosmos::log2_(2 * dt) + kosmos::you.size); }
         else if t >= 15 { kosmos::zoom(0.5, 0.5, clamp((far_out[(round + 1) % 8] - kosmos::you.size) / max(20 - t, 0.1), -10, 10) * dt); }
         kosmos::keep_out();
+        let s = kosmos::plan(h);
         kosmos::aim();
         hand::step();
         if !phone::begin() { return 1; }
@@ -460,7 +578,7 @@ fn long_run(minutes: i64) -> i32 {
         let c = rays::count_of(rays::world.turn - 1);
         let turn = (rays::world.turn - 1) & 7;
         let jobs = phone::word(phone::TOLD, 512 + turn * 16 + 14) as f64; let again = phone::word(phone::TOLD, 512 + turn * 16 + 15) as f64;
-        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 0.4 * 390 * ns, (c.rays * (137.0 + hold::RAY_NS) + c.fills * hold::FILL_NS) * ns, 0.03 + (c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];      // the brush: 7 times as many nodes on the phone, and not 16 times
+        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 0.4 * 390 * ns, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * ns, 0.03 + (c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];      // the brush: 7 times as many nodes on the phone, and not 16 times
         var sum = 0.0;
         for v, j in ms { sum += v; if cost.len < 56 { cost.push(v); } else { cost[i % 8 * 7 + j] = v; } }
         sums.push(sum); if sum > 8.333 { late += 1; }
@@ -546,10 +664,11 @@ fn light_in_grooves() -> i32 {
 // Pictures at many sizes, from the ground to space and into the deep, each traced from nothing and compared with the exact rule.
 export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
     var text: u8[>..] = [];
-    if only >= 70 && only < 80 { kosmos::times = 2; }                             // in very small pictures one group of rays is a large part of the work, and that would make some of them late
+    if only >= 70 && only < 100 { kosmos::times = 2; }                             // in very small pictures one group of rays is a large part of the work, and that would make some of them late
     if !phone::gpu_open() || !kosmos::open(software) { phone::trouble(text); print(text); return 1; }
     phone::gpu_about(text); print(text);
     var wrong: i32 = 0;
+    if only >= 80 && only < 100 { wrong = skyline(only - 80, if clock == 0 { 1.0 } else { clock }); text.clear(); phone::trouble(text); if text.len > 0 { print("WRONG: ", text); wrong += 1; } return wrong; }
     if only >= 100 { return replay(only / 100 - 1, (only % 100) / 10.0, clock, software); }
     if only >= 70 { return long_run(if only == 70 { 10 } else { only - 70 }); }
     if only >= 60 { return opens(only); }

@@ -15,6 +15,14 @@ float chance(uvec3 c, int i) {
 }
 float power(int e) { return exp2(clamp(float(e), -100.0, 100.0)); }              // larger than any place that matters here, but never endless
 float scaled(float v, int e) { return clamp(v * exp2(clamp(float(e / 2), -62.0, 62.0)) * exp2(clamp(float(e - e / 2), -62.0, 62.0)), -1e30, 1e30); }
+// Does a ray from the eye meet the sun itself? The tree has a box around it, and that is far too large while the sun is not in it finely yet. more: so far beside it counts, too (radians).
+bool on_sun(vec3 d, float more) {
+    float far_off = length(EYE.sun.xyz), round = RULE.bodies[1].ends.z;
+    if (!(far_off > 0.0) || !(round > 0.0)) return false;
+    float wide = exp2(clamp(-log2(round) - float(RULE.bodies[1].powers.z + EYE.low) - log2(far_off) - EYE.sun.w, -60.0, 0.0));         // its radius over its distance
+    vec3 s = EYE.sun.xyz / far_off;
+    return dot(d, s) > 0.0 && length(cross(d, s)) < wide + more;
+}
 vec3 soft(vec3 f) { return f * f * (3.0 - 2.0 * f); }
 
 // The corner of the grid of a wave that is 2^k units long (k counts from frame f), below place p, and how far p is inside. p1, p2: the same place one and two frames up.

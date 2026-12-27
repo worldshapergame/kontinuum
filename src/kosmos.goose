@@ -215,6 +215,7 @@ var forget_all: bool = true;                // the tree is empty: make a new one
 var waking: i32 = 0;                        // so many pictures more in which the stone around the eye is made at once, from the largest cells down
 var light_takes: f64 = 0;                   // ms that these rays take now
 var light_share: f64 = 1;                   // how many of the wished light rays that bounce are sent
+let LATE_AT = 216;                          // where late_x is in CONTROL
 let LIGHT_AT = 48 + 49 * 16 + 80 + 16;       // where their groups are counted in `State`
 var changes: i32 = 0;                       // places that change with the next picture
 let ROUNDS: i32 = 11; let MOST_ROUNDS: i32 = 48;          // sizes of stone that the brush may change in one picture
@@ -307,17 +308,35 @@ fn light_jobs(turn: i32) -> f64 { return phone::word(phone::TOLD, 512 + (turn & 
 fn learned(h: hold::Hold&, ms: const f64[:], turn: i32, pixels: f64, room: f64) {
     let jobs = light_jobs(turn);
     var c = rays::count_of(turn);
-    c.load += (2 * jobs) as i64;
+    c.load = (hold::RAY * c.rays + c.suns + c.scouts + 2 * jobs) as i64;           // everything that was really done, and not what was planned
     var parts: f64[7] = [0; 7];
     for x, i in ms { parts[i] = x; }
+    hold::came = came[(turn & 7) as i64]; hold::between = asked_rule[(turn & 7) as i64];
     let again = phone::word(phone::TOLD, 512 + (turn & 7) as i64 * 16 + 15) as f64;       // what the brush took is no work for pixels: it comes and goes
     parts[1] = max(ms[1] - again * h.node, 0.5 * ms[1]);
     redone = max(again, redone * 0.95);
     hold::learned(h, parts[..], c, pixels, room);
     if h.node > 0 { at_most = clamp(0.7 * (hold::goal - h.last - pixels * h.pixel - 0.25 * hold::goal) / h.node, 1000, 8000); }     // the last round has most of them, 70 %. A quarter of the time stays for rays and other nodes
     light_takes = max(2 * jobs * h.ray, light_takes * 0.8);                          // in one picture there can be twice as many as in the next
-    let wished = jobs / max(light_share, 0.01);
+    let wished = jobs / max(light_sent[(turn & 7) as i64], 0.01);
     light_share = clamp(FOR_LIGHT * hold::goal / max(2 * wished * h.ray, 0.000001), 0.1, 1);
+    hold::lights = 2 * wished * light_share;
+}
+
+// How much the next picture may do. To be asked when the eye has moved already: how much of the picture a turn makes new is known before it is drawn, and then the rays for that are in the plan.
+// Up to 0.2.0 the control learned of a turn three pictures later.
+var came: f64[8]; var asked_rule: f64[8]; var light_sent: f64[8]; var hurry: f64 = 1;
+fn plan(h: hold::Hold&) -> rays::Share {
+    let e = eyes[rays::world.eye];
+    let deep = max(rays::dot(e.ahead, you.ahead), 0.1);
+    let x = abs(rays::dot(e.right, you.ahead)) / deep / max(e.size * e.width, 1e-9); let y = abs(rays::dot(e.up, you.ahead)) / deep / max(e.size * e.height, 1e-9);
+    hold::coming = 1 - (1 - min(x, 1)) * (1 - min(y, 1));
+    if !(hold::coming > 0.001) { hold::coming = 0; }
+    came[(rays::world.turn & 7) as i64] = hold::coming;
+    let s = hold::choose(h);
+    asked_rule[(rays::world.turn & 7) as i64] = s.between / 65536.0;
+    hurry = if s.between < 65536 { 0.25 } else { 1.0 };                           // the bounced light can wait while the eye turns fast
+    return s;
 }
 
 // Puts the eye above the ground of a new kosmos.
@@ -407,7 +426,7 @@ fn picture(share: rays::Share, fresh: bool) {
     p.holes = share.holes; p.poor = share.poor; p.check = share.check; p.check_at = w.check_at; p.wishes = share.wishes; p.fine = share.fine as f32;
     p.room = if share.room > 0 { share.room } else { 2 * w.room };
     p.shift_x = rays::shift_x; p.shift_y = rays::shift_y;
-    p.flags = (if fresh { 8 + 16 } else { 8 }) + (if forget_all { 1 } else { 0 }) + (if share.half { 256 } else { 0 });
+    p.flags = (if fresh { 8 + 16 } else { 8 }) + (if forget_all { 1 } else { 0 });
     if forget_all { phone::fill(phone::NODES, 0, 0); phone::fill(phone::LIGHT, 0, 0); phone::then(); }
     phone::stamp();
     phone::fill(phone::BLOCKS, 0x7fffffff, w.pixels); phone::then();
@@ -436,10 +455,14 @@ fn picture(share: rays::Share, fresh: bool) {
     phone::run(q.beyond, p, 1, 1);
     phone::run_counted(q.thick, p, phone::CONTROL, 160); phone::then();
     phone::run_counted(q.ray, p, phone::CONTROL, 32); phone::then();
-    phone::run_counted(q.fill, p, phone::CONTROL, rays::FILL_AT); phone::then(); phone::stamp();
+    var b = p;
+    b.lead_x = share.between; b.lead_y = min(share.late, w.room / 4);            // more would reach into the list of light rays
+    phone::run_counted(q.fill, b, phone::CONTROL, rays::FILL_AT); phone::then();
+    b.lead_x = share.purse; b.flags += 512; // and the rays of the second round: where stone and sky meet in a new place
+    phone::run_counted(q.ray, b, phone::CONTROL, LATE_AT); phone::then(); phone::stamp();
     phone::run_counted(q.sun, p, phone::CONTROL, 48); phone::then();
     var l = p;
-    l.reach = light_share as f32;
+    l.reach = (light_share * hurry) as f32; light_sent[(w.turn & 7) as i64] = light_share * hurry;
     phone::run(q.light, l, (w.width / 8 + 7) / 8, (w.height / 8 + 7) / 8); phone::then();
     phone::run_counted(q.bounce, l, phone::LARGE, LIGHT_AT); phone::then(); phone::stamp();
     var m = p;

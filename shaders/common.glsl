@@ -53,6 +53,11 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
     uint lent, late, make_first, make_most;                                     // lent: pixels with the light of a neighbour. late: wishes that can wait, in the second part
     uint fill_x, fill_y, fill_z, fills;                                         // groups for fill.comp, and entries at the end of the first list, backwards
     uint scouts, scouts_missing;                                                // rays that looked ahead (scout.comp), and how many of them met missing detail
+#ifdef KOSMOS
+    uint late_x, late_y, late_z, lates;                                         // groups for the second round of ray.comp, and entries at the end of the second list, backwards: pixels where stone and sky meet
+    uint late_most;                                                             // so many of them are done at most
+    uint again;                                                                 // what rays took that had to go on because they had only come near to the stone, in 64ths of a ray
+#endif
 } control;
 layout(std430, binding = 3) WISH_W buffer Wishes { uvec4 wish[]; };                  // xyz: a place inside the cell, w: pack_node
 #ifdef KOSMOS
@@ -171,6 +176,10 @@ vec3 carry(Camera c, ivec2 old, uint where) {                                   
     vec4 p = vec4((vec2(old) + inside_of(where)) * z, z, 1.0);
     return vec3(dot(c.move[0], p), dot(c.move[1], p), dot(c.move[2], p));
 }
+#ifdef KOSMOS
+// In a new place every fourth pixel in both directions gets a ray at once, and so do the last ones at the edge. fill.comp works out the others between them.
+bool on_grid(ivec2 p) { return ((p.x & 3) == 0 || p.x == pc.width - 1) && ((p.y & 3) == 0 || p.y == pc.height - 1); }
+#endif
 uint mixed(uvec3 v) {
     uint h = v.x * 0x8da6b343u ^ v.y * 0xd8163841u ^ v.z * 0xcb1ab31fu;
     h ^= h >> 15; h *= 0x2c1b3c6du; h ^= h >> 13;

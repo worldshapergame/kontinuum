@@ -194,7 +194,7 @@ fn show() -> bool {
 // 1: something did not work, `phone::trouble` says what. 2: the person left.
 fn run(version: const u8[:]) -> i32 {
     let how = played(version);
-    hold::smallest = 12; hold::extra = 0;    // as the check and walk mode want it
+    hold::smallest = 12; hold::extra = 0; hold::coming = 0;    // as the check and walk mode want it
     return how;
 }
 fn played(version: const u8[:]) -> i32 {
@@ -235,11 +235,11 @@ fn played(version: const u8[:]) -> i32 {
         if back > 0 { hand::taking = min(hand::taking + back, far::strokes()); }
         loop { var x = 0.0; var y = 0.0; let what = finger(x, y); if what == 0 { break; } hand::did(what, x, y); }
         hold::extra = hand::needs(h.node);
-        let s = hold::choose(h);
         let dt = clamp(floor((phone::now() - start - t) * 120 + 0.5), 1, 12) / 120;
         t += dt;
         if phone::now() - start - t > 0.2 { t = phone::now() - start; }          // it stood still for a while: do not run after the lost time
         move(dt);
+        let s = kosmos::plan(h);
         kosmos::aim();
         let done = hand::step();
         let i = (rays::world.turn & 7) as i64;

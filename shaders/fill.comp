@@ -16,12 +16,90 @@
 #endif
 layout(local_size_x = 64) in;
 shared uint many, first, mine[64];
+#ifdef KOSMOS
+shared uint lates, first_late, mine_late[64];
+
+// A pixel of a new place, between four rays of the grid that settle.comp made. All four see stone, and it is one piece: the rule says what is here. All four see the sky, and those around them
+// do, too: sky. Where stone and sky meet, no guess is good enough: a ray of its own, still in this picture.
+void spread(ivec2 pixel) {
+    ivec2 size = ivec2(pc.width, pc.height), low = pixel & ~3, high = min(low + 4, size - 1);
+    vec2 u = vec2(pixel - low) / vec2(high - low);
+    int i = pc.at_now + place(pixel), close = int(u.x >= 0.5) + 2 * int(u.y >= 0.5);         // the nearest of them
+    uvec2 k[4];
+    uint one = 0u, both = ~0u;
+    for (int j = 0; j < 4; j++) { k[j] = seen[pc.at_now + place(ivec2((j & 1) != 0 ? high.x : low.x, (j & 2) != 0 ? high.y : low.y))]; one |= k[j].y; both &= k[j].y; }
+    bool ray = (one & EMPTY) != 0u;
+    if ((both & EMPTY) != 0u) {
+        ray = false;
+        if (uintBitsToFloat(list[AT_START + uint((pixel.y >> 3) * (pc.width >> 3) + (pixel.x >> 3))]) < 1e29) for (int j = 0; j < 8 && !ray; j++) {        // the thick rays met something: is a hill beside it?
+            ivec2 p = j < 4 ? ivec2((j & 1) != 0 ? high.x : low.x, (j & 2) != 0 ? high.y + 4 : low.y - 4) : ivec2((j & 2) != 0 ? high.x + 4 : low.x - 4, (j & 1) != 0 ? high.y : low.y);
+            if (all(greaterThanEqual(p, ivec2(0))) && all(lessThan(p, size))) ray = (seen[pc.at_now + place(p)].y & EMPTY) == 0u;
+        }
+        vec3 d = along(cameras[pc.now], vec2(pixel) + 0.5);
+        if (!ray && !on_sun(normalize(d), 2.0 * cameras[pc.now].ahead.w)) { seen[i] = uvec2(0u, EMPTY); return; }         // a small sun may stand between the four
+        ray = true;
+    }
+    // Which light: that of the nearest one that is turned to the sun at all.
+    vec3 sun = vec3(pc.a, pc.b, pc.c), n = vec3(0.0);
+    vec4 part = vec4((1.0 - u.x) * (1.0 - u.y), u.x * (1.0 - u.y), (1.0 - u.x) * u.y, u.x * u.y);
+    uint light = LIT | UNLIT;
+    float best = 0.0, near = 1e30, far = 0.0, flat_ = 0.0;
+    for (int j = 0; j < 4; j++) if ((k[j].y & EMPTY) == 0u) {
+        vec3 m = direction(k[j].y);
+        float z = deep_of(k[j].x), w = part[j];
+        n += m * w; flat_ += w / z; near = min(near, z); far = max(far, z);
+        if (w > best && dot(m, sun) > 0.0) { best = w; light = k[j].y & (LIT | UNLIT); }
+        if ((k[j].y >> 22 & 7u) == SUN) ray = true;
+    }
+    light |= LENT;
+    if (far >= 0.9 * FARTHEST) ray = true;
+    bool apart = far > 1.7 * near, budget = (mixed(uvec3(pixel, pc.turn)) & 0xffffu) < uint(pc.holes);
+    Camera c = cameras[pc.now];
+    vec3 d = along(c, vec2(pixel) + 0.5);
+    float len = length(d);
+    uvec2 s = k[close];
+    if (!ray && !apart) {
+        float t = len / flat_, off = 0.0;
+        uint look = pack_look(normalize(n), k[close].y >> 22 & 7u);
+        bool sure = false;
+        if ((mixed(uvec3(low, pc.turn + 7)) & 0xffffu) < uint(pc.lead_x)) {
+            int f = 0;
+            for (int go = 0; go < 8 && t > 536870912.0; go++) { t *= 1.0 / 65536.0; f++; }
+            float before = t;
+            uint found = on_ground(f, d / len, t, t * near / (1.3 * far), t * 1.3 * far / near, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, false, 0.0, off);
+            if (off < 0.6 && dot(direction(found), d) < 0.0) { look = found; sure = off < 0.25; }
+            else { t = before; apart = true; }                                  // the stone is not where it should be: one hill before the other
+            t *= exp2(16.0 * float(f));
+        }
+        if (dot(direction(look), sun) <= 0.0) light = 0u;
+        s = uvec2(pack_where(t / len, vec2(0.5)), look & 0x1ffffffu | light | (sure ? 0u : POOR));       // the rule is right even where the tree is not ready yet
+    } else {                                                                    // until its ray was there, and that is nearly always still in this picture: what most of the four see
+        float sky = 0.0, most = 0.0;
+        for (int j = 0; j < 4; j++) if ((k[j].y & EMPTY) != 0u) sky += part[j]; else if (part[j] >= most) { most = part[j]; s = k[j]; }
+        s = sky > 0.5 ? uvec2(0u, EMPTY | light) : uvec2(pack_where(deep_of(s.x), vec2(0.5)), s.y & ~(LIT | UNLIT) | light | POOR);
+    }
+    if (ray || apart && budget) {
+        s.y |= GUESS;                                                           // if there is no room on the list, the next picture finds it as new as this one
+        mine_late[atomicAdd(lates, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | 1u << 23 | ((k[close].y & EMPTY) != 0u ? 1u << 22 : 0u);
+    }
+    seen[i] = s;
+}
+#endif
 
 void main() {
     uint job = gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
     if (me == 0u) many = 0u;
+#ifdef KOSMOS
+    if (me == 0u) lates = 0u;
+#endif
     barrier();
+#ifdef KOSMOS
+    bool between = job < control.fills && (list[AT_SUN - 1u - job] >> 22 & 1u) != 0u;
+    if (between) { uint e = list[AT_SUN - 1u - job]; spread(ivec2(e & 1023u, e >> 10 & 2047u)); }
+    if (job < control.fills && !between) {
+#else
     if (job < control.fills) {
+#endif
         uint e = list[AT_SUN - 1u - job];
         ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u), side = (e >> 21 & 1u) != 0u ? ivec2(0, 1) : ivec2(1, 0);
         int i = pc.at_now + place(pixel);
@@ -42,7 +120,9 @@ void main() {
 #ifdef KOSMOS
                 int f = 0;
                 for (int go = 0; go < 8 && t > 536870912.0; go++) { t *= 1.0 / 65536.0; f++; }                       // in the frame that a ray would use there (walk.glsl)
-                uint look = on_ground(f, d, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, off);
+                uint look;
+                if ((mixed(uvec3(pixel, pc.turn + 7)) & 0xffffu) < 32768u + uint(pc.lead_x >> 1)) look = on_ground(f, d, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, false, 0.0, off);
+                else { look = pack_look(normalize(direction(a.y) + direction(b.y) + 0.001), a.y >> 22 & 7u); off = 1.0; }          // no time: half of them are drawn between the two, and a ray looks later
                 t *= exp2(16.0 * float(f));
 #else
                 uint look = on_ground(uvec3(c.eye.xyz), pc.reach, d, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, off);
@@ -70,6 +150,17 @@ void main() {
         uint from = first + 63u >> 6, to = first + many + 63u >> 6;
         if (to > from) atomicAdd(control.sun_x, to - from);
     }
+#ifdef KOSMOS
+    if (me == 0u && lates > 0u) {
+        first_late = atomicAdd(control.lates, lates);
+        atomicMax(control.late_most, uint(pc.lead_y));
+        uint from = first_late + 63u >> 6, to = first_late + lates + 63u >> 6;
+        if (to > from) atomicAdd(control.late_x, to - from);
+    }
+#endif
     barrier();
     if (me < many) list[AT_SUN + first + me] = mine[me];
+#ifdef KOSMOS
+    if (me < lates && first_late + me < uint(pc.lead_y)) list[AT_THICK - 1u - first_late - me] = mine_late[me];
+#endif
 }

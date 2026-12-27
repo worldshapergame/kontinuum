@@ -24,6 +24,7 @@ extern fn anchor(spot: i32, low: i32) = "k_anchor";                             
 extern fn anchor_strokes() = "k_anchor_strokes";                                                    // only the newest stroke again
 extern fn field(spot: i32, n: f64[3]&) -> f64 = "k_field";                                          // so far to the next stone, in units of the anchor. Below 0: inside. n: which way is out
 extern fn trace(spot: i32, d: const f64[3]&, pixel: f64, most: f64, skip: i32) -> f64 = "k_trace";     // a ray. Below 0: nothing there. Pieces of strokes from `skip` on do not count
+extern fn trace_steps(most: i32) = "k_trace_steps";                                                 // 400 at first. After so many steps a ray gives up
 extern fn hit_lean(n: f64[3]&) = "k_hit_lean";                                                       // and which way is out there
 extern fn hit() -> i32 = "k_hit";                                                                   // what it met: 0 the planet, 1 the sun, 2 and more a stroke
 

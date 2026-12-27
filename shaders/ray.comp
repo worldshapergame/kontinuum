@@ -13,7 +13,19 @@
 #ifdef KOSMOS
 #include "kosmos/walk.glsl"
 #include "kosmos/rule.glsl"
+// All rays of the second round pay from one purse, in 64ths of a ray, counted in waves (docs/14). When hills far away come into view, the ways are suddenly six times as long, and the plan hears of it
+// only three pictures later. So when the purse is empty, those still on their way stop: they keep what fill.comp wrote there, and the next picture finds them as new again.
+#define STEP_COSTS 6u
+int steps_so_far();
+uint ways = 0u, paid = 0u, purse = ~0u;
+bool pay() {
+    uint work = ways * 27u + uint(steps_so_far()) * STEP_COSTS, more = work - paid;
+    paid = work;
+    return atomicAdd(control.again, more) + more > purse;
+}
+#define ENOUGH pay()
 #include "kosmos/ground.glsl"
+int steps_so_far() { return careful_steps; }
 #define NEAREST nearest_of(near)
 #else
 #include "walk.glsl"
@@ -22,13 +34,25 @@
 #endif
 layout(local_size_x = 64) in;
 shared uint many, first, missing, mine[64];
+#ifdef KOSMOS
+#define PARTS_MOST 4
+#define AGREES 1.2              // found farther away than this, the place is worked out once more from there
+#define ROUNDS_MOST 10          // so often one ray may go on behind stone that it only came near to. Nearly every ray needs one or two
+#endif
 
 void main() {
     uint job = gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
     if (me == 0u) many = missing = 0u;
+#ifdef KOSMOS
+    bool second = (pc.flags & 512) != 0;                                        // the second round: what fill.comp could not decide
+    barrier();
+    if (job < (second ? min(control.lates, uint(pc.lead_y)) : control.rays)) {
+        uint e = list[second ? AT_THICK - 1u - job : job];
+#else
     barrier();
     if (job < control.rays) {
         uint e = list[job];
+#endif
         ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u);
         Camera c = cameras[pc.now];
         vec3 d = along(c, vec2(pixel) + 0.5);
@@ -48,8 +72,39 @@ void main() {
         }
 #ifdef KOSMOS
         for (int k = 0; k < EYE.edits; k++) start = min(start, max(to_change(vec3(0.0), k) - 0.1 * EYE.edit[k][0].w, 0.0));        // new stone may stand before what was here
+        // The tree says where stone may be, the rule says if it is there. A cell is a box around its stone, and while things are new it is many pixels wide: up to 0.2.0 a ray that only touched
+        // the box saw stone, and so stone stood in the sky above every hill, as thick as a cell. Now such a ray goes along inside the box with care, and when there is nothing, on behind it.
         Found f = Found(SKY, 0u, false, 0, 0, 0, 0);
-        if (start < 1e29) f = walk_from_eye(d, start, size * pc.fine);
+        bool careful = false, unsure = false;
+        if (second) purse = uint(max(pc.lead_x - int(min(control.lates, uint(pc.lead_y))) * 84, 0));      // one ray each is certain, and four steps before it pays for the first time
+        float off = 0.0;
+        for (int go = 0; go < ROUNDS_MOST && start < 1e29; go++) {
+            if (go > 0) {
+                if (pay()) { unsure = off > 1.0; break; }
+                ways = uint(go);
+            }
+            f = walk_from_eye(d, start, size * pc.fine);
+            if (f.t < 1e29 && (f.look >> 22 & 7u) == SUN && (pc.flags & 16) == 0 && !on_sun(d, 0.5 * size)) f = Found(SKY, 0u, false, 0, 0, 0, 0);
+            if (f.t > 1e29 || (f.look >> 22 & 7u) == SUN) break;
+            float cell = f.shift > 30 ? 2147483648.0 : float(1u << f.shift), at = f.t;
+            bool small = cell < 8.0 * size * f.t, slow = careful || !small;
+            if (!small && (pc.flags & 16) != 0) { f.look = fine_look(EYE.at[f.f].xyz + uvec3(ivec3(floor(d * at))), f.f, f.look, f.shift, 2.0 * size * at); break; }       // the very first picture has other worries
+            uint look;
+            for (int part = 0; part < PARTS_MOST; part++) {
+                // With care it follows the ground: near the horizon it takes long to see if a ray goes over a hill. But only a part of the way at once. on_ground takes long waves for straight
+                // lines, and at three times the distance that was wrong by up to 9 pixels: the skyline stood too high in the place that had just come into view.
+                float from = at, way = slow ? min(max(128.0 * cell, 2.0 * at), 1e9) : 24.0 * cell, to = at + way;
+                look = on_ground(f.f, d, at, slow ? at : max(at - 2.0 * cell, 1.0), to, way, 2.0 * size, slow ? PASS_TRIES : RAY_TRIES, slow, 16.0 * cell, off);
+                if (!slow || (off <= ON_IT ? at < AGREES * from : at < to || off * 2.0 * size * at > 16.0 * cell)) break;
+            }
+            if (off <= ON_IT) { f.t = at; f.look = look; break; }
+            if (slow) { f.t = at; f.look = look; }
+            careful = true;
+            start = whole_way(f);                                               // the first time this cell once more, but with care. Then on behind it
+            f.missing = true;                                                   // if this was the last round, it is not sure
+            if (go == ROUNDS_MOST - 1 && off > 4.0) f.t = SKY;
+        }
+        if (ways * 27u + uint(careful_steps) * STEP_COSTS > paid) pay();
 #else
         uvec3 eye = uvec3(c.eye.xyz);
         Found f = Found(SKY, 0u, false, 0, 0, 0);
@@ -59,14 +114,6 @@ void main() {
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);
         if (f.t < 1e29) {
 #ifdef KOSMOS
-            float cell = f.shift > 30 ? 2147483648.0 : float(1u << f.shift), off;
-            if (cell < 8.0 * size * f.t && (f.look >> 22 & 7u) != SUN) {
-                uint front = f.look;
-                float at = f.t;
-                f.look = on_ground(f.f, d, f.t, max(f.t - 2.0 * cell, 1.0), f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
-                if (off > 8.0) { f.t = at; f.look = fine_look(EYE.at[f.f].xyz + uvec3(ivec3(floor(d * at))), f.f, front, f.shift, 2.0 * size * at); }       // it found nothing: then what the tree knows
-            }
-            else f.look = fine_look(EYE.at[f.f].xyz + uvec3(ivec3(floor(d * f.t))), f.f, f.look, f.shift, 2.0 * size * f.t);
             float z = whole_way(f) / len;
 #else
             float cell = float(1u << f.shift), off;
@@ -86,9 +133,15 @@ void main() {
             else
 #endif
             if (dot(direction(f.look), vec3(pc.a, pc.b, pc.c)) <= 0.0) s.y &= ~(LIT | LENT);
+#ifdef KOSMOS
+            else if ((e >> 25 & 1u) != 0u) { mine[atomicAdd(many, 1u)] = e; s.y |= UNLIT; }        // fill.comp sees by this mark that its light is on the way
+#endif
             else if (asks || fine_now) mine[atomicAdd(many, 1u)] = e;
             else if (hole || !same) s.y |= UNLIT;
         }
+#ifdef KOSMOS
+        if (!unsure)
+#endif
         seen[i] = s;
 #ifdef TELL
         atomicAdd(told[0], uint(f.steps)); atomicAdd(told[1], uint(f.reads)); atomicAdd(told[2], 1u); atomicAdd(told[3], start == 0.0 ? 1u : 0u);
