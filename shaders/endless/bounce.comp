@@ -1,0 +1,65 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: light that comes from stone. From some pixels, a ray goes out into any direction. Where it meets stone, it asks the sun, and what the stone there remembers of the
+// light around it counts, too: so light goes on from stone to stone, as often as it likes. What comes back is remembered where the ray began.
+#define MARKS
+#define PAGES_W
+#define CONTROL_W
+#define TOLD_W
+#define GLOW_ADDS
+#include "walk.glsl"
+#include "rule.glsl"
+#include "look.glsl"
+#include "glow.glsl"
+#include "colour.glsl"
+layout(local_size_x = 64) in;
+shared uint sent;
+void main() {
+    uint me = gl_LocalInvocationIndex, a = mixed(uvec3(gl_GlobalInvocationID.x, pc.turn, 77)), b = mixed(uvec3(pc.turn, gl_GlobalInvocationID.x, 78));
+    if (me == 0u) sent = 0u;
+    barrier();
+    ivec2 pixel = ivec2((a & 0xffffu) * uint(pc.width) >> 16, (a >> 16) * uint(pc.height) >> 16);
+    uvec2 s = seen[pc.at_now + place(pixel)];
+    if ((s.y & (EMPTY | GUESS)) == 0u && !is_sun(s.y) && !endless(s.x)) {
+        Camera c = cameras[pc.now];
+        vec3 d = along(c, vec2(pixel) + inside_of(s.x)), n = direction(s.y);
+        float far = log_deep_of(s.x) + float(HERE.scale.z), len = length(d);
+        int w = window_for(far + log2(len));
+        float t = exp2(far - float(16 * w));
+        vec3 at = d * t;
+        float size = c.ahead.w * t * len;
+        // Any direction, but more of those straight up: as much light comes from there as really counts.
+        float z = float(b & 0xffffu) / 32768.0 - 0.99998, turn = float(b >> 16) * (6.2831853 / 65536.0), r = sqrt(max(1.0 - z * z, 0.0));
+        vec3 way = n + vec3(r * cos(turn), r * sin(turn), z);
+        way = normalize(dot(way, way) > 1e-4 ? way : n);
+        Found f = from_stone(w, at, n, way, size, 0.12, (a & 3u) == 0u);
+        uint rays = 1u;
+        float light = 0.0;
+        if (!sky_found(f) && !is_sun(f.look)) {
+            // Where it came from, seen from the eye again, in the window where the ray ended.
+            vec3 there = at * exp2(float(16 * (w - f.w))) + way * f.t, normal = direction(f.look);
+            Blocks3 around = blocks_at(f.w, go_from(HERE.windows[f.w].eye, there + HERE.windows[f.w].part), exp2(float(f.shift)));
+            light = glow_of(pages[max(around.a, 1u)].zw).w * (around.a == 0u ? 0.0 : 1.0);
+            float slope = dot(normal, HERE.sun.xyz);
+            if (slope > 0.0) {
+                float size_there = max(size * exp2(float(16 * (w - f.w))), exp2(float(f.shift)) * 0.3);
+                Found q = from_stone(f.w, there, normal, HERE.sun.xyz, size_there, 0.05, (a & 3u) == 0u);
+                rays = 2u;
+                if (sky_found(q) || is_sun(q.look)) light += slope;
+                if (q.missing) atomicAdd(control.bounce_missing, 1u);
+            }
+            light *= stone_of(f.look);
+        }
+        if (f.missing) atomicAdd(control.bounce_missing, 1u);
+        atomicAdd(sent, rays);
+        Blocks3 here = blocks_at(w, go_from(HERE.windows[w].eye, at + HERE.windows[w].part), 5.0 * size);
+        add_glow(here.a, way, light);
+        add_glow(here.b, way, light);
+        add_glow(here.c, way, light);
+#ifdef TELL
+        atomicAdd(told[15], 1u); atomicAdd(told[16], uint(f.reads)); atomicAdd(told[17], uint(light * 1000000.0));
+#endif
+    }
+    barrier();
+    if (me == 0u && sent > 0u) atomicAdd(control.bounces, sent);
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds Stage 0 of Kontinuum, the check of the phone. Everything it needs is fetched in fixed versions (tools/pins.json).
+"""Builds Kontinuum: the endless stone (Stage 1), and the check of the phone (Stage 0). Everything it needs is fetched in fixed versions (tools/pins.json).
 
   build.py              the app for the phone: build/kontinuum-check.apk
   build.py emulator     the same app for the virtual phone of a PC (x86-64): build/kontinuum-check-emulator.apk
@@ -32,7 +32,15 @@ SHADERS = {                                    # name in the app: file and switc
     **{n: (f'{n}.comp',) for n in ('carry', 'make', 'plan', 'move', 'settle', 'fill', 'shade', 'compare', 'ground', 'peek')},
     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
+    # Stage 1, the endless stone. e_..._tell: the same, and it counts, for tests
+    **{f'e_{n}': (f'endless/{n}.comp', *how) for n, how in {'plan': (), 'tables': (), 'make': (), 'sweep': (), 'move': (), 'settle': (), 'fill': (), 'thick': (), 'ray': ('ASKS',), 'sun': ('ASKS',), 'scout': ('ASKS',),
+                                                            'bounce': (), 'glow': (), 'shade': (), 'compare': ()}.items()},
+    'e_mend': ('endless/make.comp', 'MEND'), 'e_dive': ('endless/make.comp', 'DIVE'), 'e_ray_on': ('endless/ray.comp', 'ASKS', 'GOES_ON=40'), 'e_sun_on': ('endless/sun.comp', 'ASKS', 'GOES_ON=40'), 'endless.frag': ('endless/final.frag',),
+    **{f'e_{n}_tell': (f'endless/{n}.comp', 'TELL', *how) for n, how in {'thick': (), 'ray': ('ASKS',), 'sun': ('ASKS',), 'scout': ('ASKS',), 'bounce': ()}.items()},
 }
+
+
+CPP = ['-std=c++17', '-fno-exceptions', '-fno-rtti', '-fno-threadsafe-statics', '-ffp-contract=off']       # C++ without its library: the app stays small
 
 
 class Failed(Exception):
@@ -97,7 +105,12 @@ def pc():
     out = BUILD / 'pc'
     out.mkdir(parents=True, exist_ok=True)
     include = ['-I', BUILD / 'gen', '-I', part('vulkan-headers') / 'include', '-I', ROOT / 'native']
-    run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', code, '-ldl', '-lm', '-lpthread'], 'the ray tests')
+    def one(file, *how):
+        run([*how, '-O2', '-w', *include, '-c', '-o', out / f'{file.stem}.o', file], f'the tests: {file.name}')
+        return out / f'{file.stem}.o'
+    c, cpp = ('cc', '-std=gnu11'), ('c++', *CPP)
+    parts = many([(one, ROOT / 'native/pc.c', *c), (one, ROOT / 'native/gpu.c', *c), (one, ROOT / 'native/kept.c', *c), (one, code, *c), (one, ROOT / 'native/deep.cpp', *cpp), (one, ROOT / 'native/kosmos.cpp', *cpp)])
+    run(['cc', '-o', out / 'check', *parts, '-ldl', '-lm', '-lpthread'], 'the tests')
     return out / 'check'
 
 
@@ -137,12 +150,15 @@ def libraries(abi):
     tcc, maker = source / 'third_party/tinycc', maker_parts()
     aim = [f'--target={CPU[abi]}-linux-android{LEAST}', '-fPIC', '-O2']
     pages = ['-Wl,-z,max-page-size=16384', '-Wl,--no-undefined', '-Wl,--build-id=none', '-s']
-    code = [native / f for f in ('phone.c', 'walk.c', 'hurry.c', 'gpu.c', 'make.c')]
+    code = [native / f for f in ('phone.c', 'walk.c', 'hand.c', 'hurry.c', 'gpu.c', 'kept.c', 'make.c')]
+    cpp = [native / f for f in ('deep.cpp', 'kosmos.cpp')]
+    # The numbers without end: C++, compiled on their own and then put into the same library.
+    parts = many([(compiled, out / f'{f.stem}.o', [tools / 'clang++', *aim, *CPP, '-nostdinc++', '-fvisibility=hidden', '-w', '-c', f], [f, native / 'deep.hpp', native / 'stone.hpp', native / 'gpu.h']) for f in cpp])
     of_goose = [f for f in files_in(source / 'src') if f.suffix in ('.h', '.c')]
     return dict(zip(('libkontinuum.so', 'libmaker.so', 'libgoosec.so'), many([
         (compiled, out / 'libkontinuum.so', [tools / 'clang', *aim, '-std=gnu11', '-ffp-contract=off', '-fvisibility=hidden', '-w', '-shared', '-Wl,-soname,libkontinuum.so', *pages,
-                                             '-I', gen, '-I', headers, *code, gen / 'check.c', '-landroid', '-llog', '-lm', '-ldl'],
-         [*code, native / 'gpu.h', native / 'make.h', gen / 'check.c', gen / 'check.h', gen / 'shaders.inc']),
+                                             '-I', gen, '-I', headers, *code, gen / 'check.c', *parts, '-landroid', '-llog', '-lm', '-ldl'],
+         [*code, *parts, native / 'gpu.h', native / 'make.h', gen / 'check.c', gen / 'check.h', gen / 'shaders.inc']),
         (compiled, out / 'libmaker.so', [tools / 'clang', *aim, '-std=gnu11', '-fvisibility=hidden', '-w', '-shared', '-Wl,-soname,libmaker.so', *pages, '-D_GNU_SOURCE', '-DONE_SOURCE=1',
                                          f'-DTCC_TARGET_{"ARM64" if abi == "arm64-v8a" else "X86_64"}', '-I', maker, '-I', source / 'src', '-I', tcc, native / 'maker.c', tcc / 'libtcc.c', '-lm', '-ldl'],
          [native / 'maker.c', native / 'make.h', maker / 'config.h', maker / 'jit_symbols.inc']),
@@ -226,7 +242,7 @@ def check(file, abi, version):
         raise Failed(f'the signature is not right:\n{said}')
     run([tools / 'zipalign', '-c', '-P', '16', '4', file], 'checking the alignment')
     about = run([tools / 'aapt2', 'dump', 'badging', file], 'reading the manifest')
-    for want in (f"name='{PACKAGE}'", f"versionName='{version}'", f"minSdkVersion:'{LEAST}'", f"targetSdkVersion:'{TARGET}'", f"launchable-activity: name='{PACKAGE}.CheckActivity'", f"native-code: '{abi}'"):
+    for want in (f"name='{PACKAGE}'", f"versionName='{version}'", f"minSdkVersion:'{LEAST}'", f"targetSdkVersion:'{TARGET}'", f"launchable-activity: name='{PACKAGE}.StoneActivity'", f"native-code: '{abi}'"):
         if want not in about:
             raise Failed(f'the manifest lacks {want}:\n{about}')
     if 'uses-permission' in about or 'application-isGame' in about:

@@ -1,0 +1,65 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1, for tests: is the picture right? The newest one (at_now) is compared with the same view where every pixel got its own ray from zero (at_before). As in Stage 0.
+// flags 32: tells how deep each pixel is, for a check against the rule itself.
+#define TOLD_W
+#include "stone.glsl"
+#include "colour.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+shared uint bright[4], right[4];
+float grey(uint l) {
+    if (is_sun(l)) return 1.0;
+    return (l & EMPTY) != 0u ? 0.0 : shown(vec3(2.2 * stone_of(l) * (0.05 + ((l & LIT) != 0u ? max(dot(direction(l), HERE.sun.xyz), 0.0) : 0.0)))).y;
+}
+bool fits(uvec2 s, ivec2 p) {
+    if (outside(p)) return false;
+    uvec2 r = seen[pc.at_before + place(p)];
+    if (((r.y | s.y) & EMPTY) != 0u) return ((r.y ^ s.y) & EMPTY) == 0u;
+    return abs(log_deep_of(r.x) - log_deep_of(s.x)) <= 0.045;
+}
+bool same_light(uvec2 s, ivec2 p) { return !outside(p) && ((seen[pc.at_before + place(p)].y ^ s.y) & LIT) == 0u; }
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    int i = place(pixel);
+    uint me = gl_LocalInvocationIndex;
+    if ((pc.flags & 32) != 0) {                                                 // flags 32: how deep is every pixel? The processor then asks the rule itself, with all its digits
+        uvec2 s = seen[pc.at_now + i];
+        told[1024 + pixel.y * pc.width + pixel.x] = floatBitsToUint((s.y & (EMPTY | GUESS)) != 0u || is_sun(s.y) || endless(s.x) ? (s.y & (EMPTY | GUESS)) == EMPTY ? -2.0 : -1.0 : log_deep_of(s.x));
+        return;
+    }
+    if (me < 4u) bright[me] = right[me] = 0u;
+    barrier();
+    uvec2 r = seen[pc.at_before + i], s = seen[pc.at_now + i];
+    float a = grey(s.y), b = grey(r.y);
+    uint quarter = me >> 5 << 1 | me >> 2 & 1u;                                 // patches of 4 x 4 pixels: the soft spots that 0.1.8 found while walking are that small
+    atomicAdd(bright[quarter], uint(a * 255.0 + 0.5));
+    atomicAdd(right[quarter], uint(b * 255.0 + 0.5));
+    barrier();
+    if (me == 0u) {
+        uint small = 0u;
+        for (int k = 0; k < 4; k++) small += abs(float(bright[k]) - float(right[k])) > 16.0 * 8.0 ? 1u : 0u;
+        if (small > 0u) atomicAdd(told[31], small);
+        if (abs(float(bright[0] + bright[1] + bright[2] + bright[3]) - float(right[0] + right[1] + right[2] + right[3])) > 64.0 * 8.0) atomicAdd(told[30], 1u);
+    }
+    bool shape = fits(s, pixel), light = (s.y & EMPTY) != 0u || same_light(s, pixel);
+    if (!shape) atomicAdd(told[16], 1u);
+    if (!light) atomicAdd(told[17], 1u);
+    float off = abs(a - b);
+    bool known = light;
+    for (int k = 0; k < 9; k++) {                                               // an edge may be off by one pixel
+        ivec2 p = pixel + ivec2(k % 3, k / 3) - 1;
+        shape = shape || fits(s, p);
+        light = light || same_light(s, p);
+        if (!outside(p)) { uint y = seen[pc.at_before + place(p)].y; off = min(off, abs(grey(y) - a)); known = known || ((y ^ s.y) & LIT) == 0u; }
+    }
+    if (!shape) atomicAdd(told[18], 1u);
+    if (!light) atomicAdd(told[19], 1u);
+    atomicAdd(told[20], uint(abs(a - b) * 255.0 + 0.5));
+    if ((s.y & GUESS) != 0u) atomicAdd(told[21], 1u);
+    if ((s.y & EMPTY) != 0u) atomicAdd(told[22], 1u);
+    if ((s.y & (POOR | UNLIT)) != 0u) atomicAdd(told[23], 1u);
+    if (off > 12.0 / 255.0) {                                                   // a person would see it
+        atomicAdd(told[25], 1u);
+        atomicAdd(told[(s.y & GUESS) != 0u ? 26 : !known ? 27 : (s.y & POOR) != 0u ? 28 : 29], 1u);
+    }
+}

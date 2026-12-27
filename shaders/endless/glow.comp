@@ -1,0 +1,34 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: for each tile of 8 x 8 pixels: which light from all around does the stone there remember?
+#define MARKS
+#define PAGES_W
+#define TILES_W
+#include "walk.glsl"
+#include "glow.glsl"
+layout(local_size_x = 64) in;
+void main() {
+    uint t = gl_GlobalInvocationID.x;
+    int across = pc.width >> 3;
+    if (t >= uint(across * (pc.height >> 3))) return;
+    ivec2 corner = ivec2(int(t) % across, int(t) / across) * 8;
+    uvec4 found = uvec4(floatBitsToUint(-1.0), 0u, 0u, 0u);
+    for (int k = 0; k < 5; k++) {                                               // the middle of the tile, or else a place beside it that sees stone
+        ivec2 pixel = corner + (k == 0 ? ivec2(4) : ivec2(1 + (k & 1) * 5, 1 + (k >> 1 & 1) * 5));
+        uvec2 s = seen[pc.at_now + place(pixel)];
+        if ((s.y & EMPTY) != 0u || is_sun(s.y)) continue;
+        Camera c = cameras[pc.now];
+        vec3 d = along(c, vec2(pixel) + inside_of(s.x));
+        float far = log_deep_of(s.x) + float(HERE.scale.z), len = length(d);
+        int w = window_for(far + log2(len));
+        float size = exp2(far - float(16 * w));
+        Blocks3 here = blocks_at(w, go_from(HERE.windows[w].eye, d * size + HERE.windows[w].part), 5.0 * c.ahead.w * size);
+        uvec2 g = uvec2(0u);
+        if (here.a != 0u) { mark(here.a); g = pages[here.a].zw; }
+        if (glow_count(g) < 0.5 && here.b != 0u) g = pages[here.b].zw;
+        if (glow_count(g) < 0.5 && here.c != 0u) g = pages[here.c].zw;
+        found = uvec4(floatBitsToUint(log_deep_of(s.x)), g, s.y);
+        break;
+    }
+    tiles[t] = found;
+}

@@ -1,0 +1,69 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: pixels between two others that are known. When the eye walks, the ground in front of it spreads, and between two old pixels a new one opens. A ray for each of them takes
+// too long: in a sprint a fifth of the picture was made of copies. So the rule of the ground says what is there, at once and without a ray. As shaders/fill.comp in Stage 0.
+// Where everything is new, at the edge of a turning picture, every second pixel gets a ray and this finds the others.
+#define CONTROL_W
+#define SEEN_W
+#define LIST_W
+#include "stone.glsl"
+#include "rule.glsl"
+#include "ground.glsl"
+layout(local_size_x = 64) in;
+shared uint many, first, mine[64], mine_far[64];
+
+void main() {
+    uint job = gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
+    if (me == 0u) many = 0u;
+    barrier();
+    if (job < control.fills) {
+        uint e = list[AT_SUN - 1u - job];
+        ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u), side = (e >> 21 & 1u) != 0u ? ivec2(0, 1) : ivec2(1, 0);
+        int i = pc.at_now + place(pixel);
+        uvec2 a = seen[pc.at_now + place(pixel - side)], b = seen[pc.at_now + place(pixel + side)];
+        uint one = a.y | b.y, both = a.y & b.y;
+        if ((both & EMPTY) != 0u && (one & GUESS) == 0u) seen[i] = uvec2(0u, EMPTY | one & POOR);
+        else if ((one & GUESS) == 0u) {
+            float near = log_deep_of(a.x), far = log_deep_of(b.x), apart = abs(near - far);
+            bool found = false;
+            if ((one & EMPTY) == 0u && apart < 0.77 && !is_sun(a.y) && !is_sun(b.y) && !endless(a.x) && !endless(b.x)) {      // not one hill behind the other
+                Camera c = cameras[pc.now];
+                vec3 d = along(c, vec2(pixel) + 0.5), n;
+                float len = length(d), size = c.ahead.w, up = float(HERE.scale.z) + log2(len), off;
+                int w = window_for(max(near, far) + up);
+                float t = 2.0 / (exp2(-near) + exp2(-far)) * exp2(up - float(16 * w)), room = 1.3 * exp2(apart);
+                d /= len;
+                if (plain_ground(w, d * t, size * t)) {
+                    vec3 lean = direction(a.y) + direction(b.y);
+                    float finest = 2.0 * size * t * inversesqrt(clamp(-dot(lean, d) * 0.5, 0.1, 1.0));
+                    found = on_ground(w, d, t, t / room, t * room, 24.0 * size * t, size * t, finest, FILL_TRIES, n, off);
+                }
+                if (found) {
+                    vec3 sun = HERE.sun.xyz;                                    // stone that faces away from the sun is dark, but that says nothing about shadow here
+                    bool away_a = dot(direction(a.y), sun) <= 0.0, away_b = dot(direction(b.y), sun) <= 0.0;
+                    uint look = pack_look(n, a.y >> 20 & 31u), light = LENT | one & POOR | (away_a && !away_b ? b.y : away_b && !away_a ? a.y : both) & LIT | one & UNLIT;
+                    if (dot(direction(look), sun) <= 0.0) light = one & POOR;
+                    else if ((away_a && away_b || !away_a && !away_b && ((a.y ^ b.y) & LIT) != 0u) && (one & UNLIT) == 0u) {      // one is in the light, the other is not
+                        light = UNLIT | one & POOR;
+                        uint k = atomicAdd(many, 1u);
+                        mine[k] = e & 0x1fffffu; mine_far[k] = floatBitsToUint(log2(t) + float(16 * w));
+                    }
+                    seen[i] = uvec2(pack_deep(log2(t) + float(16 * w) - up, vec2(0.5)), look | light | (abs(off) > 0.5 ? POOR : 0u));
+                }
+            }
+            if (!found) {                                                       // the farther of the two: what comes into sight was behind. And a ray has to look
+                uvec2 s = (a.y & EMPTY) != 0u || (b.y & EMPTY) == 0u && far > near ? b : a;
+                if ((s.y & EMPTY) != 0u) s = (a.y & EMPTY) != 0u ? b : a;
+                seen[i] = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | POOR | LENT);
+            }
+        }
+    }
+    barrier();
+    if (me == 0u && many > 0u) {
+        first = atomicAdd(control.suns, many);
+        uint from = first + 63u >> 6, to = first + many + 63u >> 6;
+        if (to > from) atomicAdd(control.sun_x, to - from);
+    }
+    barrier();
+    if (me < many) { list[AT_SUN + (first + me) * 2u] = mine[me]; list[AT_SUN + (first + me) * 2u + 1u] = mine_far[me]; }
+}
