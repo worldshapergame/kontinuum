@@ -11,7 +11,7 @@ Real numbers from your Xiaomi 2510ERA8BG (Android 16, chip SM7635, Adreno 810). 
 | What the made-up hand does | In time | Time for a picture | Slowest of 100 |
 | --- | --- | --- | --- |
 | Zooms in for 8 seconds | 100 % | 5.3 to 6.6 ms | 6.7 to 7.4 ms |
-| Carves and adds | All but one picture | 5.2 to 6.3 ms | 6.2 to 8.0 ms |
+| Carves and adds | 100 % | 5.2 to 6.3 ms | 6.2 to 7.6 ms |
 | Runs at 14 m/s and more, and turns | 100 % | 6.7 ms | 7.5 ms |
 | **Plays for ten minutes** | 99.7 % in the worst minute, 100 % in the last | 5.1 to 6.6 ms | 6.2 to 7.9 ms |
 
@@ -46,7 +46,7 @@ Each picture is compared with one that starts from nothing and gets all the time
 | --- | --- |
 | Standing still for half a second | 0.0 to 0.3 % |
 | Just after carving | 1.2 to 1.7 % |
-| Opened again | 0.0 % |
+| Opened again | 0.0 %. With long shadows in view 2.0 %, only at their edges |
 | In the middle of running and turning | 1.6 % |
 
 ### What the report of your phone will say

@@ -75,7 +75,7 @@ void main() {
     int to = tiles_at(true) + int(t);
     Tile now = tile_of(tiles[to]);
     now.count = max(now.count, 0.0);
-    comes = min(comes, 0.05 + 10.0 * max(HERE.light.w, now.light.w));           // one lucky ray must not make a spot of light
+    comes = min(comes, 0.02 + (now.count < 6.0 ? 4.0 : 10.0) * max(HERE.light.w, now.light.w));           // one lucky ray must not make a spot of light
     now.light = mix(now.light, vec4(d * comes, comes), 1.0 / (now.count + 1.0));
     now.count = min(now.count + 1.0, 64.0);
     tiles[to] = pack_tile(now);

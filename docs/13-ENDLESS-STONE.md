@@ -50,7 +50,7 @@ At the top you see how wide the picture is, in metres and in words ("about as wi
 
 **3. Rays do not wait for detail.** In Stage 0, a ray that came to unfinished stone saw a large block. Now it asks the rule itself and finds the true surface at once (`shaders/closer.glsl`). The tree becomes finer in the background, and that makes the next rays cheaper. **That is why nothing loads.**
 
-**4. Light from the stone around.** Every patch of 8 x 8 pixels remembers the light that comes from the stone around it. A few patches in each picture send a new ray. So a shadow is not black: it gets light from the sunny slope beside it. Your eye also gets used to dark and bright.
+**4. Light from the stone around.** Every patch of 8 x 8 pixels remembers the light that comes from the stone around it. A few patches in each picture send a new ray. So a shadow is not black: it gets light from the sunny slope beside it. A patch that knows little yet does not believe a single very bright ray, or bright spots would flicker while you zoom. Your eye also gets used to dark and bright.
 
 **5. What the hand did** is a ball that moves along a curve. The rule does not know it, so there the tree has to become as fine as a pixel. Coarse places come first: half a second after a fast zoom into a groove, 0.1 % of the pixels are visibly wrong. The surface of a carving has its own small waves, so it looks like broken stone and stays rough however near you go. When a kosmos opens, the game first makes the stone near your strokes fine, and only then shows the first picture. So it is right from the first moment. Its light, too: every patch asks 16 times before you see it, and the edges of shadows are looked at again. Or the first picture would be full of dots.
 

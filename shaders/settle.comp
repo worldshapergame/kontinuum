@@ -82,6 +82,12 @@ void main() {
             s = old_of(pixel, w, p);
             from = source(pixel, w);
             s.x = pack_where(p.z, p.xy - vec2(pixel), float(mixed(uvec3(pixel, pc.turn * 2 + 1)) & 0xffffu) / 65536.0);
+            // The endless stone: when one goes into it, the points of the skyline move apart, and some hang alone in the sky. A point with next to no neighbours is asked again at once.
+            if ((pc.flags & 2048) == 0 && claim(pixel - ivec2(0, 1)) == NOBODY) {
+                int beside = 0;
+                for (int k = 0; k < 9; k++) beside += k != 4 && claim(pixel + ivec2(k % 3, k / 3) - 1) != NOBODY ? 1 : 0;
+                if (beside <= 2) { hole = true; s.y |= GUESS | UNLIT; }
+            }
         } else {
             uint l = claim(pixel - ivec2(1, 0)), r = claim(pixel + ivec2(1, 0)), u = claim(pixel - ivec2(0, 1)), d = claim(pixel + ivec2(0, 1));
             bool row = l != NOBODY && r != NOBODY, column = u != NOBODY && d != NOBODY;
