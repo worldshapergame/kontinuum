@@ -72,23 +72,28 @@ fn opened(software: bool) -> bool {
 fn homes() -> i32 {
     var wrong: i32 = 0;
     for beside in 3 {
-        for e in [-200.0, -30.0, -6.0, 0.0, 4.0, 7.0, 12.0, 21.0, 30.0] {
+        for e in [-200.0, -30.0, -6.0, 0.0, 4.0, 7.0, 12.0, 21.0, 26.0, 30.0] { for step in [1, 12] {
             stone::place_new(1);
+            deep::copy(deep::HAND, deep::EYE); deep::on_ground(deep::HAND, 1e-9);         // with a stroke that is a millionth of a millimetre wide: seen from far away it was too small for the numbers
+            deep::stroke_begin(false, deep::HAND, 1e-9);
+            stone::yaw = 1; stone::frame(); let looked = stone::ahead;
+            stone::ground = 1.7; stone::leave_body();
             let there = exp(e * log(10.0));
             for i in (if beside == 0 { 1 } else if beside == 1 { 8 } else { 300 }) { stone::over(if beside == 0 { 3.0 } else if beside == 1 { 400.0 } else { 9500.0 }, rays::Vec { 0, 0, -1 } - stone::up * rays::dot(stone::up, rays::Vec { 0, 0, -1 })); stone::frame(); }
             if there < 2000000 { deep::on_ground(deep::EYE, there); } else { deep::on_ground(deep::EYE, 1); let by = stone::up * there; deep::go(deep::EYE, by); }
-            stone::in_body = false; stone::far = there; stone::body_yaw = stone::yaw; stone::body_pitch = stone::pitch; stone::body_far = 10; stone::body_ground = 1.7;
+            stone::frame(); stone::far = there;
             var frames = 0; var most = 0.0;
             let begun = stone::from_middle();
             while !stone::in_body && frames < 2400 {
                 stone::input = stone::Input { home: frames == 0, .. };
-                stone::move(1.0 / 120, endless::Pick { .. }, 0, false);
+                stone::move(step / 120.0, endless::Pick { .. }, 0, false);
                 frames += 1; most = max(most, stone::from_middle() / max(begun, 950000));
             }
-            let fine = stone::in_body && frames < 720 && most < 4;
-            print(if fine { "right" } else { "WRONG" }, " home from 10^", e, " m, ", if beside == 0 { "near" } else if beside == 1 { "3 km beside" } else { "behind the planet" }, ": ", frames / 120.0, " s, at most ", most, " times as far out");
+            let same = rays::dot(looked, stone::ahead) > 0.999999;
+            let fine = stone::in_body && frames * step < 720 && most < 4 && same;
+            print(if fine { "right" } else { "WRONG" }, " home from 10^", e, " m, ", if beside == 0 { "near" } else if beside == 1 { "3 km beside" } else { "behind the planet" }, ": ", frames * step / 120.0, " s in steps of ", step, "/120, at most ", most, " times as far out", if same { "" } else { ", and looks somewhere else" });
             if !fine { wrong += 1; }
-        }
+        } }
     }
     return wrong;
 }
