@@ -78,11 +78,11 @@ It keeps what your hands did, never the stone.
 
 | What the fingers do | In time | Middle | Slowest of 100 |
 | --- | --- | --- | --- |
-| Zoom in from your own size to 2^-60 m, at 35 times a second | 100 % | 7.5 ms | 7.9 ms |
+| Zoom in from your own size to 2^-60 m, at 35 times a second | 99.9 % | 7.5 ms | 7.9 ms |
 | Zoom out to 2^60 m, a planet like a dot | 100 % | 4.0 ms | 7.7 ms |
 | First stroke in a new kosmos | 98.9 % | 6.2 ms | 8.3 ms |
 | Three more strokes | 100 % | 5.8 to 6.0 ms | 7.2 to 7.4 ms |
-| TEN_MINUTES |
+| **Ten minutes of play, each minute by itself** | **99.7 to 99.9 %** | 7.0 to 7.3 ms | 7.8 to 7.9 ms |
 
 The ten minutes are mixed: looking, walking, zooming in, carving and adding, zooming out, 1:1, again each minute.
 
@@ -97,11 +97,20 @@ The ten minutes are mixed: looking, walking, zooming in, carving and adding, zoo
 | Far below any atom, 2^-60 to 2^-900 m, after 3 s | 0.1 to 1.6 % |
 | Opening a kosmos at 2^-470 m, 3.5 s after it opened | 1.2 % |
 
-**Memory:** MEMORY in the small pictures. In pictures as large as on your phone, the three moving parts of the old check end at 103 to 107 MB.
+**As large as on your phone, 384 x 840:** one zoom in, 16,000 times nearer. 100 % in time, middle 6.4 ms, slowest of 100 7.4 ms. Half a second after it 0.63 % would look wrong, after 1.5 s 0.03 %, after 3 s 0.01 %. The ten minutes I could only do with the small pictures: with large ones, this computer needs about half an hour for each minute.
 
-**The processor** has little to do: 0.2 to 0.5 ms for each picture at most, in 99 of 100 pictures.
+**Memory:** 8 to 9 MB in the small pictures, in the tenth minute as in the first. After the ten minutes the kosmos had 1,692 pieces of strokes, and the file 3,894 bytes. In pictures as large as on your phone, the three moving parts of the old check end at 103 to 107 MB.
+
+**The processor** has little to do: at most 0.3 ms for each picture, in 99 of 100 pictures, with 1,700 pieces of strokes in the kosmos. Strokes that are far away cost it nothing. A picture is counted as late, too, when it takes more than 3 ms.
 
 **Stage 0 is still right:** 8 of 8 tests, on three different graphics chips made of software. Walking and turning have as few blotches as in 0.1.8, or fewer: 2.0 % small blotches in the sprint (2.8 % before), 3.3 % in the fast turn (5.6 %), 2.7 % looking around (4.9 %).
+
+### Mistakes that these tests found
+
+- **Black dots in the far stone,** for seconds. Where finer stone had come, some pixels still showed the sky that was there before. Now sky with stone beside it is looked at first.
+- **Stutters of 200 to 300 ms** when you run into a wall that you have carved. Inside of the stone, the processor looked for a unit that is fine enough, 400 times. The first ten minutes did not count this as late, because only the graphics chip was counted. Now both are.
+- **1:1 took you home too high,** up to 9 m above the ground. Now your eyes are as high as you are.
+- **A damaged file:** what you made after it was lost the next time you opened it. Now it stays.
 
 VIRTUAL_PHONE
 

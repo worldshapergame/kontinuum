@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <random>
 #include <string>
 #include <vector>
@@ -90,6 +91,56 @@ static void places() {
         k_place_between(70, 71, d);
         check(std::fabs(d[0] - 40) < 0.01 && std::fabs(d[1] - 25) < 0.01, "between two places", d[0], d[1]);
     }
+}
+
+// Many strokes: leaving out the blocks that are far away must change nothing.
+namespace world { extern bool look_at_all; }
+using world::look_at_all;
+static void many_strokes() {
+    k_pieces_clear();
+    const double u[3] = { 0.6, 0.64, 0.48 };
+    double p[6];
+    k_place_on_ball(72, u, 0); k_place_planet(72, p);
+    double down[3] = { -u[0] * p[5], -u[1] * p[5], -u[2] * p[5] };
+    k_place_move(72, down);
+    std::uniform_real_distribution<double> d(-1, 1);
+    for (int stroke = 0; stroke < 300; stroke++) {
+        k_place_copy(73, 72);
+        double wide = stroke % 3 ? 9000 : 90000, v[3] = { d(dice) * wide, d(dice) * wide, d(dice) * wide };
+        k_place_move(73, v);
+        int size = 32 + (int)(dice() % 20);                         // 2^8 to 2^13 units
+        for (int i = 0; i < 12; i++) {
+            k_place_copy(74, 73);
+            double w[3] = { d(dice) * 1500, d(dice) * 1500, d(dice) * 1500 };
+            k_place_move(74, w);
+            k_piece_add(73, 74, size, stroke % 4 == 0, i == 0);
+            k_place_copy(73, 74);
+        }
+    }
+    int inside = 0;
+    for (int i = 0; i < 3000; i++) {
+        double wide = i % 2 ? 12000 : 90000, v[3] = { d(dice) * wide, d(dice) * wide, d(dice) * wide }, a[3], b[3];
+        k_place_copy(5, 72); k_place_move(5, v);
+        k_place_set_unit(5, (int)(dice() % 12) - 8);
+        k_place_table(5);
+        double quick = k_place_above(5, a);
+        look_at_all = true; double slow = k_place_above(5, b); look_at_all = false;
+        inside += slow < 0;
+        check(quick == slow && a[0] == b[0] && a[1] == b[1] && a[2] == b[2], "many strokes, quick and slow", quick, slow);
+    }
+    printf("%d pieces: 3000 places, %d of them inside of the stone, the same with and without far blocks\n", (int)k_pieces(), inside);
+    timespec from, to;
+    double t[2];
+    for (int all = 0; all < 2; all++) {
+        look_at_all = all; clock_gettime(CLOCK_MONOTONIC, &from);
+        double a[3];
+        for (int i = 0; i < 300; i++) { k_place_set_unit(5, i % 2); k_place_above(5, a); }
+        clock_gettime(CLOCK_MONOTONIC, &to);
+        t[all] = ((to.tv_sec - from.tv_sec) * 1e3 + (to.tv_nsec - from.tv_nsec) * 1e-6) / 300;
+    }
+    look_at_all = false;
+    printf("asking for the nearest stone: %.4f ms, piece by piece %.4f ms\n", t[0], t[1]);
+    k_pieces_clear();
 }
 
 // A carved ball: its surface must be where it is, at any depth of zoom.
@@ -189,6 +240,7 @@ int main(int n, char **args) {
     numbers();
     places();
     strokes();
+    many_strokes();
     files(n > 1 ? args[1] : ".");
     if (wrong) printf("%d WRONG\n", wrong); else puts("numbers, places, strokes and files are right");
     return wrong != 0;

@@ -410,6 +410,7 @@ static void table(int eye) {
 
 // ── The stone at one place, with all strokes ────────────────────────────────────────────
 
+bool look_at_all;                                                   // for the tests: the slow way, piece by piece
 // How far outside of the stone, in 2^U (below 0: inside), and the direction away from it.
 static double above(int i, double away[3], size_t until) {
     const Slot &s = slot(i);
@@ -419,7 +420,14 @@ static double above(int i, double away[3], size_t until) {
     if (near_by.fine && !cuts.empty()) {
         double x[3];
         for (int k = 0; k < 3; k++) x[k] = (s.at.x[k] - near_by.at.x[k]).num(near_by.U);
-        for (size_t c = 0; c < std::min(cuts.size(), until); c++) {
+        const size_t n = std::min(cuts.size(), until), sent = std::min(near_by.sent, sizeof around / sizeof *around * BLOCK);
+        for (size_t c = 0; c < n; c++) {
+            // A block of 64 pieces that is farther away than the nearest stone known so far changes nothing, whether it adds or carves. Without this the work would grow with every stroke.
+            if (c % BLOCK == 0 && c + BLOCK <= std::min(n, sent) && !look_at_all) {
+                double far = 0;
+                for (int k = 0; k < 3; k++) { double o = std::max(std::max(around[c / BLOCK].low[k] - x[k], x[k] - around[c / BLOCK].high[k]), 0.0); far += o * o; }
+                if (std::ldexp(std::sqrt(far), near_by.U - s.U) > std::fabs(d) + 1) { c += BLOCK - 1; continue; }
+            }
             Side q;
             double v = off_of(s, h, cuts[c], x, q);
             bool wins = cuts[c].add ? v < d : -v > d;
