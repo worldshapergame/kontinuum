@@ -133,6 +133,9 @@ void main() {
         ray = dice < uint(pc.poor);
         if ((s.y & UNLIT) != 0u) how = 1u << 22;                                // it waits for its light: asks the sun itself
         else if (crack) how = 1u << 24;                                         // the light is that of its neighbour, one pixel away
+        // A ray begins just before what its neighbours see. After a very fast zoom that may lie behind the ground: then it flies through the whole ball and sees the other side, and so does the next
+        // one that begins there. So some begin at the eye. One that is right is enough: the nearest wins, and in the next picture all rays around it begin before the ground again.
+        if ((h >> 16 & 15u) == 0u) how |= 1u << 21;
     } else {                                                                    // each pixel once while pc.check_at goes from 0 to 65536
         uint x = uint(pixel.x), y = uint(pixel.y), z = x ^ y;
         uint order = (z & 1u) << 5 | (y & 1u) << 4 | (z >> 1 & 1u) << 3 | (y >> 1 & 1u) << 2 | (z >> 2 & 1u) << 1 | (y >> 2 & 1u);

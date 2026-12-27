@@ -36,7 +36,7 @@ def png(file, width, height, rgba):
     file.write_bytes(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
 
-KOSMOS = [1001, 1003, 1002, 1009, 1007, 1010, 1012, 1015, 1022, 1025, 1028, 1035, 1050]          # the long ones first
+KOSMOS = [1001, 1004, 1003, 1002, 1009, 1007, 1010, 1012, 1015, 1022, 1025, 1028, 1035, 1050]          # the long ones first
 KOSMOS_REPLAY = [1205, 1305, 1405, 1505, 1605, 1707, 1815, 1905]
 
 
@@ -85,7 +85,7 @@ def main():
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(together) as pool:
         for code, said in pool.map(one, jobs):
-            print(said)
+            print(said, flush=True)
             bad += code != 0 or 'Validation' in said or 'VUID' in said
     for raw in sorted(out.glob('*.rgba')):
         data = raw.read_bytes()

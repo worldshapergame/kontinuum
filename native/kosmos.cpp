@@ -103,12 +103,20 @@ Near near_of(const Line &l, const Place &p) {
     n.to = v - l.along * in;
     n.over = s - in; n.low = -in; n.most = l.length - in;
     double far = length(n.to), high = far - l.size;
-    if (std::fabs(high) > std::ldexp(std::fmax(far, l.size), -26)) { n.high = from_double(high); return n; }
-    Place c = l.from + l.along * in;                               // very close to its surface: the digits of a double do not reach
-    if (l.length > 0 && in > 0 && in < l.length) for (int go = 0; go < 2; go++) c = c + l.along * dot(from_to(c, p), l.along);
-    Big d[3] = { p.at[0] - c.at[0], p.at[1] - c.at[1], p.at[2] - c.at[2] };
+    if (std::fabs(high) > 0.25 * l.size) { n.high = from_double(high); return n; }
+    // Near its surface, the digits of a double do not reach: over the smooth ball they end at 10^-10 m, and the waves take most of the height away again. With rounded numbers the ground would jump
+    // by that much whenever the eye moves. So the place on the line is worked out exactly, too: the line is all places from + along * t, for exact numbers t from 0 to its length.
+    Big d[3], t = from_double(in);
+    for (int go = 0; ; go++) {
+        for (int i = 0; i < 3; i++) {
+            d[i] = p.at[i] - l.from.at[i];
+            if (l.length > 0) { double a = i == 0 ? l.along.x : i == 1 ? l.along.y : l.along.z; Big part = times(t, from_double(std::ldexp(std::fabs(a), 192))); d[i] = a < 0 ? d[i] + part : d[i] - part; }
+        }
+        n.to = { to_double(d[0]), to_double(d[1]), to_double(d[2]) };
+        if (l.length <= 0 || in <= 0 || in >= l.length || go == 1) break;
+        t += from_double(dot(n.to, l.along));                      // how far that is from being the nearest place
+    }
     n.high = length_of(d) - from_double(l.size);
-    n.to = from_to(c, p);
     return n;
 }
 
@@ -145,14 +153,20 @@ double surface_at_eye(Vec &n) {                                    // how far it
     return d;
 }
 
+Place looked;                                                      // where the eye was then
+int summed = LONGEST + 1;                                          // sums and slopes are right for that place from here on
+bool same_lines;                                                   // and the lines are still those of that time
 void look_around() {                                               // after the eye moved: the rule at its new place
+    bool still = summed <= LONGEST && looked.at[0] == eye.at[0] && looked.at[1] == eye.at[1] && looked.at[2] == eye.at[2];
+    if (still && same_lines) return;
+    if (!still) { looked = eye; summed = LONGEST; sums[LONGEST] = big(); slopes[LONGEST] = { 0, 0, 0 }; }
+    same_lines = true;
     lowest = std::max(1, std::min(LONGEST - 1, base - 6));
     for (int again = 0; again < 40; again++) {
-        sums[LONGEST] = big(); slopes[LONGEST] = { 0, 0, 0 };
-        for (int k = LONGEST; k > lowest; k--) {
-            Slope s = wave_at(eye, k);
-            slopes[k - 1] = slopes[k] + s.by;
-            sums[k - 1] = sums[k] + wave_exactly(eye, k);
+        for (; summed > lowest; summed--) {
+            Slope s = wave_at(eye, summed);
+            slopes[summed - 1] = slopes[summed] + s.by;
+            sums[summed - 1] = sums[summed] + wave_exactly(eye, summed);
         }
         Vec n = away;
         double d = surface_at_eye(n);
@@ -296,7 +310,7 @@ void put_line(size_t i, const Line &l) {
         changed.push_back(i < lines.size() ? lines[i] : before);
         changed.push_back(l);
     }
-    last_changed = i;
+    last_changed = i; same_lines = false;
     if (i < lines.size()) lines[i] = l; else lines.push_back(l);
     if (line_dirty.size() < groups()) line_dirty.resize(groups(), 1);
     line_dirty[i / GROUP] = 1;
@@ -326,7 +340,7 @@ void add_strokes() {                                               // all lines 
 }
 
 void begin_all() {                                                 // a kosmos without strokes
-    lines.clear(); changed.clear(); line_dirty.assign(1, 1);
+    lines.clear(); changed.clear(); line_dirty.assign(1, 1); same_lines = false;
     lines.push_back({ middle(), { 1, 0, 0 }, 0, STONE, LONGEST, false });
     lines.push_back({ middle() + sun_way() * SUN_FAR, { 1, 0, 0 }, 0, SUN_SIZE, 0, false });
     reach_all = STONE + HIGHEST;

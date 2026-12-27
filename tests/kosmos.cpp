@@ -137,6 +137,21 @@ int main() {
           before.strokes[40].size / 8.0, before.strokes[41].size / 8.0, data.size());
     std::vector<uint8_t> again = pack(*k_kosmos());
     right(again == data, "and packed again: the same %zu bytes", again.size());
+    // The ground must stay where it is while the eye moves. Going a tenth of the way straight to a place, it has to be a tenth nearer: from 1 m down to the smallest things, over the ball and over strokes.
+    {
+        double worst = 0, at = 0;
+        k_kosmos_new();
+        for (int over = 0; over < 2; over++) {
+            if (over) { k_kosmos_new(); stroke(100, 500, 120, false); }
+            for (int i = 0; i < 1600; i++) {
+                double before_ = k_kosmos_cast(192, 500) * std::ldexp(1, (int)k_kosmos_tell(7) - 160);
+                k_kosmos_zoom(192, 500, 0.95, 0, 0, i == 0);
+                double after = k_kosmos_cast(192, 500) * std::ldexp(1, (int)k_kosmos_tell(7) - 160), off = std::fabs(after / before_ / 0.95 - 1);
+                if (after > 1e-37 && off > worst) { worst = off; at = after; }
+            }
+        }
+        right(worst < 0.02, "the ground stays where it is while the eye comes closer: at most %.2g of the way off, at %.2g m", worst, at);
+    }
     printf("%d of %d right\n", asked - wrong, asked);
     return wrong != 0;
 }
