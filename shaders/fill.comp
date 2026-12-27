@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0, the new way, after 3 of 4: pixels between two others that are known. When the eye walks, the ground in front of it spreads, and between two old pixels a new one
+// The new way, after 3 of 4: pixels between two others that are known. When the eye walks, the ground in front of it spreads, and between two old pixels a new one
 // opens: 4 of 100 pixels in each picture. Up to 0.1.6 they showed a copy of the pixel beside them, at the wrong distance, until a ray had time for them. More of them came
 // than rays could mend, so a fifth of the picture was made of copies. Now the rule of the ground itself says what is between the two (relief.glsl), at once and without a
 // ray. Where everything is new, at the edge of a turning picture, every second pixel gets a ray and this finds the others.
@@ -24,14 +24,23 @@ void main() {
         uint one = a.y | b.y, both = a.y & b.y;
         if ((both & EMPTY) != 0u && (one & GUESS) == 0u) seen[i] = uvec2(0u, EMPTY);
         else if ((one & GUESS) == 0u) {
-            float near = deep_of(a.x), far = deep_of(b.x), apart = max(near, far) / min(near, far);
+            float near = deep_of(a.x), far = deep_of(b.x), apart = exp2(abs(near - far));      // logarithms
             bool found = false;
-            if ((one & EMPTY) == 0u && apart < 1.7) {                           // not one hill behind the other
+            bool ball = exp2(FR.reach.z - min(near, 100.0)) > 6.0 * cameras[pc.now].ahead.w;          // the planet is more than some pixels wide
+            if ((pc.flags & 1024) != 0 && ((glow[pc.at_now + place(pixel - side)] | glow[pc.at_now + place(pixel + side)]) & G_SUN) != 0u) ball = false;
+            if ((one & EMPTY) == 0u && apart < 1.7 && ball) {                           // not one hill behind the other
                 Camera c = cameras[pc.now];
                 vec3 d = along(c, vec2(pixel) + 0.5);
-                float len = length(d), t = 2.0 * len / (1.0 / near + 1.0 / far), off;
+                int w = window_for(max(near, far) + log2(length(d)));
+                float len = length(d), t = 2.0 * len / (1.0 / in_window(near, w) + 1.0 / in_window(far, w)), off;
                 d /= len;
-                uint look = on_ground(uvec3(c.eye.xyz), pc.reach, d, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, off);
+                uint look;
+#ifdef STROKES
+                Hands h = hands_at(w, ivec3(floor(d * t)), clamp(int(ceil(log2(8.0 * c.ahead.w * t))), 2, 26));
+                if (h.many > 0) look = on_hands(h, w, d, t, t / (1.3 * apart), t * 1.3 * apart, 2.0 * c.ahead.w, FILL_TRIES + 1, off);
+                else
+#endif
+                look = on_ground(w, d, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, off);
                 vec3 n = direction(look);
                 found = abs(off) < 2.0 && dot(n, d) < 0.0;
                 if (found) {
@@ -40,7 +49,7 @@ void main() {
                     uint light = LENT | one & POOR | (away_a && !away_b ? b.y : away_b && !away_a ? a.y : both) & LIT | one & UNLIT;
                     if (dot(n, sun) <= 0.0) light = one & POOR;
                     else if ((away_a && away_b || !away_a && !away_b && ((a.y ^ b.y) & LIT) != 0u) && (one & UNLIT) == 0u) { light = UNLIT | one & POOR; mine[atomicAdd(many, 1u)] = e & 0x1fffffu; }     // one is in the light, the other is not
-                    seen[i] = uvec2(pack_where(t / len, vec2(0.5)), look | light | (abs(off) > 0.25 ? POOR : 0u));      // half a pixel off: a ray has to look
+                    seen[i] = uvec2(pack_where(log2(t / len) + 16.0 * float(w), vec2(0.5)), look | light | (abs(off) > 0.25 ? POOR : 0u));      // half a pixel off: a ray has to look
                 }
             }
             if (!found) {                                                       // the farther of the two: what comes into sight was behind. And a ray has to look

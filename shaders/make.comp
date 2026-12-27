@@ -1,16 +1,30 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: makes one node that a ray asked for, or gives children to one that was fine enough until now. Which of its 64 cells touch the ground of the moon?
+// Makes one node that a ray asked for, or gives children to one that was fine enough until now. Which of its 64 cells touch the ground of the planet, or the sun?
 // Long waves are nearly straight inside one node: the 64 threads work them out once, together, half a wave each. Only the three shortest are asked for each cell, and the
 // corners of the longer two of them are the same for all cells. So nothing is worked out twice: before 0.1.4 it took about twice as many sums.
+//   STROKES   only for nodes near a stroke: a hand added or carved stone there. The plain one leaves them out.
+//   REDO      makes nodes again that are there already, because a stroke has just changed them. What did not change keeps its children.
 #define NODES_W
 #define CONTROL_W
+#define ROOMS_W
+#ifdef REDO
+#define LIST_W
+#endif
 #include "common.glsl"
 #include "relief.glsl"
+#include "rooms.glsl"
 layout(local_size_x = 64) in;
 shared vec4 part[48], some[8], corners[4];
 shared uint mask[2];
 shared vec4 whole;
+#ifdef STROKES
+shared vec4 far_part[HANDS];            // of the waves that belong to each piece, those that are straight in this node: their slope, and their height at its middle
+shared Hands hands;
+#endif
+#ifdef REDO
+shared uint touched[2];
+#endif
 
 vec4 four(uvec3 c, uint k) { return vec4(chance(c, k), chance(c + uvec3(1, 0, 0), k), chance(c + uvec3(0, 1, 0), k), chance(c + uvec3(1, 1, 0), k)); }
 float between(vec4 low, vec4 high, vec3 u) {                                     // the corners of a cube, and a place in it
@@ -20,35 +34,67 @@ float between(vec4 low, vec4 high, vec3 u) {                                    
 }
 vec3 soft(vec3 f) { return f * f * (3.0 - 2.0 * f); }
 // The lower or upper half of one wave at the middle of the node: xyz its slope for each unit, w its height. Both halves together are wave() in relief.glsl.
-vec4 half_wave(uvec3 p, int k, uint upper) {
-    vec3 f = vec3(p & uvec3((1u << k) - 1u)) * exp2(float(-k)), u = soft(f), du = 6.0 * f * (1.0 - f);
-    vec4 v = four((p >> k) + uvec3(0, 0, upper), uint(k));
-    vec2 w = mix(v.xz, v.yw, u.x);
-    float here = mix(w.x, w.y, u.y), part_of = upper == 1u ? u.z : 1.0 - u.z, more = upper == 1u ? du.z : -du.z, size = height_of(k);
-    return vec4(vec3(du.x * mix(v.y - v.x, v.w - v.z, u.y) * part_of, du.y * (w.y - w.x) * part_of, here * more) * exp2(float(-k)), here * part_of) * size;
+vec4 half_wave(Spot s, int w, int k, uint upper) {
+    vec3 f = part_of(s, k), u = soft(f), du = 6.0 * f * (1.0 - f);
+    vec4 v = four(cell_of(s, k) + uvec3(0, 0, upper), seed_of(w, k));
+    vec2 r = mix(v.xz, v.yw, u.x);
+    float here = mix(r.x, r.y, u.y), part_of_it = upper == 1u ? u.z : 1.0 - u.z, more = upper == 1u ? du.z : -du.z, size = height_of(w, k);
+    return vec4(vec3(du.x * mix(v.y - v.x, v.w - v.z, u.y) * part_of_it, du.y * (r.y - r.x) * part_of_it, here * more) * exp2(float(-k)), here * part_of_it) * size;
+}
+// Does a cell, `to` units from the eye to its middle and `wide` large, touch this ball? Only asked for cells that are not much smaller than the ball.
+bool in_ball(vec3 eye_way, float bend, float bit, float reach, vec3 to, float wide) {
+    vec3 off = max(abs(eye_way / bend + to) - 0.5 * wide, vec3(0.0));
+    return length(off) < exp2(bit) * reach;
 }
 
 void main() {
-    uint job = gl_WorkGroupID.y * 1024u + gl_WorkGroupID.x, i = gl_LocalInvocationIndex;
+    uint i = gl_LocalInvocationIndex;
+#ifdef REDO
+    uint job = gl_WorkGroupID.x;
+    if (job >= control.redos) return;
+    uint from_at = redo_at(pc.lead_x, job);
+    uvec4 e = uvec4(list[from_at] | 1u, list[from_at + 1u], list[from_at + 2u], list[from_at + 3u]);
+#else
+    uint job = gl_WorkGroupID.y * 1024u + gl_WorkGroupID.x;
     if (job >= control.make_count) return;
-    uvec4 w = wish[job < control.make_first ? job : WISH_PART + job - control.make_first];
-    uint node = node_of(w.w);
-    if (job >= control.make_most) { if (i == 0u) nodes[node].z -= 1u; return; }  // no time for it now: ASKED is NEW again, SPLIT is LAST again
-    int size = shift_of(w.w);                                                    // 2^size units wide, its cells 2^cell
-    if (size == 0) size = 32;                                                    // the whole cube
-    int cell = size - 2;
-    uvec3 corner = size == 32 ? uvec3(0u) : w.xyz >> size << size;
-    uvec3 middle = corner + (1u << (size - 1));
+    uvec4 e = wish[job < control.make_first ? job : WISH_PART + job - control.make_first];
+    if (job >= control.make_most) {                                              // no time for it now: ASKED is NEW again, SPLIT is LAST again
+#ifndef STROKES
+        if (i == 0u) nodes[node_of(e.w)].z -= 1u;
+#endif
+        return;
+    }
+#ifdef STROKES
+    if ((e.x & 1u) == 0u) return;
+#else
+    if ((e.x & 1u) != 0u) return;
+#endif
+#endif
+    uint node = node_of(e.w);
+    int w = window_of(e.w), size = shift_of(e.w), cell = size - 2;               // 2^size units of window w wide, its cells 2^cell
+    uvec3 corner = e.xyz >> size << size, middle = corner + (1u << (size - 1)), eye = FR.window[w].eye.xyz;
+    vec3 to = vec3(ivec3(middle - eye)) - FR.window[w].under.xyz;                // from the eye to the middle of the node
+    float c = float(1u << cell);
+    int far_ones = to_ask(w, length(to) + 4.0 * c), longest = longest_in(w), first = min(far_ones - 1, size + 25);
+    Spot at_corner = spot(w, ivec3(corner - eye), vec3(0.0)), s = spot(w, ivec3(middle - eye), vec3(0.0));
 
     // First the long waves, down to four times the size of the node, and the corners of the two waves around the size of the node.
     if (i < 48u) {
-        int k = LONGEST - int(i >> 1);
-        part[i] = k >= size + 2 ? half_wave(middle, k, i & 1u) : vec4(0.0);
+        int k = first - int(i >> 1);
+        part[i] = k >= size + 2 ? half_wave(s, w, k, i & 1u) : vec4(0.0);
     } else if (i < 52u) {
         int k = cell + (i < 50u ? 2 : 3);
-        corners[i - 48u] = k <= LONGEST ? four((corner >> k) + uvec3(0, 0, i & 1u), uint(k)) : vec4(0.0);
+        corners[i - 48u] = k <= longest ? four(cell_of(at_corner, k) + uvec3(0, 0, i & 1u), seed_of(w, k)) : vec4(0.0);
     }
-    if (i < 2u) mask[i] = 0u;
+    if (i < 2u) {
+        mask[i] = 0u;
+#ifdef REDO
+        touched[i] = 0u;
+#endif
+    }
+#ifdef STROKES
+    if (i == 0u) hands = hands_at(w, ivec3(corner - eye), size);
+#endif
     barrier();
     if (i < 8u) {
         vec4 sum = part[i];
@@ -56,40 +102,138 @@ void main() {
         some[i] = sum;
     }
     barrier();
-    if (i == 0u) whole = some[0] + some[1] + some[2] + some[3] + some[4] + some[5] + some[6] + some[7];
+    vec4 known = FR.waves[clamp(16 * w + far_ones, 0, 191)];                     // the waves that are straight from the eye to here
+    known.w *= exp2(float(far_ones));
+    if (i == 0u) {
+        whole = some[0] + some[1] + some[2] + some[3] + some[4] + some[5] + some[6] + some[7];
+        whole += vec4(known.xyz, dot(known.xyz, to) - known.w);
+    }
+#ifdef STROKES
+    if (i < uint(hands.many)) {
+        int rough = min(pieces[hands.piece[i]].how.x - 16 * w, longest + 1);
+        vec4 sum = vec4(0.0);
+        for (int k = first; k >= size + 2; k--) if (k < rough) sum += part[2 * (first - k)] + part[2 * (first - k) + 1];
+        if (rough > far_ones) sum += vec4(known.xyz, dot(known.xyz, to)) - longer_ones(w, rough, far_ones, to);
+        far_part[i] = sum;
+    }
+#endif
     barrier();
 
-    vec3 eye = vec3(ivec3(cameras[pc.now].eye.xyz - ivec3(MIDDLE)));             // from the middle of the moon to the eye
-    float eye_far = length(eye);
-    float c = float(1u << cell);
     uvec3 which = uvec3(i & 3u, i >> 2 & 3u, i >> 4);
-    vec3 off = (vec3(which) - 1.5) * c;                     // from the middle of the node to the middle of the cell
-    uvec3 at = uvec3(cameras[pc.now].eye.xyz);
-    vec3 to = size > 24 ? vec3(middle) - vec3(at) : vec3(ivec3(middle - at)), r = to + off;
-    float up = (2.0 * dot(eye, r) + dot(r, r)) / (length(eye + r) + eye_far);     // how much higher than the eye, without large numbers
-    float ground = whole.w + dot(whole.xyz, off);
-    if (cell + 1 <= LONGEST) {                                                   // the shortest wave: two cells long
-        uvec3 at_corner = (corner >> (cell + 1)) + (which >> 1);
-        uint k = uint(cell + 1);
-        ground += between(four(at_corner, k), four(at_corner + uvec3(0, 0, 1), k), soft((vec3(which & 1u) + 0.5) * 0.5)) * height_of(cell + 1);
+    vec3 off = (vec3(which) - 1.5) * c, r = to + off, up;                         // from the middle of the node to the middle of the cell
+    vec4 bends = FR.window[w].bends;
+    float high = farther(FR.planet.xyz, bends.x, r, up), ground = whole.w + dot(whole.xyz, off);
+    float one = 0.0, two = 0.0, three = 0.0;
+    if (cell + 1 <= longest) {                                                   // the shortest wave: two cells long
+        uvec3 at = cell_of(at_corner, cell + 1) + (which >> 1);
+        uint k = seed_of(w, cell + 1);
+        one = between(four(at, k), four(at + uvec3(0, 0, 1), k), soft((vec3(which & 1u) + 0.5) * 0.5)) * height_of(w, cell + 1);
     }
-    if (cell + 2 <= LONGEST) ground += between(corners[0], corners[1], soft((vec3(which) + 0.5) * 0.25)) * height_of(cell + 2);
-    if (cell + 3 <= LONGEST) ground += between(corners[2], corners[3], soft((vec3((corner >> cell & 7u) + which) + 0.5) * 0.125)) * height_of(cell + 3);
+    if (cell + 2 <= longest) two = between(corners[0], corners[1], soft((vec3(which) + 0.5) * 0.25)) * height_of(w, cell + 2);
+    if (cell + 3 <= longest) three = between(corners[2], corners[3], soft((vec3((corner >> cell & 7u) + which) + 0.5) * 0.125)) * height_of(w, cell + 3);
     int shortest = max(cell + 1, 1);
-    float left = height_left(min(shortest, LONGEST + 1)) + 1.2 * c + 0.75;        // shorter waves, the corners of the cell, and rounding
-    float high = up + pc.a - ground;                                              // pc.a: height of the eye above the smooth ball
-    if (abs(high) < left) atomicOr(mask[i >> 5], 1u << (i & 31u));
+    float left = height_left(w, min(shortest, longest + 1)) + 1.2 * c + 0.75;     // shorter waves, the corners of the cell, and rounding
+    high -= ground + one + two + three;
+    bool full = abs(high) < left;
+#ifdef STROKES
+    for (int j = 0; j < hands.many; j++) {
+        vec3 n;
+        int rough = pieces[hands.piece[j]].how.x - 16 * w;
+        float g = above_piece(hands.piece[j], w, r, n) - (far_part[j].w + dot(far_part[j].xyz, off) + (cell + 1 < rough ? one : 0.0) + (cell + 2 < rough ? two : 0.0) + (cell + 3 < rough ? three : 0.0));
+        high = pieces[hands.piece[j]].how.y == 2 ? max(high, -g) : min(high, g);
+    }
+    full = abs(high) < left || (hands.below[i >> 5] >> (i & 31u) & 1u) != 0u;     // a stroke that is smaller than this cell: its nodes will know more
+#endif
+    float ball = exp2(FR.reach.z - 16.0 * float(w));
+    if (4.0 * c > ball) full = in_ball(FR.planet.xyz, bends.x, FR.reach.z - 16.0 * float(w), FR.reach.x, r, c);
+    float sun_high = 1e30;
+    if (FR.light.w != 0.0) {
+        sun_high = bends.z + farther(FR.sun.xyz, bends.y, r, up);
+        bool sun = 4.0 * c > exp2(FR.reach.w - 16.0 * float(w)) ? in_ball(FR.sun.xyz, bends.y, FR.reach.w - 16.0 * float(w), 1.0, r, c) : abs(sun_high) < 1.2 * c + 0.75;
+        full = full || sun;
+    }
+    if (full) atomicOr(mask[i >> 5], 1u << (i & 31u));
+#ifdef REDO
+    float to_fresh = exp2(clamp(float(16 * w - FR.cut_how.x), -100.0, 100.0));
+    for (int j = 0; j < FR.cut_how.z; j++) {
+        vec4 a = FR.fresh[j][0];
+        vec3 l = FR.fresh[j][1].xyz - a.xyz, p = r * to_fresh - a.xyz;
+        if (length(p - l * clamp(dot(p, l) / max(dot(l, l), 1e-20), 0.0, 1.0)) < a.w * 1.1 + c * to_fresh) atomicOr(touched[i >> 5], 1u << (i & 31u));
+    }
+#endif
     barrier();
 
     if (i == 0u) {
-        float nearest = max(length(to) - 4.0 * c - pc.reach, 0.0);
+        uvec4 old = nodes[node];
+        float nearest = max(length(to) - 4.0 * c - pc.reach * exp2(float(-16 * w)), 0.0);
         uint many = uint(bitCount(mask[0]) + bitCount(mask[1])), state = LAST;
-        if (many > 0u && cell > 0 && c - 1.0 >= cameras[pc.now].ahead.w * pc.fine * nearest) {
-            uint first = atomicAdd(control.nodes_used, many);
-            if (first + many <= uint(nodes.length())) state = first;
-            else control.nodes_full = 1u;
+        bool wants = many > 0u && c - 1.0 >= cameras[pc.now].ahead.w * pc.fine * nearest && 16 * w + cell > 0;
+#ifdef REDO
+        wants = many > 0u && old.z >= FIRST_CHILD;                               // it has children: it keeps them, or gets others
+        bool same = wants && old.x == mask[0] && old.y == mask[1];
+        if (same) state = old.z;
+        else if (wants) {
+            uint first_child = make_room(many, node);
+            if (first_child != 0u) {
+                uint from = old.z, to_node = first_child;
+                for (uint j = 0u; j < 64u; j++) {
+                    bool was = (old[j >> 5] >> (j & 31u) & 1u) != 0u, is = (mask[j >> 5] >> (j & 31u) & 1u) != 0u;
+                    uvec4 one_child = was ? nodes[from] : uvec4(0u);
+                    if (was) from++;
+                    if (!is) continue;
+                    if (one_child.z >= FIRST_CHILD) nodes[one_child.z - 1u].x = to_node;      // the head of its block: these children moved
+                    nodes[to_node++] = one_child;
+                }
+                state = first_child;
+            }
         }
-        nodes[node] = uvec4(mask[0], mask[1], state, pack_look(normalize(normalize(eye + to) - whole.xyz), 0u));       // only waves that are long here: ray.comp adds the others
+        if (!same && old.z >= FIRST_CHILD) {                                      // the old block has no parent any more: sweep.comp finds it
+            nodes[old.z - 1u].x = 0u;
+        }
+#else
+        if (wants) {
+            uint first_child = make_room(many, node);
+            if (first_child != 0u) { state = first_child; for (uint j = 0u; j < many; j++) nodes[first_child + j] = uvec4(0u); }
+        }
+#endif
+        vec3 out_of;
+        float here = farther(FR.planet.xyz, bends.x, to, out_of) - whole.w, sun_here = 1e30;
+        vec3 n = normalize(out_of - whole.xyz);                                  // only waves that are long here: ray.comp adds the others
+        uint marks = 0u;
+        if (FR.light.w != 0.0 && min(abs(bends.z + farther(FR.sun.xyz, bends.y, to, out_of)), 1e29) < 8.0 * c) { marks = N_SUN; n = out_of; }
+#ifdef STROKES
+        for (int j = 0; j < hands.many; j++) {
+            vec3 m;
+            float g = above_piece(hands.piece[j], w, to, m) - far_part[j].w;
+            m = normalize(m - far_part[j].xyz);
+            if (pieces[hands.piece[j]].how.y == 2) { if (-g > here) { here = -g; n = -m; } }
+            else if (g < here) { here = g; n = m; }
+        }
+        if (hands.many > 0 || (hands.below.x | hands.below.y) != 0u) marks |= N_STROKES;
+#endif
+        if (FR.more.y > 0 && FR.how.x + 16 * w + size > 182) marks |= N_STROKES; // the table of strokes counts from the corner of the planet's cube, 2^182 steps wide, and the tree does not: above that they do not fit
+        nodes[node] = uvec4(mask[0], mask[1], state, pack_look(n, 0u) | marks | EPOCH << 25);
+#ifndef REDO
         atomicAdd(control.made, 1u);
+#else
+        // The children that the new strokes touch: large ones are made again in place next, small ones are forgotten, and rays will ask for them anew.
+        if (state < FIRST_CHILD) return;
+        uint next = state;
+        for (uint j = 0u; j < 64u; j++) {
+            if ((mask[j >> 5] >> (j & 31u) & 1u) == 0u) continue;
+            uint a_child = next++;
+            if ((touched[j >> 5] >> (j & 31u) & 1u) == 0u || nodes[a_child].z < LAST) continue;
+            bool again = nodes[a_child].z >= FIRST_CHILD && 16 * w + cell > FR.cut_how.w && cell >= 2 && pc.lead_y == 0;         // lead_y: this is the last level that there is time for
+            if (again) {
+                uint k = atomicAdd(control.redo_next, 1u);
+                if (k < REDO_MOST) {
+                    uint at = redo_at(1 - pc.lead_x, k);
+                    uvec3 p = corner + (uvec3(j & 3u, j >> 2 & 3u, j >> 4) << cell);
+                    list[at] = p.x & ~3u; list[at + 1u] = p.y; list[at + 2u] = p.z; list[at + 3u] = pack_node(a_child, w, cell);
+                } else again = false;
+            }
+            if (!again) nodes[a_child].z = NEW;                                  // the block with its children has no parent any more
+        }
+#endif
     }
 }

@@ -9,6 +9,12 @@ bool k_stopped(void) { return false; }
 void step(const char *what, const char *name) { (void)what; (void)name; }
 void hurry_told(double start, double cpu, double gpu) { (void)start; (void)cpu; (void)gpu; }
 void hurry_end(void) {}
+double k_pad(int32_t what) { (void)what; return 0; }                    // no fingers here
+void k_tell_speed(double v) { (void)v; }
+void k_tell_text(int32_t which, Bytes text) { (void)which; (void)text; }
+void k_folder(Out out) { out_text(out, "."); }
+double k_ask(int32_t what) { (void)what; return -1; }
+void k_about(Out out) { out_text(out, "a computer"); }
 double k_float(uint32_t w) { float f; memcpy(&f, &w, 4); return f; }
 int main(int n, char **args) {
     goose_init(n, args);

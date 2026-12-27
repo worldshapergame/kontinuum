@@ -1,0 +1,70 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// A new stroke enters the tree. One thread goes down from the top, along the box around the stroke, as long as that lies in at most 2 x 2 x 2 cells. The nodes where it ends
+// come on the list of redo.comp (make.comp with REDO), and that goes on level by level. So only the nodes that the stroke touches are made again, and nothing else is lost.
+#define NODES_W
+#define CONTROL_W
+#define LIST_W
+#include "common.glsl"
+layout(local_size_x = 1) in;
+uint digit(int corner, int axis, int bit) { return FR.cut[corner][bit >> 5][axis] >> (bit & 31) & 3u; }
+uint bits_of(int corner, int axis, int bit) {
+    uint low = FR.cut[corner][bit >> 5][axis] >> (bit & 31);
+    return (bit & 31) == 0 || bit >= 224 ? low : low | FR.cut[corner][(bit >> 5) + 1][axis] << (32 - (bit & 31));
+}
+int window = 0;
+void put(uint node, uint which, int size) {                                     // size: of the node, as a bit of a place
+    int w = max(window, (size - FR.how.x - 14) / 16), s = size - FR.how.x - 16 * w;
+    if (s < 2 && w > 0) { w--; s += 16; }
+    if (s < 2 || s > 30) { nodes[node].z = NEW; return; }                       // cannot be: the stroke is far too small or too far away. Rays will ask for it
+    uvec3 p;
+    for (int a = 0; a < 3; a++) p[a] = bits_of(int(which >> a & 1u), a, FR.how.x + 16 * w) >> s << s;
+    uint k = control.redo_next++;
+    if (k >= REDO_MOST) return;
+    uint at = redo_at(0, k);
+    list[at] = p.x; list[at + 1u] = p.y; list[at + 2u] = p.z; list[at + 3u] = pack_node(node, w, s);
+}
+void main() {
+    control.redo_next = 0u;
+    vec4 a = FR.fresh[0][0];
+    window = window_for(log2(length(a.xyz) + length(FR.fresh[0][1].xyz) + 4.0 * a.w) + float(FR.cut_how.x) + 1.0);
+    uint now[8], next[8];                                                       // the nodes along the way. Bit 0 of the number: 0 at the lower end of the box in x, 1 at its upper end. Bit 1: y, 2: z
+    for (int i = 0; i < 8; i++) now[i] = 0xffffffffu;
+    now[0] = 0u;
+    bvec3 two = bvec3(false);                                                   // the two ends lie in different nodes
+    for (int bit = 254; bit > FR.how.x; bit -= 2) {
+        uvec3 low, high;
+        bool large = false;                                                     // more than two cells of this size
+        for (int k = 0; k < 3; k++) {
+            low[k] = digit(0, k, bit); high[k] = digit(1, k, bit);
+            large = large || (two[k] ? low[k] != 3u || high[k] != 0u : high[k] > low[k] + 1u);
+        }
+        bool any_left = false;
+        for (int i = 0; i < 8; i++) next[i] = 0xffffffffu;
+        for (uint i = 0u; i < 8u; i++) {
+            if (now[i] == 0xffffffffu) continue;
+            uvec4 n = nodes[now[i]];
+            if (n.z < LAST) continue;                                           // not made yet: it will be made with the stroke
+            nodes[now[i]].w |= N_STROKES;
+            bool stop = large || n.z < FIRST_CHILD;
+            for (uint pass = 0u; pass < 2u && !stop; pass++) for (uint j = 0u; j < 8u; j++) {      // first look, then go
+                uvec3 c;
+                bool mine = true;
+                for (int k = 0; k < 3; k++) {
+                    uint end = j >> k & 1u;
+                    if (two[k] ? end != (i >> k & 1u) : end == 1u && high[k] == low[k]) mine = false;
+                    c[k] = end == 0u ? low[k] : high[k];
+                }
+                if (!mine) continue;
+                bool upper = c.z > 1u;
+                uint word = upper ? n.y : n.x, b = c.x | c.y << 2 | (c.z & 1u) << 4, below = (1u << b) - 1u;
+                if ((word >> b & 1u) == 0u) { if (FR.cut_how.y != 0) { stop = true; break; } else continue; }       // stone comes where there was none
+                if (pass == 1u) { next[j] = n.z + (upper ? uint(bitCount(n.x) + bitCount(n.y & below)) : uint(bitCount(n.x & below))); any_left = true; }
+            }
+            if (stop) put(now[i], i, bit + 2);
+        }
+        for (int k = 0; k < 3; k++) two[k] = two[k] || low[k] != high[k];
+        now = next;
+        if (!any_left) break;
+    }
+}

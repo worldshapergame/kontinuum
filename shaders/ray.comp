@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0, the new way, 3 of 4: one ray for each pixel on the list. It starts just before the nearest thing that its neighbours see.
+// The new way, 3 of 4: one ray for each pixel on the list. It starts just before the nearest thing that its neighbours see.
 // ASKS   puts missing detail on the list for make.comp       TELL   also counts
 #ifdef ASKS
 #define NODES_W
@@ -10,6 +10,7 @@
 #define SEEN_W
 #define LIST_W
 #define TOLD_W
+#define GLOW_W
 #include "walk.glsl"
 #include "relief.glsl"
 layout(local_size_x = 64) in;
@@ -24,7 +25,7 @@ void main() {
         ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u);
         Camera c = cameras[pc.now];
         vec3 d = along(c, vec2(pixel) + 0.5);
-        float size = c.ahead.w, len = length(d), start = 0.0;
+        float size = c.ahead.w, len = length(d), start = -100.0;               // a logarithm
         d /= len;
         if ((e >> 21 & 1u) == 0u) {
             uint near = NOBODY;
@@ -35,33 +36,36 @@ void main() {
                 uint w = blocks[place(p)];
                 if (w != NOBODY) { n++; near = min(near, w); }
             }
-            if (n >= 5) start = exp2(float(near >> 16) / 1024.0) * len * (0.999 - 4.0 * size);
+            if (n >= 5) start = near_of(near) + log2(len * (0.999 - 4.0 * size));
             else start = uintBitsToFloat(list[AT_START + uint((pixel.y >> 3) * (pc.width >> 3) + (pixel.x >> 3))]);
         }
-        uvec3 eye = uvec3(c.eye.xyz);
-        Found f = Found(SKY, 0u, false, 0, 0, 0);
-        if (start < 1e29) f = walk(eye, d, start, 0.0, size * pc.fine, common_with(eye, eye + uvec3(ivec3(floor(d * start)))));
+        Found f = NOTHING;
+        if (start < 1e29) f = look_out(d, start, size * pc.fine);
         int i = pc.at_now + place(pixel);
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);
         if (f.t < 1e29) {
-            float cell = float(1u << f.shift), off;
-            if (cell < 8.0 * size * f.t) f.look = on_ground(eye, pc.reach, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
-            else f.look = fine_look(eye + uvec3(ivec3(floor(d * f.t))), f.look, f.shift, 2.0 * size * f.t);        // still very coarse: the true ground is too far away to be found from here
-            float z = f.t / len;
+            f.look = touch_down(f, d, size);
+            float z = log2(f.t / len) + 16.0 * float(f.w);
             bool hole = (e >> 23 & 1u) != 0u, asks = (e >> 22 & 1u) != 0u;
-            bool same = !hole && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - z) < 0.02 * z;
+            bool same = !hole && (was.y & EMPTY) == 0u && abs(deep_of(was.x) - z) < 0.0286;          // 2 %
             s = uvec2(pack_where(z, vec2(0.5)), f.look | was.y & (LIT | LENT));
             if (f.missing) { s.y |= POOR; atomicAdd(missing, 1u); }
             // Light is never copied along from old pixels: in 0.1.2 a new pixel took it from the one beside it, and shadows were pulled over the screen. Now each group of
             // 2 x 2 new pixels asks the sun, and so does every pixel whose stone has just become fine: what it knew was the light on the coarse stone.
             bool fine_now = !hole && (was.y & POOR) != 0u && !f.missing && (e >> 24 & 1u) == 0u;
-            if (dot(direction(f.look), vec3(pc.a, pc.b, pc.c)) <= 0.0) s.y &= ~(LIT | LENT);
+            if ((f.marks & N_SUN) != 0u) s.y = s.y & ~LENT | LIT;
+            else if (dot(direction(f.look), vec3(pc.a, pc.b, pc.c)) <= 0.0) s.y &= ~(LIT | LENT);
             else if (asks || fine_now) mine[atomicAdd(many, 1u)] = e;
             else if (hole || !same) s.y |= UNLIT;
         }
         seen[i] = s;
+        if ((pc.flags & 1024) != 0) {
+            bool blocks_seen = f.t < 1e29 && f.missing && float(1u << f.shift) > 6.0 * size * f.t;
+            uint g = glow[i], new = g & ~(G_SUN | G_COARSE) | ((f.marks & N_SUN) != 0u ? G_SUN : 0u) | (blocks_seen ? G_COARSE : 0u);
+            if (g != new) glow[i] = new;
+        }
 #ifdef TELL
-        atomicAdd(told[0], uint(f.steps)); atomicAdd(told[1], uint(f.reads)); atomicAdd(told[2], 1u); atomicAdd(told[3], start == 0.0 ? 1u : 0u);
+        atomicAdd(told[0], uint(f.steps)); atomicAdd(told[1], uint(f.reads)); atomicAdd(told[2], 1u); atomicAdd(told[3], start <= -99.0 ? 1u : 0u);
 #endif
     }
     barrier();

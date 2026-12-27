@@ -33,12 +33,10 @@ void main() {
     }
 #endif
     int i = place(pixel);
-    Found f = Found(SKY, 0u, false, 0, 0, 0);
-    if (!sky) f = walk(uvec3(c.eye.xyz), d, start, 0.0, size * pc.fine, 30);
-    if ((pc.flags & 128) != 0 && f.t < 1e29) {
-        float cell = float(1u << f.shift), off;
-        if (cell < 8.0 * size * f.t) f.look = on_ground(uvec3(c.eye.xyz), pc.reach, d, f.t, f.t - 2.0 * cell, f.t + 24.0 * cell, 24.0 * cell, 2.0 * size, RAY_TRIES, off);
-    }
+    Found f = NOTHING;
+    if (!sky) f = walk(0, ivec3(0), 0, d, start, 0.0, size * pc.fine, 254 - FR.how.x, FR.reach.z + log2(max(through_ball(FR.planet, FR.reach.x, d).y, 1e-3)) + 0.001);
+    if ((pc.flags & 128) != 0 && f.t < 1e29) f.look = touch_down(f, d, size);
+    f.t *= exp2(min(16.0 * float(f.w), 90.0));                                   // these old ways count in units of window 0
     far[pc.at_now + i] = f.t;
     look[pc.at_now + i] = f.look;
 #ifdef TELL

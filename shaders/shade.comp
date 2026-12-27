@@ -1,11 +1,40 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: gives every pixel its colour.
+// Gives every pixel its colour. Stage 1: where nobody has looked yet how much light comes from other stone (glow.comp), the others in its square of 4 x 4 pixels tell, or those in its tile.
 #include "common.glsl"
 #include "colour.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = 11, rgba8) writeonly uniform image2D picture;
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    imageStore(picture, pixel, vec4(colour_of(seen[pc.at_now + place(pixel)].y), 1.0));
+    int i = pc.at_now + place(pixel);
+    uint l = seen[i].y;
+    vec3 colour;
+    if ((pc.flags & 1024) != 0) {
+        uint g = glow[i];
+        if ((l & EMPTY) == 0u && (g & (G_KNOWN | G_SUN)) == 0u) {
+            uint sum = 0u, many = 0u;
+            for (int k = 0; k < 16; k++) {
+                uint o = glow[(i & ~27) + (k & 3) + (k >> 2) * 8];
+                if ((o & G_KNOWN) != 0u) { sum += o & 4095u; many++; }
+            }
+            if (many == 0u) for (int k = 0; k < 64; k++) {
+                uint o = glow[(i & ~63) + k];
+                if ((o & G_KNOWN) != 0u) { sum += o & 4095u; many++; }
+            }
+            g = many > 0u ? sum / many : STARS_ONLY;
+        }
+        // Nobody asked the sun yet: what the others in its square know, where the sun can be at all. If they know nothing, too: most of the ground is in the light.
+        float sunny = -1.0;
+        if ((l & (UNLIT | EMPTY)) == UNLIT) {
+            vec2 sum = vec2(0.0);
+            for (int k = 0; k < 16; k++) {
+                uint o = seen[(i & ~27) + (k & 3) + (k >> 2) * 8].y;
+                if ((o & (UNLIT | EMPTY | GUESS)) == 0u && dot(direction(o), vec3(pc.a, pc.b, pc.c)) > 0.0) sum += vec2((o & LIT) != 0u ? 1.0 : 0.0, 1.0);
+            }
+            sunny = sum.y > 0.0 ? sum.x / sum.y : 0.85;
+        }
+        colour = colour_with(l, g, sunny);
+    } else colour = colour_of(l);
+    imageStore(picture, pixel, vec4(colour, 1.0));
 }

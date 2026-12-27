@@ -1,0 +1,40 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Forgets stone that nobody has looked at for long, so that the memory never gets full however far one goes. At the beginning of each picture a 64th of all blocks has its
+// turn. A block goes when none of its nodes has children and none was seen in the last pc.poor times 32 pictures. Its parent is as if it had never been split, and a ray
+// that comes there again will ask for it. Blocks whose parent was made anew by a stroke go at once.
+#define NODES_W
+#define CONTROL_W
+#define ROOMS_W
+#include "common.glsl"
+#include "rooms.glsl"
+layout(local_size_x = 64) in;
+
+void put_back(uint head, uint size) {
+    int i = atomicAdd(rooms[size], 1);
+    if (i < STACK) { rooms[SIZES + size * STACK + uint(i)] = int(head); nodes[head].y = size | FREE | WAITING; }
+    else atomicAdd(rooms[size], -1);                                            // the stack is full: next time
+}
+void main() {
+    uint b = control.sweep_at + gl_GlobalInvocationID.x;
+    if (b >= control.blocks) return;
+    uint head = uint(rooms[ALL_BLOCKS + b]);
+    uvec4 h = nodes[head];
+    uint size = h.y & 255u;
+    if ((h.y & WAITING) != 0u || size == 0u || size >= uint(SIZES)) return;
+    if ((h.y & FREE) != 0u) { put_back(head, size); return; }
+    bool gone = nodes[h.x].z != head + 1u;
+    if (!gone && pc.poor > 0) {
+        for (uint i = 1u; i < size * 4u; i++) {
+            uvec4 n = nodes[head + i];
+            if (n.z >= FIRST_CHILD || n.z != NEW && (EPOCH - (n.w >> 25) & 63u) <= uint(pc.poor)) return;
+        }
+        if ((EPOCH - (nodes[h.x].w >> 25) & 63u) <= uint(pc.poor)) return;      // just made: nobody could look at it yet
+        gone = atomicCompSwap(nodes[h.x].z, head + 1u, LAST) == head + 1u || nodes[h.x].z != head + 1u;
+    }
+    if (!gone) return;
+    for (uint i = 1u; i < size * 4u; i++) nodes[head + i] = uvec4(0u);
+    nodes[head].y = size | FREE;
+    atomicAdd(control.live, uint(-int(size * 4u)));
+    put_back(head, size);
+}

@@ -1,38 +1,72 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0: small work for one thread, between the large ones. flags 1: start a new tree. flags 4: groups for the wishes, and the numbers of this picture
-// for the processor. flags 8: begin a picture: empty lists, and the nodes around the eye.
+// Small work for one thread, between the large ones. flags 1: start a new tree. flags 2: the memory for nodes is put in order: groups for sweep.comp.
+// flags 4: groups for the wishes, and the numbers of this picture for the processor. flags 8: begin a picture: empty lists, and the nodes around the eye.
+// flags 512: the next level of the nodes that a stroke changed becomes this one.
 #define NODES_W
 #define CONTROL_W
 #define WISH_W
 #define TOLD_W
+#define ROOMS_W
 #include "common.glsl"
+#include "rooms.glsl"
 layout(local_size_x = 1) in;
 void main() {
-    if ((pc.flags & 1) != 0) {                                                  // node 0 is the whole cube; it is the first wish
+    if ((pc.flags & 1) != 0) {
         control.nodes_used = FIRST_CHILD; control.nodes_full = 0u; control.asked_lost = 0u; control.made = 0u;
-        nodes[0] = uvec4(0u, 0u, ASKED, 0u);
-        wish[0] = uvec4(0u, 0u, 0u, 0u);
-        control.asked = 1u; control.late = 0u;
+        control.asked = control.late = control.live = control.blocks = control.sweep_at = 0u;
+        for (uint i = 0u; i < uint(SIZES); i++) rooms[i] = 0;
+        // From everything down to the cube of 2^200 steps (500,000 km) around the planet and the sun there is one full cell in each node: 1, 1, 1 or 2, 2, 2.
+        uint node = 0u, marks = FR.more.y > 0 ? N_STROKES : 0u;
+        for (int bit = 254; bit >= 200; bit -= 2) {
+            uint d = (bit & 2) != 0 ? 1u : 2u;                                  // the same digits as in native/place.cpp: 1 where the planet's cube ends (182), then 2, 1, 2 ...
+            uint cell = 1u << (d | d << 2 | (d & 1u) << 4), next = make_room(1u, node);
+            nodes[node] = uvec4(d < 2u ? cell : 0u, d < 2u ? 0u : cell, next, pack_look(vec3(0.0, 1.0, 0.0), 0u) | marks | EPOCH << 25);
+            node = next;
+        }
+        nodes[node] = uvec4(0u);
+    }
+    if ((pc.flags & 2) != 0) {
+        for (uint i = 0u; i < uint(SIZES); i++) rooms[i] = clamp(rooms[i], 0, STACK);
+        uint most = uint(rooms.length()) - ALL_BLOCKS, all = min(control.blocks, most);
+        control.blocks = all;
+        control.nodes_used = min(control.nodes_used, uint(nodes.length()));
+        uint n = min(all, max(all / 64u, 2048u)) + 63u >> 6;                    // each block has its turn once in 64 pictures
+        control.sweep_at = control.sweep_at + control.sweep_x * 64u >= all ? 0u : control.sweep_at + control.sweep_x * 64u;
+        control.sweep_x = n; control.sweep_y = control.sweep_z = 1u;
+    }
+    if ((pc.flags & 512) != 0) {
+        control.redos = min(control.redo_next, REDO_MOST); control.redo_next = 0u;
+        control.redo_x = control.redos; control.redo_y = control.redo_z = 1u;
     }
     if ((pc.flags & 8) != 0) {
-        control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = 0u;
-        control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = 1u;
+        control.ray_x = control.sun_x = control.thick_x = control.fill_x = control.fills = control.glow_x = control.glows = 0u;
+        control.ray_y = control.ray_z = control.sun_y = control.sun_z = control.thick_y = control.thick_z = control.fill_y = control.fill_z = control.glow_y = control.glow_z = 1u;
         control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = 0u;
-        uvec3 p = uvec3(cameras[pc.now].eye.xyz);
         uint node = 0u;
-        int shift = 30;
-        for (; shift >= 0; shift -= 2) {
-            control.path[shift >> 1] = node;
+        int level = 254 - FR.how.x;
+        for (; level >= 0; level -= 2) {
+            control.path[level >> 1] = node;
             uvec4 n = nodes[node];
-            uvec3 c = p >> shift & 3u;
+            int at = level + FR.how.x;
+            uvec3 c = FR.place[at >> 5].xyz >> (at & 31) & 3u;
             bool high = c.z > 1u;
             uint word = high ? n.y : n.x, bit = c.x | c.y << 2 | (c.z & 1u) << 4, below = (1u << bit) - 1u;
-            if (shift == 0 || n.z < FIRST_CHILD || (word >> bit & 1u) == 0u) break;
+            if (level == 0 || n.z < FIRST_CHILD || (word >> bit & 1u) == 0u) break;
             node = n.z + (high ? uint(bitCount(n.x) + bitCount(n.y & below)) : uint(bitCount(n.x & below)));
             if (nodes[node].z < LAST) break;
         }
-        control.path_low = uint(max(shift, 0));
+        control.path_low = uint(max(level, 0));
+        // flags 2048: a new tree, and there is only one node on each level around the eye until the stone begins to be seen. They need no rays that ask one after the other.
+        if ((pc.flags & 2048) != 0) {
+            control.make_count = control.make_first = 0u; control.make_most = 1u; control.make_x = 0u; control.make_y = control.make_z = 1u;
+            if (nodes[node].z < LAST && level >= 4) {                           // this cell around the eye has no node yet, 2^level wide
+                int w = max(0, (level - 12) / 16);
+                nodes[node].z = ASKED;
+                wish[0] = uvec4(FR.window[w].eye.x & ~3u | (FR.more.y > 0 ? 1u : 0u), FR.window[w].eye.yz, pack_node(node, w, level - 16 * w));
+                control.make_count = control.make_first = control.make_x = 1u;
+            }
+        }
     }
     if ((pc.flags & 4) != 0) {
         uint asked = control.asked + control.late, first = min(control.asked, WISH_PART), n = first + min(control.late, WISH_PART);
@@ -42,6 +76,7 @@ void main() {
         uint at = 512u + uint(pc.turn & 7) * 16u;                               // the last eight pictures
         told[at] = control.rays; told[at + 1u] = control.suns; told[at + 2u] = control.holes; told[at + 3u] = control.poor;
         told[at + 4u] = control.cracks; told[at + 5u] = control.checks; told[at + 6u] = asked; told[at + 7u] = control.missing;
-        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 12u] = control.fills;
+        told[at + 8u] = min(control.load, uint(pc.room)) + control.scouts + 2u * control.glows; told[at + 9u] = control.lent; told[at + 10u] = control.scouts; told[at + 11u] = control.scouts_missing; told[at + 12u] = control.fills;
+        told[at + 13u] = control.live; told[at + 14u] = control.glows; told[at + 15u] = control.redos;
     }
 }

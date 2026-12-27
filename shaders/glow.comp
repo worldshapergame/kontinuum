@@ -1,0 +1,29 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Each pixel reads the light that lies on its stone (light.glsl), one of the 64 pixels of each tile in each picture, and goes towards what it finds there. A group works on 8 x 8 tiles.
+#define GLOW_W
+#include "common.glsl"
+#include "relief.glsl"
+#include "light.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+void main() {
+    uint which = (uint(pc.turn) >> 2) * 7u & 15u;                              // four pictures: one pixel in each square of 4 x 4
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy) * 8 + ivec2(which & 3u, which >> 2) + ivec2(pc.turn & 1, pc.turn >> 1 & 1) * 4;
+    if (pixel.x >= pc.width || pixel.y >= pc.height) return;
+    int i = pc.at_now + place(pixel);
+    uvec2 s = seen[i];
+    uint g = glow[i];
+    if ((s.y & (EMPTY | GUESS)) != 0u || (g & G_SUN) != 0u) return;
+    Camera c = cameras[pc.now];
+    G_SPOT(s, c, w, at, l)
+    vec3 n = direction(s.y);
+    int size = lamp_size(length(at));
+    vec2 light = lamps_near(w, at, n, size);
+    if (light.y < 0.3) {
+        vec2 rough = lamps_near(w, at, n, size + 2);
+        light = light.y + rough.y > 0.0 ? vec2((light.x * light.y + rough.x * rough.y) / (light.y + rough.y), light.y + rough.y) : light;
+    }
+    if (light.y <= 0.0) return;
+    float old = glow_of(g);
+    glow[i] = pack_glow((g & G_KNOWN) != 0u ? mix(old, light.x, 0.5) : light.x) | G_KNOWN | g & G_COARSE;
+}

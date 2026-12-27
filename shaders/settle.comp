@@ -1,21 +1,24 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Stage 0, the new way, 2 of 4: every pixel takes the point that came to it. Where none came: a crack one pixel wide takes from its neighbours, the sky stays sky,
+// The new way, 2 of 4: every pixel takes the point that came to it. Where none came: a crack one pixel wide takes from its neighbours, the sky stays sky,
 // and the rest is a hole. A hole shows what is known beside it until a ray was there, so nothing is ever empty.
 // Then the list of rays: holes first, then what is only nearly right, then some old pixels in turn. pc.holes, pc.poor, pc.check say how many.
 // flags 16: there is no picture before, everything is a hole. flags 256: in holes, only every second pixel gets a ray.
 #define SEEN_W
 #define CONTROL_W
 #define LIST_W
+#define GLOW_W
 #include "common.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 shared uint many, load, lent, holes, poor, cracks, checks, first, light[2], mine[64], fills, first_fill, mine_fill[64];
 
 uint claim(ivec2 p) { return any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height ? NOBODY : blocks[place(p)]; }
 ivec2 source(ivec2 pixel, uint w) { return usual(pixel) + ivec2(w & 255u, w >> 8 & 255u) - 128; }
+int comes_from = -1;                          // the old pixel: its glow comes along
 uvec2 old_of(ivec2 pixel, uint w, out vec3 p) {
     ivec2 old = source(pixel, w);
-    uvec2 s = seen[pc.at_before + place_in(clamp(old, ivec2(0), ivec2(pc.was_width, pc.was_height) - 1), pc.was_width)];
+    comes_from = place_in(clamp(old, ivec2(0), ivec2(pc.was_width, pc.was_height) - 1), pc.was_width);
+    uvec2 s = seen[pc.at_before + comes_from];
     p = carry(cameras[pc.now], old, s.x);
     return s;
 }
@@ -26,14 +29,24 @@ uvec2 lost_between(ivec2 pixel, ivec2 one, ivec2 two) {
     if (m == one || m == two || any(lessThan(m, ivec2(0))) || m.x >= pc.was_width || m.y >= pc.was_height) return uvec2(0u);
     uvec2 s = seen[pc.at_before + place_in(m, pc.was_width)];
     vec3 p = carry(cameras[pc.now], m, s.x);
-    vec2 inside = p.xy / max(p.z, 1.0) - vec2(pixel);
-    bool good = (s.y & (EMPTY | GUESS)) == 0u && p.z >= 2.0 && all(lessThan(abs(inside - 0.5), vec2(1.0)));
+    vec2 inside = p.xy - vec2(pixel);
+    bool good = (s.y & (EMPTY | GUESS)) == 0u && p.z >= 1.0 && all(lessThan(abs(inside - 0.5), vec2(1.0)));
+    if (good) comes_from = place_in(m, pc.was_width);
     return good ? uvec2(pack_where(p.z, inside), s.y) : uvec2(0u);
 }
 bool other_light(ivec2 old, uint than) {      // does this old pixel see stone with the other light?
     if (any(lessThan(old, ivec2(0))) || old.x >= pc.was_width || old.y >= pc.was_height) return false;
     uint o = seen[pc.at_before + place_in(old, pc.was_width)].y;
     return (o & (EMPTY | GUESS)) == 0u && ((o ^ than) & LIT) != 0u;
+}
+
+float between(vec3 a, vec3 b, vec3 c, vec3 d) {                                  // how near two lines come to each other
+    vec3 u = b - a, v = d - c, w = a - c;
+    float uu = max(dot(u, u), 1e-12), vv = max(dot(v, v), 1e-12), uv = dot(u, v), uw = dot(u, w), vw = dot(v, w), many = uu * vv - uv * uv;
+    float s = many > 1e-6 * uu * vv ? clamp((uv * vw - vv * uw) / many, 0.0, 1.0) : 0.0;
+    float t = clamp((uv * s + vw) / vv, 0.0, 1.0);
+    s = clamp((uv * t - uw) / uu, 0.0, 1.0);
+    return length(w + u * s - v * t);
 }
 
 void main() {
@@ -52,7 +65,7 @@ void main() {
         if (w != NOBODY) {
             s = old_of(pixel, w, p);
             from = source(pixel, w);
-            s.x = pack_where(p.z, p.xy / p.z - vec2(pixel));
+            s.x = pack_where(p.z, p.xy - vec2(pixel));
         } else {
             uint l = claim(pixel - ivec2(1, 0)), r = claim(pixel + ivec2(1, 0)), u = claim(pixel - ivec2(0, 1)), d = claim(pixel + ivec2(0, 1));
             bool row = l != NOBODY && r != NOBODY, column = u != NOBODY && d != NOBODY;
@@ -73,12 +86,31 @@ void main() {
                 vec3 q = vec3(vec2(pixel) + 0.5, 1.0), o = vec3(dot(c.back[0].xyz, q), dot(c.back[1].xyz, q), dot(c.back[2].xyz, q));
                 vec2 at = o.z > 0.0 ? o.xy / o.z : vec2(pixel);
                 ivec2 most = ivec2(pc.was_width, pc.was_height) - 1, old = clamp(ivec2(floor(clamp(at, vec2(-9.0), vec2(most + 9)))), ivec2(0), most);
-                s = seen[pc.at_before + place_in(old, pc.was_width)];
+                comes_from = place_in(old, pc.was_width);
+                s = seen[pc.at_before + comes_from];
                 bool sky = (s.y & (EMPTY | GUESS)) == EMPTY && all(greaterThanEqual(at, vec2(0.0))) && all(lessThan(at, vec2(most + 1)));
                 fill = !sky && (pc.flags & 256) != 0 && (pixel.x + pixel.y + pc.turn & 1) == 0 && pixel.x > 0 && pixel.x < pc.width - 1;        // every second one gets no ray but what is between its neighbours
                 if (!sky) { hole = true; s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT); }
             }
         }
+    }
+
+    // A stroke was made here a moment ago: is the stone of this pixel still the same? And does the sun still reach it?
+    bool changed = false;
+    if (!hole && FR.more.w > 0) {
+        Camera c = cameras[pc.now];
+        vec3 d = along(c, vec2(pixel) + inside_of(s.x)), sun = vec3(pc.a, pc.b, pc.c);
+        bool sky = (s.y & EMPTY) != 0u;
+        float far_off = sky ? 1e6 : exp2(clamp(deep_of(s.x) - float(FR.cut_how.x), -60.0, 60.0));
+        bool dark = false;
+        for (int i = 0; i < FR.more.w; i++) {
+            vec4 a = FR.fresh[i][0];
+            float wide = a.w * 1.1 + 2.0 * c.ahead.w * min(far_off, 1e3);
+            changed = changed || between(vec3(0.0), d * far_off, a.xyz, FR.fresh[i][1].xyz) < wide;
+            dark = dark || !sky && between(d * far_off, d * far_off + sun * 300.0, a.xyz, FR.fresh[i][1].xyz) < wide;
+        }
+        if (dark && !changed && dot(direction(s.y), sun) > 0.0) s.y |= UNLIT;
+        if (changed && !sky) s.y |= POOR;
     }
 
     // Who gets a ray?
@@ -91,9 +123,11 @@ void main() {
         ray = dice < uint(pc.holes);
         how = 3u << 22;                                                         // it lights its neighbours, too
     } else if (not_yet) {
-        atomicAdd(poor, 1u);
-        ray = dice < uint(pc.poor);
-        if ((s.y & UNLIT) != 0u) how = 1u << 22;                                // it waits for its light: asks the sun itself
+        // Blocks of coarse stone before the sky are what one sees first, so they come first: each step down the tree needs a ray.
+        uint often = (pc.flags & 1024) != 0 && comes_from >= 0 && (glow[pc.at_before + comes_from] & G_COARSE) != 0u ? 6u : 1u;
+        atomicAdd(poor, often);
+        ray = dice < uint(pc.poor) * often || changed;
+        if ((s.y & UNLIT) != 0u || changed) how = 1u << 22;                                // it waits for its light: asks the sun itself
         else if (crack) how = 1u << 24;                                         // the light is that of its neighbour, one pixel away
     } else {                                                                    // each pixel once while pc.check_at goes from 0 to 65536
         uint x = uint(pixel.x), y = uint(pixel.y), z = x ^ y;
@@ -104,7 +138,7 @@ void main() {
         if ((s.y & (LENT | EMPTY)) == LENT)                                     // only where light and shadow meet, the borrowed light may be wrong
             borrowed = other_light(from - ivec2(2, 0), s.y) || other_light(from + ivec2(2, 0), s.y) || other_light(from - ivec2(0, 2), s.y) || other_light(from + ivec2(0, 2), s.y);
         if (borrowed) { atomicAdd(lent, 1u); ray = ray || dice < uint(pc.check * 4); }
-        if ((s.y & EMPTY) != 0u) ray = ray && (h >> 20 & 3u) == 0u;             // the sky changes least, and its rays are the longest
+        if ((s.y & EMPTY) != 0u) ray = ray && (h >> 20 & 3u) == 0u || changed;   // the sky changes least, and its rays are the longest
         if (ray) atomicAdd(checks, 1u);
         how = (h >> 16 & 7u) == 0u ? 1u << 21 : 0u;                             // each eighth starts from zero again
         how |= borrowed || (h >> 24 & 3u) == 0u ? 1u << 22 : 0u;                // each fourth asks the sun again
@@ -149,4 +183,5 @@ void main() {
     if (me < many) list[first + me] = mine[me];
     if (me < fills) list[AT_SUN - 1u - first_fill - me] = mine_fill[me];
     seen[pc.at_now + place(pixel)] = s;
+    if ((pc.flags & 1024) != 0) glow[pc.at_now + place(pixel)] = comes_from < 0 ? 0u : hole ? glow[pc.at_before + comes_from] & ~G_SUN : glow[pc.at_before + comes_from];
 }

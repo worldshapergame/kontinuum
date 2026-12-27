@@ -1,6 +1,7 @@
 // The thin C layer of Stage 0: Vulkan. See gpu.h.
 #define _GNU_SOURCE
 #include "gpu.h"
+#include "place.h"
 #ifdef __ANDROID__
 #define VK_USE_PLATFORM_ANDROID_KHR
 #endif
@@ -33,7 +34,7 @@ void k_trouble(Out out) { out_text(out, trouble_text); trouble_text[0] = 0; }
     F(CreateDescriptorSetLayout) F(DestroyDescriptorSetLayout) F(CreateDescriptorPool) F(DestroyDescriptorPool) F(AllocateDescriptorSets) F(UpdateDescriptorSets) F(CreatePipelineLayout) \
     F(DestroyPipelineLayout) F(CreateShaderModule) F(DestroyShaderModule) F(CreateComputePipelines) F(CreateGraphicsPipelines) F(DestroyPipeline) F(CreateRenderPass) F(DestroyRenderPass) \
     F(CreateFramebuffer) F(DestroyFramebuffer) F(CreateCommandPool) F(DestroyCommandPool) F(AllocateCommandBuffers) F(BeginCommandBuffer) F(EndCommandBuffer) F(ResetCommandBuffer) \
-    F(CmdBindPipeline) F(CmdBindDescriptorSets) F(CmdPushConstants) F(CmdDispatch) F(CmdDispatchIndirect) F(CmdPipelineBarrier) F(CmdFillBuffer) F(CmdBeginRenderPass) F(CmdEndRenderPass) \
+    F(CmdBindPipeline) F(CmdBindDescriptorSets) F(CmdPushConstants) F(CmdDispatch) F(CmdDispatchIndirect) F(CmdPipelineBarrier) F(CmdFillBuffer) F(CmdUpdateBuffer) F(CmdBeginRenderPass) F(CmdEndRenderPass) \
     F(CmdDraw) F(CmdSetViewport) F(CmdSetScissor) F(CmdResetQueryPool) F(CmdWriteTimestamp) F(CmdCopyImageToBuffer) F(CreateQueryPool) F(DestroyQueryPool) \
     F(GetQueryPoolResults) F(CreateFence) F(DestroyFence) F(WaitForFences) F(ResetFences) F(CreateSemaphore) F(DestroySemaphore) F(QueueSubmit)
 #define OF_SCREEN(F) F(CreateSwapchainKHR) F(DestroySwapchainKHR) F(GetSwapchainImagesKHR) F(AcquireNextImageKHR) F(QueuePresentKHR)
@@ -43,7 +44,8 @@ DECLARE(GetInstanceProcAddr) DECLARE(CreateInstance) DECLARE(EnumerateInstanceVe
 DECLARE(GetPhysicalDeviceSurfaceSupportKHR) DECLARE(GetPhysicalDeviceSurfaceCapabilitiesKHR) DECLARE(GetPhysicalDeviceSurfaceFormatsKHR)
 DECLARE(GetPastPresentationTimingGOOGLE) DECLARE(GetRefreshCycleDurationGOOGLE)
 
-enum { SLOTS = 3, STAMPS = 64, IMAGES = 8, BUFFERS = 11, CAMERAS = 13, EYES = 64, EYE = 160, PIPES = 48, PUSH = 112 };
+enum { SLOTS = 3, STAMPS = 64, IMAGES = 8, BINDINGS = 19, CAMERAS = 13, EYES = 64, EYE = 160, PIPES = 64, PUSH = 112, FRAME_DATA = 7, INDEX = 14, PIECES_SEEN = 15 };
+#define IS_BUFFER(i) ((i) < 11 || (i) > 13)      // of the bindings; 11 and 12 are the picture, 13 the cameras
 enum { AT_PICTURE_WRITE = 11, AT_PICTURE_READ = 12 };
 
 static struct {
@@ -69,7 +71,7 @@ static struct {
     int now;                                                       // the slot that is being filled
     double ms[STAMPS];
     uint32_t ms_count;
-    struct { VkBuffer buffer; VkDeviceMemory memory; uint8_t *mapped; uint64_t size; } buffers[CAMERAS + 1];
+    struct { VkBuffer buffer; VkDeviceMemory memory; uint8_t *mapped; uint64_t size; } buffers[BINDINGS];
     struct Image { VkImage image; VkDeviceMemory memory; VkImageView view; } picture, last;
     uint32_t width, height, last_width, last_height;
     VkRenderPass last_pass, screen_pass;
@@ -183,10 +185,10 @@ bool k_gpu_open(void) {
     vkGetDeviceQueue(g.device, g.family, 0, &g.queue);
 
     // One layout for everything.
-    VkDescriptorSetLayoutBinding places[BUFFERS + 3];
+    VkDescriptorSetLayoutBinding places[BINDINGS];
     uint32_t p = 0;
     VkShaderStageFlags everywhere = VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    for (uint32_t i = 0; i < BUFFERS; i++) places[p++] = (VkDescriptorSetLayoutBinding){ i, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL };
+    for (uint32_t i = 0; i < BINDINGS; i++) if (IS_BUFFER(i)) places[p++] = (VkDescriptorSetLayoutBinding){ i, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL };
     places[p++] = (VkDescriptorSetLayoutBinding){ AT_PICTURE_WRITE, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL };
     places[p++] = (VkDescriptorSetLayoutBinding){ AT_PICTURE_READ, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
     places[p++] = (VkDescriptorSetLayoutBinding){ CAMERAS, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, everywhere, NULL };
@@ -195,7 +197,7 @@ bool k_gpu_open(void) {
     VkPushConstantRange push = { everywhere, 0, PUSH };
     VkPipelineLayoutCreateInfo layout = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &g.set_layout, .pushConstantRangeCount = 1, .pPushConstantRanges = &push };
     if (!ok(vkCreatePipelineLayout(g.device, &layout, NULL, &g.layout), "layout")) return false;
-    VkDescriptorPoolSize sizes[] = { { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, BUFFERS }, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1 }, { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1 } };
+    VkDescriptorPoolSize sizes[] = { { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, BINDINGS }, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1 }, { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1 } };
     VkDescriptorPoolCreateInfo pool = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 1, .poolSizeCount = 4, .pPoolSizes = sizes };
     if (!ok(vkCreateDescriptorPool(g.device, &pool, NULL, &g.pool), "descriptors")) return false;
     VkDescriptorSetAllocateInfo one = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = g.pool, .descriptorSetCount = 1, .pSetLayouts = &g.set_layout };
@@ -258,6 +260,19 @@ uint32_t k_word(int32_t at, int64_t index) {
     return w;
 }
 void k_camera(int32_t i, const void *c) { k_write(CAMERAS, (int64_t)(i & (EYES - 1)) * EYE, (Bytes){ (uint8_t *)c, EYE }); }
+// Where the eye is in this picture, and all that the shaders need to know there (native/place.cpp). newest, fresh: strokes from these numbers on are new.
+void k_eye(int32_t i, const Place *eye, int32_t unit, int32_t sun, int32_t newest, int32_t fresh) {
+    static Frame f;
+    frame_data(&f, eye, unit, sun);
+    frame_cut(&f, eye, newest, fresh);
+    k_write(FRAME_DATA, (int64_t)(i & (FRAMES - 1)) * (int64_t)sizeof f, (Bytes){ (uint8_t *)&f, sizeof f });
+    if (g.buffers[PIECES_SEEN].mapped) pieces_seen((PieceSeen *)g.buffers[PIECES_SEEN].mapped + (i & (PIECE_RINGS - 1)) * PIECES, &f, eye, i & (PIECE_RINGS - 1));
+}
+void k_index(void) {                                               // what changed in the table of the strokes goes to the graphics chip, in its turn among the other work
+    uint32_t first, count;
+    const uint32_t *words;
+    while (index_changes(&first, &words, &count)) vkCmdUpdateBuffer(g.slot[g.now].cmd, g.buffers[INDEX].buffer, (VkDeviceSize)first * 4, (VkDeviceSize)count * 4, words);
+}
 void k_set_word(int32_t at, int64_t index, uint32_t w) { k_write(at, index * 4, (Bytes){ (uint8_t *)&w, 4 }); }
 
 static bool make_image(struct Image *to, VkFormat format, uint32_t w, uint32_t h, VkImageUsageFlags use) {
@@ -346,10 +361,10 @@ bool k_pictures(int32_t width, int32_t height, int32_t last_width, int32_t last_
     g.pipes[PIPE_LAST].pipe = make_drawing("full.vert", "final.frag", g.last_pass);
     if (!g.last_frame || !g.pipes[PIPE_LAST].pipe) return false;
 
-    VkDescriptorBufferInfo b[CAMERAS + 1];
-    VkWriteDescriptorSet w[BUFFERS + 3];
+    VkDescriptorBufferInfo b[BINDINGS];
+    VkWriteDescriptorSet w[BINDINGS];
     uint32_t n = 0;
-    for (uint32_t i = 0; i <= CAMERAS; i++) {
+    for (uint32_t i = 0; i < BINDINGS; i++) {
         if (!g.buffers[i].buffer) continue;
         b[i] = (VkDescriptorBufferInfo){ g.buffers[i].buffer, 0, VK_WHOLE_SIZE };
         w[n++] = (VkWriteDescriptorSet){ VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g.set, .dstBinding = i, .descriptorCount = 1,
@@ -607,7 +622,7 @@ void k_gpu_close(void) {
         vkDestroyFramebuffer(g.device, g.last_frame, NULL);
         vkDestroyRenderPass(g.device, g.last_pass, NULL); vkDestroyRenderPass(g.device, g.screen_pass, NULL);
         drop_image(&g.picture); drop_image(&g.last);
-        for (int i = 0; i <= CAMERAS; i++) { vkDestroyBuffer(g.device, g.buffers[i].buffer, NULL); vkFreeMemory(g.device, g.buffers[i].memory, NULL); }
+        for (int i = 0; i < BINDINGS; i++) { vkDestroyBuffer(g.device, g.buffers[i].buffer, NULL); vkFreeMemory(g.device, g.buffers[i].memory, NULL); }
         for (int i = 0; i < SLOTS; i++) { vkDestroyFence(g.device, g.slot[i].done, NULL); vkDestroySemaphore(g.device, g.slot[i].ready, NULL); }
         vkDestroyQueryPool(g.device, g.stamps, NULL); vkDestroyCommandPool(g.device, g.commands, NULL);
         vkDestroySampler(g.device, g.smooth, NULL);
