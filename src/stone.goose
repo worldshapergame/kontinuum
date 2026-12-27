@@ -212,11 +212,11 @@ fn count_of(t: const Told&) -> rays::Count {
     return c;
 }
 // What a picture would take on the owner's phone, in ms, for each part: hold::on_phone with the parts that are new. These are counted from what the shaders do, not measured:
-// colour asks four tiles for their light (1.9 instead of 0.8 ns), a tile of bounced light takes 0.15 us for carrying and smoothing it, and moving a node with its children 0.15 us.
+// colour asks four tiles for their light (1.9 instead of 0.8 ns), a tile of bounced light takes 0.05 us for carrying and smoothing it, and moving a node with its children 0.15 us.
 fn on_phone(t: const Told&, wishes: f64, pixels: f64) -> f64[9] {
     let ns = 0.000001 * 569344 / rays::world.room;
     let o = hold::on_phone(t.count, wishes, pixels);
-    return [0.01 + t.edited * 500.0 * ns + t.collected * 150.0 * ns, o[0], o[1], o[2], o[3], o[4], 0.03 + (t.bounced * 300.0 + pixels / 64 * 150.0) * ns, 1.9 * pixels * ns, o[6]];
+    return [0.01 + t.edited * 500.0 * ns + t.collected * 150.0 * ns, o[0], o[1], o[2], o[3], o[4], 0.03 + (t.bounced * 300.0 + pixels / 64 * 50.0) * ns, 1.9 * pixels * ns, o[6]];
 }
 
 var flips: i64 = 0;                         // how often the memories changed places
@@ -228,15 +228,15 @@ fn tend(t: const Told&) {
     else if !collecting { if full > FULL { collect_now = true; waits = 4; } }
     else if t.left == 0 { half = 1 - half; collecting = false; flips += 1; waits = 4; }
     hold::full = full; hold::places = rays::world.most;
-    hold::others = FOR_BOUNCES + (if deep::prepared() != 0 { FOR_FINER } else { 0.0 });
+    hold::elsewhere = FOR_BOUNCES + (if deep::prepared() != 0 { FOR_FINER } else { 0.0 });
 }
 // How much the next picture may do.
 fn share(h: hold::Hold&, extra: Extra&) -> rays::Share {
     let s = hold::choose(h);
-    let work = (if s.room > 0 { s.room as f64 } else { 2.0 * rays::world.pixels }) / 1.2 / (1 - hold::others) / BOUNCE_WORK;      // in rays, all together
+    let work = (if s.room > 0 { s.room as f64 } else { 2.0 * rays::world.pixels }) / 1.2 / (1 - hold::elsewhere) / BOUNCE_WORK;      // in rays, all together
     let tiles = rays::world.pixels / 64.0;
     extra.bounces = clamp(65536 * FOR_BOUNCES * work / tiles, 800, 32768) as! i32;
-    extra.finer = if hold::others > FOR_BOUNCES { clamp(FOR_FINER * work / 64, 1, 1000) as! i32 } else { 0 };
+    extra.finer = if hold::elsewhere > FOR_BOUNCES { clamp(FOR_FINER * work / 64, 1, 1000) as! i32 } else { 0 };
     let last = hold::full > 0.9;             // nearly too late: now all at once, even if a picture or two come late
     extra.collect = if last { 60000 } else { ceil(COLLECT * rays::world.room / 569344.0) as i64 as! i32 };
     return s;

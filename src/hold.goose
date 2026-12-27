@@ -30,7 +30,7 @@ fn sparing() -> f64 { return clamp(1 - (used() - 0.5) / 0.35 * 0.67, 0.33, 1); }
 fn used() -> f64 { return if full >= 0 { full } else { phone::word(phone::CONTROL, 0) as f64 / rays::world.most }; }
 var full: f64 = -1;                         // Stage 1 (src/stone.goose) says itself how full its memory is, how many nodes that memory holds, and which share of the work for rays it needs
 var places: f64 = 0;                        // for bounced light and for making stone ready
-var others: f64 = 0;
+var elsewhere: f64 = 0;
 
 struct Hold {
     known: bool = false,
@@ -141,7 +141,7 @@ fn choose(h: Hold&) -> rays::Share {
     let late = LATE * hold::goal;
     if others + can * h.ray > late { can = max((late - others) / h.ray, 0.6 * good); }
     can = max(can - FILL * h.fills * n, 0.5 * can);                               // the cracks are filled whatever happens
-    can *= 1 - others;
+    can *= 1 - elsewhere;
     let scouts = clamp(FOR_SCOUTS * can / 100, 2, 64) as i64;                     // looking ahead comes first. A group is 64 rays, and light rays from half of them
     let holes = clamp((can - 100 * scouts) / max(2 * h.holes * n, 1), 0.25, 1);   // then new places: they show nothing right yet
     var left = max(can - 100 * scouts - 2 * holes * h.holes * n, 0.05 * can);

@@ -46,7 +46,7 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     static native int state();
     private static native int wanted();
     static native String text(int which);
-    private static native void numbers(double[] values);
+    static native void numbers(double[] values);
 
     private static final int RUNNING = 1, FINISHED = 2, FAILED = 3;
     private final Handler clock = new Handler(Looper.getMainLooper());

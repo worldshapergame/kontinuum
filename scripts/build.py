@@ -142,12 +142,13 @@ def libraries(abi):
     tcc, maker = source / 'third_party/tinycc', maker_parts()
     aim = [f'--target={CPU[abi]}-linux-android{LEAST}', '-fPIC', '-O2']
     pages = ['-Wl,-z,max-page-size=16384', '-Wl,--no-undefined', '-Wl,--build-id=none', '-s']
-    code = [native / f for f in ('phone.c', 'walk.c', 'hurry.c', 'gpu.c', 'make.c')]
+    code = [native / f for f in ('phone.c', 'walk.c', 'kosmos.c', 'files.c', 'hurry.c', 'gpu.c', 'make.c')]
+    deep = compiled(out / 'deep.o', [tools / 'clang++', *aim, *CPP, '-fvisibility=hidden', '-c', native / 'deep.cpp'], [native / n for n in ('deep.cpp', 'keep.inc', 'deep.h', 'gpu.h')])
     of_goose = [f for f in files_in(source / 'src') if f.suffix in ('.h', '.c')]
     return dict(zip(('libkontinuum.so', 'libmaker.so', 'libgoosec.so'), many([
         (compiled, out / 'libkontinuum.so', [tools / 'clang', *aim, '-std=gnu11', '-ffp-contract=off', '-fvisibility=hidden', '-w', '-shared', '-Wl,-soname,libkontinuum.so', *pages,
-                                             '-I', gen, '-I', headers, *code, gen / 'check.c', '-landroid', '-llog', '-lm', '-ldl'],
-         [*code, native / 'gpu.h', native / 'make.h', gen / 'check.c', gen / 'check.h', gen / 'shaders.inc']),
+                                             '-I', gen, '-I', headers, *code, deep, gen / 'check.c', '-landroid', '-llog', '-lm', '-ldl'],
+         [*code, deep, native / 'gpu.h', native / 'deep.h', native / 'make.h', gen / 'check.c', gen / 'check.h', gen / 'shaders.inc']),
         (compiled, out / 'libmaker.so', [tools / 'clang', *aim, '-std=gnu11', '-fvisibility=hidden', '-w', '-shared', '-Wl,-soname,libmaker.so', *pages, '-D_GNU_SOURCE', '-DONE_SOURCE=1',
                                          f'-DTCC_TARGET_{"ARM64" if abi == "arm64-v8a" else "X86_64"}', '-I', maker, '-I', source / 'src', '-I', tcc, native / 'maker.c', tcc / 'libtcc.c', '-lm', '-ldl'],
          [native / 'maker.c', native / 'make.h', maker / 'config.h', maker / 'jit_symbols.inc']),
@@ -231,7 +232,7 @@ def check(file, abi, version):
         raise Failed(f'the signature is not right:\n{said}')
     run([tools / 'zipalign', '-c', '-P', '16', '4', file], 'checking the alignment')
     about = run([tools / 'aapt2', 'dump', 'badging', file], 'reading the manifest')
-    for want in (f"name='{PACKAGE}'", f"versionName='{version}'", f"minSdkVersion:'{LEAST}'", f"targetSdkVersion:'{TARGET}'", f"launchable-activity: name='{PACKAGE}.CheckActivity'", f"native-code: '{abi}'"):
+    for want in (f"name='{PACKAGE}'", f"versionName='{version}'", f"minSdkVersion:'{LEAST}'", f"targetSdkVersion:'{TARGET}'", f"launchable-activity: name='{PACKAGE}.HomeActivity'", f"native-code: '{abi}'"):
         if want not in about:
             raise Failed(f'the manifest lacks {want}:\n{about}')
     if 'uses-permission' in about or 'application-isGame' in about:

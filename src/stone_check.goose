@@ -162,7 +162,7 @@ fn play(software: bool, kind: i32, seconds: f64, clock: f64) -> i32 {
     let many = (seconds * 120) as i64;
     let every = max(many / 3, 1);
     // First the stone here is made, as the game does it while it opens
-    for k in 200 { if !kosmos::aim() || !phone::begin() { return 1; } stone::picture(rays::Share { check: 3000, .. }, stone::Extra { bounces: 20000, .. }, k == 0, false); phone::end(); if k > 20 && stone::told(rays::world.turn - 1).count.wishes == 0 { break; } }
+    for k in (if software { 200 } else { 70 }) { if !kosmos::aim() || !phone::begin() { return 1; } stone::picture(rays::Share { check: 3000, .. }, stone::Extra { bounces: 20000, .. }, k == 0, false); phone::end(); if k > 20 && stone::told(rays::world.turn - 1).count.wishes == 0 { break; } }
     for i in many {
         let turn = rays::world.turn - 3;
         if i >= 3 { let seen = stone::told(turn); stone::tend(seen); let n = (i - 3) * 9; let s7 = stone::seven(cost[n..n + 9]); hold::learned(h, s7[..], stone::count_of(seen), pixels[i - 3], rooms[i - 3]); }
@@ -186,7 +186,7 @@ fn play(software: bool, kind: i32, seconds: f64, clock: f64) -> i32 {
         if clock == 0 { let busy = sum / 8.333; if busy < 0.75 { speed = max(speed * 0.98, 0.35); } else if busy > 0.9 { speed = min(speed * 1.08, 1); } }
         if i > 3 { sums.push(sum); if sum > 8.333 { late += 1; } if sum > worst { worst = sum; worst_at = i as! i32; } }
         width += rays::world.width; fine += h.fine; asked += t.count.wishes; missing += 100.0 * t.count.missing / max(t.count.rays, 1);
-        if tells && i % 20 == 0 { var l: u8[>..] = []; l.append(str(i, ": fine ")); numbers::put(l, h.fine, 2); l.append(str(" wishes ", t.count.wishes, " of ", share.wishes, " asked ", h.asked as i64, " node ")); numbers::put(l, h.node * 1000, 2); l.append(str(" missing ", t.count.missing, " rays ", t.count.rays, " holes ", t.count.holes, " poor ", t.count.poor, " suns ", t.count.suns, " scouts ", t.count.scouts, " finer ", extra.finer, " full ")); numbers::put(l, hold::full, 2); l.append(" ms "); numbers::put(l, sum, 2); l.append(" took "); numbers::put(l, phone::now() - began, 1); print(l); }
+        if tells && i % 20 == 0 { var l: u8[>..] = []; l.append(str(i, ": fine ")); numbers::put(l, h.fine, 2); l.append(str(" wishes ", t.count.wishes, " of ", share.wishes, " asked ", h.asked as i64, " node ")); numbers::put(l, h.node * 1000, 2); l.append(str(" missing ", t.count.missing, " rays ", t.count.rays, " holes ", t.count.holes, " poor ", t.count.poor, " suns ", t.count.suns, " scouts ", t.count.scouts, " finer ", extra.finer, " room ", share.room, " ray us ", h.ray * 1000, " full ")); numbers::put(l, hold::full, 2); l.append(" ms "); numbers::put(l, sum, 2); l.append(" took "); numbers::put(l, phone::now() - began, 1); print(l); }
         if i % every == every - 1 {
             let m = judged(); judges += 1;
             clean.shape += m.shape; clean.light += m.light; clean.seen += m.seen; clean.small += m.small; clean.guess += m.guess; dirty = max(dirty, m.seen); clean.sky = m.sky;
