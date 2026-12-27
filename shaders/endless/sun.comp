@@ -1,0 +1,45 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: light rays, from the points on the second list to the sun. A new point also lights the new points beside it. The sun is a ball of its own in the tree.
+#ifdef ASKS
+#define NODES_W
+#define WISH_W
+#endif
+#define MARKS
+#define PAGES_W
+#define CONTROL_W
+#define SEEN_W
+#define TOLD_W
+#include "walk.glsl"
+#include "rule.glsl"
+#include "look.glsl"
+layout(local_size_x = 64) in;
+void main() {
+    uint job = gl_GlobalInvocationID.x;
+    if (job >= control.suns) return;
+    uint e = list[AT_SUN + job * 2u];
+    float far = uintBitsToFloat(list[AT_SUN + job * 2u + 1u]);                    // the exact way of the ray that found this point: the word in `seen` has fewer digits
+    ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u);
+    int i = pc.at_now + place(pixel), w = window_for(far);
+    uvec2 s = seen[i];
+    Camera c = cameras[pc.now];
+    float t = exp2(far - float(16 * w));
+    vec3 at = normalize(along(c, vec2(pixel) + 0.5)) * t;
+    Found f = from_stone(w, at, direction(s.y), HERE.sun.xyz, c.ahead.w * t, max(4.0 * c.ahead.w, 0.0093), (e & 7u) == uint(pc.turn & 7));       // the sun is a disc half a degree wide: far away, larger cells are fine enough
+    uint lit = f.missing ? s.y & LIT : sky_found(f) || is_sun(f.look) ? LIT : 0u;                   // detail was missing: as before, and ask again
+    if (f.missing) atomicAdd(control.missing, 1u);
+    seen[i].y = s.y & ~(LIT | UNLIT | LENT) | lit | (f.missing ? UNLIT : 0u);
+    if ((e >> 23 & 1u) != 0u) {
+        ivec2 corner = pixel & ~1;
+        for (int k = 0; k < 4; k++) {
+            ivec2 p = corner + ivec2(k & 1, k >> 1);
+            if (p == pixel) continue;
+            int j = pc.at_now + place(p);
+            uint v = seen[j].y;
+            if ((v & (UNLIT | GUESS | EMPTY)) == UNLIT) seen[j].y = v & ~(LIT | UNLIT) | lit | LENT;
+        }
+    }
+#ifdef TELL
+    atomicAdd(told[4], uint(f.steps)); atomicAdd(told[5], uint(f.reads)); atomicAdd(told[6], 1u); atomicAdd(told[7], lit != 0u ? 1u : 0u);
+#endif
+}

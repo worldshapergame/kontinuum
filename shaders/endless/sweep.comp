@@ -1,0 +1,33 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Stage 1: forgets what nobody has seen for some seconds. In each picture it looks at a few thousand pages, round and round. A block of children goes back when no ray
+// has used it for pc.shift_x pictures and none of the children has children itself; its parent is then as it was before they were made. Whoever comes back gets the same stone again.
+#define NODES_W
+#define CONTROL_W
+#define PAGES_W
+#define FREE_W
+#include "stone.glsl"
+layout(local_size_x = 64) in;
+#define STACK (uint(free.length()) / 8u)
+void main() {
+    uint total = control.pages_used, page = control.broom + gl_GlobalInvocationID.x;
+    if (total <= 2u) return;
+    page = 2u + (page - 2u) % (total - 2u);
+    if (gl_GlobalInvocationID.x >= total - 2u) return;                           // not the same one twice
+    uvec4 p = pages[page];
+    uint size = p.y & 15u, first = page * PAGE;
+    if (size == 0u) return;
+    bool lost = nodes[p.x].z != first;                                           // its parent has other children now
+    if (!lost) {
+        if ((p.y >> 4) + uint(pc.shift_x) >= uint(pc.turn)) return;
+        for (uint i = 0u; i < size * PAGE; i++) if (nodes[first + i].z >= FIRST_CHILD) return;
+    }
+    int at = atomicAdd(control.spare[size - 1u], 1);
+    if (at < 0 || uint(at) >= STACK) { atomicAdd(control.spare[size - 1u], -1); return; }
+    if (!lost) nodes[p.x].z = LAST;
+    for (uint i = 0u; i < size * PAGE; i++) nodes[first + i].z = NEW;            // so what was below a lost block is lost, too
+    pages[page] = uvec4(0u);
+    free[(size - 1u) * STACK + uint(at)] = page;
+    atomicAdd(control.swept, size * PAGE);
+    atomicAdd(control.in_use, 0u - size * PAGE);
+}
