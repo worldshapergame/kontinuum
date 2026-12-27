@@ -1,6 +1,6 @@
 // The endless world, see deep.h. A place is three whole numbers with as many digits as it needs: LIMBS x 64 bits at most, of which only the first `used` are looked at.
 // One digit block more is taken as soon as the eye comes 64 doublings closer to something. So a place is never rounded, and there is no last level of detail before
-// the numbers end, 10^4800 times below a metre. LIMBS is one number in this file: a mod can make it larger.
+// the numbers end, 10^1230 times below a metre. LIMBS is one number in this file: a mod can make it larger.
 #include "deep.h"
 #include "gpu.h"
 #include <math.h>
@@ -10,7 +10,7 @@
 typedef uint64_t u64;
 typedef unsigned __int128 u128;
 typedef __int128 i128;
-enum { WHOLE = 2, LIMBS = 256, TOP = LONGEST, OCTAVES = (LIMBS - WHOLE) * 64 + TOP };     // the first two blocks hold whole units, that is up to 10^34 m
+enum { WHOLE = 2, LIMBS = 66, TOP = LONGEST, SIZES = (LIMBS - WHOLE) * 64 + TOP + 1 };     // the first two blocks hold whole units, that is up to 10^34 m
 static int used = WHOLE + 3;
 
 // ── Numbers with many digits ────────────────────────────────────────────────────────────
@@ -236,15 +236,33 @@ static const double SUN_FAR = 1.496e11 * 2048, SUN_WIDE = 1554944255988.0;      
 static const double SUN_WAY[3] = { -0.7771231633525171, 0.4404935008722163, 0.44949423207680417 };
 static double up[3], round_1;                                            // round_1: 1 / the way to the middle, units of Stage 0
 
-// What a ray can meet, seen from the eye: the smooth ball of the planet, or one very large piece of a stroke, with the waves on it counted one after the other, the longest
-// first. So the eye knows for every size how far it is from the surface that only has waves longer than that.
-struct Lean { double s[3], high; };                                      // slope of all waves longer than 2^k at the eye together, and how far the eye is above them, in 2^k
-struct Surface { Big far; double s[3]; Lean at[64]; int from, stroke, piece; double toward[3], across, along, len; };     // from: its longest wave. toward: away from the surface without waves
+// Waves at one place: for every k, how much all waves longer than 2^k change the way to the ground there, with all digits, and their slope. So the eye knows for every size how far it
+// is from a surface that only has waves longer than that.
+struct Sums {
+    Place at;
+    int digits, last, from, till;                                        // blocks that were used, and digits down to 2^last. The sums are there for k = from ... till. Waves longer than 2^TOP do not exist
+    long cost;
+    u64 far[SIZES][LIMBS];
+    double s[SIZES][3];
+};
+static Sums sums[3], *anchor, *building, *here = &sums[2];               // here: at the eye. anchor: near it
+static void take_sum(const Sums &c, int k, Big &r) { int n = c.digits < used ? c.digits : used; memcpy(r.w, c.far[TOP - k], sizeof(u64) * (size_t)n); if (n < used) memset(r.w + n, 0, sizeof(u64) * (size_t)(used - n)); }
+static void next_wave(Sums &c, const Place &p) {                          // one size further
+    Big r;
+    int k = c.till;
+    take_sum(c, k, r);
+    double *s = c.s[TOP - k + 1];
+    memcpy(s, c.s[TOP - k], sizeof c.s[0]);
+    if (k > TOP - SIZES + 1) take_wave(r, p, k, c.last, s);                // r is minus their height
+    memcpy(c.far[TOP - k + 1], r.w, sizeof(u64) * (size_t)used);
+    c.till = k - 1;
+}
+
+// What a ray can meet: the smooth ball of the planet, or one very large piece of a stroke, both with waves on them.
+struct Surface { Big far; int from, stroke, piece; double toward[3], across, along, len; };       // far: without waves. from: its longest wave. toward: away from the surface without waves
 enum { SURFACES = 24 };
-static Surface around[SURFACES];                                         // the first is the ground, the second only counts waves
+static Surface around[SURFACES];                                         // the first is the ground
 static int surfaces;
-static int wave_now;                                                     // waves longer than this are counted
-static int last;                                                         // digits below 2^last do not matter now
 
 static void digits_for(int e) {                                          // enough blocks for numbers down to 2^e
     int n = WHOLE + (e < 0 ? -e : 0) / 64 + 2;
@@ -252,42 +270,108 @@ static void digits_for(int e) {                                          // enou
     while (used > n) { used--; for (int i = 0; i < 3; i++) eye.x[i].w[used] = 0; }      // the others keep their digits: nobody writes behind `used`
     while (used < n) { for (int i = 0; i < 3; i++) eye.x[i].w[used] = 0; used++; }
 }
-static void note(Surface &f, int k) { Lean &l = f.at[k & 63]; memcpy(l.s, f.s, sizeof l.s); l.high = in_units(f.far, k); }
-static Surface &new_surface(int from) {
-    Surface &f = around[surfaces++];
-    clear(f.far);
-    memset(f.s, 0, sizeof f.s);
-    f.from = from; f.stroke = -1;
-    return f;
-}
-static void count_waves(int k) {                                         // all that are longer than 2^k
-    while (wave_now > k) {
-        int w = wave_now--;
-        if (w <= TOP) {
-            Big one;
-            double s[3] = { 0, 0, 0 };
-            clear(one);
-            take_wave(one, eye, w, last, s);                             // `one` is minus its height
-            for (int i = 0; i < surfaces; i++) if (w <= around[i].from) { add(around[i].far, one); for (int j = 0; j < 3; j++) around[i].s[j] += s[j]; }
-        }
-        for (int i = 0; i < surfaces; i++) note(around[i], w - 1);
-    }
-}
-static void stand_here(int finest) {                                     // begins again with the longest wave
-    digits_for(finest - 64);
-    last = finest;
+struct Fewer {                                                           // for a while, only digits down to 2^e matter
+    int before = used;
+    explicit Fewer(int e) { int n = WHOLE + (e < 0 ? -e : 0) / 64 + 2; if (n < used) used = n; }
+    ~Fewer() { used = before; }
+};
+static double gone[3];                                                    // from the anchor to the eye, in 2^gone_in
+static int gone_in;
+
+// Thousands of waves lie between a mountain and a grain that the eye has zoomed into, and nobody can count them all in each picture. So they are counted once at a place near the eye,
+// a few in each picture, and long waves are straight between there and the eye. Only the shortest 30 to 60 are counted at the eye itself.
+enum { STRAIGHT = 40, WORTH = 100 };                                       // waves so many sizes above the unit of the first band may come from the anchor. With fewer sizes than WORTH it is not worth it
+static void stand_here(int unit) {                                        // begins again. unit: 2^unit is the unit of the first band
+    digits_for(unit - 72);
+    here->last = unit - 8;
     surfaces = 0;
-    wave_now = TOP;
+    int from = TOP;
+    if (anchor) {
+        Place v;
+        between(eye, anchor->at, v);
+        double m[3], most = 0;
+        int e[3];
+        gone_in = -1000000;
+        for (int i = 0; i < 3; i++) { m[i] = top_of(v.x[i], &e[i]); if (m[i] != 0 && e[i] > gone_in) gone_in = e[i]; }
+        for (int i = 0; i < 3; i++) { gone[i] = m[i] == 0 || e[i] - gone_in < -1000 ? 0 : ldexp(m[i], e[i] - gone_in); most += gone[i] * gone[i]; }
+        // How far is a wave of 2^k from straight over this way? So little that it is less than a millionth of the way to the stone
+        int k = most == 0 ? unit + STRAIGHT : 2 * gone_in + (int)ceil(log2(most)) - unit + 2;
+        if (k < unit + STRAIGHT) k = unit + STRAIGHT;
+        if (k < anchor->till) k = anchor->till;
+        if (k < TOP) from = k;
+    }
+    here->digits = used; here->from = here->till = from;
+    Big r;
+    if (from == TOP) { clear(r); memset(here->s[0], 0, sizeof here->s[0]); }
+    else {
+        const double *s = anchor->s[TOP - from];
+        take_sum(*anchor, from, r);
+        add_double(r, -(s[0] * gone[0] + s[1] * gone[1] + s[2] * gone[2]), gone_in);
+        memcpy(here->s[TOP - from], s, sizeof here->s[0]);
+    }
+    memcpy(here->far[TOP - from], r.w, sizeof(u64) * (size_t)used);
+
     Place v;
     between(eye, middle, v);
-    Surface &ground = new_surface(TOP);
+    Surface &ground = around[surfaces++];
+    ground.from = TOP; ground.stroke = -1;
     length_of(v, ground.far);
     int e;
     double far = top_of(ground.far, &e);
     round_1 = far > 0 ? ldexp(1 / far, -e) : 0;
     for (int i = 0; i < 3; i++) up[i] = far > 0 ? in_units(v.x[i], e) / far : i == 1;
     add_double(ground.far, -RADIUS, 0);
-    for (int i = 0; i < 64; i++) note(ground, TOP + i);                  // no wave is longer
+}
+static void waves_down_to(int k, Big &r, double *s) {                      // all that are longer than 2^k, at the eye
+    if (k >= TOP) { clear(r); s[0] = s[1] = s[2] = 0; return; }
+    if (k > here->from) {
+        const double *a = anchor->s[TOP - k];
+        take_sum(*anchor, k, r);
+        add_double(r, -(a[0] * gone[0] + a[1] * gone[1] + a[2] * gone[2]), gone_in);
+        memcpy(s, a, sizeof anchor->s[0]);
+        return;
+    }
+    if (here->till > k) {
+        int fewer = used;
+        used = here->digits;
+        while (here->till > k) next_wave(*here, eye);
+        used = fewer;
+    }
+    take_sum(*here, k, r);
+    memcpy(s, here->s[TOP - k], sizeof here->s[0]);
+}
+struct Lean { double s[3], high; };                                      // slope of those waves of a surface that are longer than 2^k, and how far the eye is above them, in 2^k
+static Lean waves_from(int from, int k, const Big *far) {                  // all waves between 2^from and 2^k
+    Lean l;
+    Big r;
+    waves_down_to(k, r, l.s);
+    Fewer digits(k - 128);
+    if (from < TOP) { Big o; double s[3]; { waves_down_to(from > k ? from : k, o, s); } sub(r, o); for (int i = 0; i < 3; i++) l.s[i] -= s[i]; }
+    if (far) add(r, *far);
+    l.high = in_units(r, k);
+    return l;
+}
+static Lean lean(const Surface &f, int k) { return waves_from(f.from, k, &f.far); }
+
+// In each picture, a part of the work for the next anchor. unit: of the first band now.
+static void build_anchor(int unit) {
+    if (!building) {
+        if (TOP - unit < WORTH || (anchor && here->from <= unit + STRAIGHT + 8)) return;
+        building = anchor == &sums[0] ? &sums[1] : &sums[0];
+        building->digits = used; building->last = unit - 72; building->from = building->till = TOP;
+        for (int i = 0; i < 3; i++) { copy(building->at.x[i], eye.x[i]); memset(building->at.x[i].w + used, 0, sizeof(u64) * (size_t)(LIMBS - used)); }
+        memset(building->far[0], 0, sizeof building->far[0]); memset(building->s[0], 0, sizeof building->s[0]);
+    }
+    const int before = used;
+    used = building->digits;
+    double cost = 0;
+    while (building->till > unit + STRAIGHT && building->till > building->last + 72 && cost < 300) {
+        const double m = (building->till - building->last) / 64 + 3;
+        next_wave(*building, building->at);
+        cost += 1 + 0.007 * m * m;                                       // about so many microseconds
+    }
+    used = before;
+    if (building->till <= unit + STRAIGHT || building->till <= building->last + 72) { anchor = building; building = nullptr; }
 }
 
 // ── What the hand did ───────────────────────────────────────────────────────────────────
@@ -405,8 +489,8 @@ static void times_whole(Big &a, int64_t by) {                            // a x 
 // The surface of a huge piece as the eye sees it, with all digits.
 static Surface &huge_surface(int stroke, int j) {
     const Stroke &s = strokes[stroke];
-    Surface &f = new_surface(cut_of(s.op, s.size));
-    f.stroke = stroke; f.piece = j;
+    Surface &f = around[surfaces++];
+    f.from = cut_of(s.op, s.size); f.stroke = stroke; f.piece = j;
     const Axis x = axis_of(s, j);
     Place v;
     from_home(s, eye, v);
@@ -436,13 +520,6 @@ static Surface &huge_surface(int stroke, int j) {
     clear(r);
     add_double(r, thick(s.size), s.size >> 2);
     sub(f.far, r);
-    for (int i = 0; i < 64; i++) note(f, wave_now + i);
-    for (int w = f.from < TOP ? f.from : TOP; w > wave_now; w--) {        // some of its waves are counted already
-        double slope[3] = { 0, 0, 0 };
-        take_wave(f.far, eye, w, last, slope);
-        for (int i = 0; i < 3; i++) f.s[i] += slope[i];
-        note(f, w - 1);
-    }
     return f;
 }
 
@@ -454,12 +531,11 @@ extern "C" uint8_t *k_mapped(int32_t buffer);                             // gpu
 enum { AT_BANDS = 7, AT_PIECES = 8, PARTS = 4, PAST = 8, FAR_ROOM = 1024 };
 static Place past[PAST];                                                  // the eye of the last pictures
 static const double NEAR = 1024, FAR = 700000;                              // between these the way to the nearest stone lies, in units of the first band
+enum { DEEPEST = -((LIMBS - WHOLE - 4) * 64) / 8 };                        // the last band before the numbers end
 
 static void see_band(int b, Window *&w) {
     w = &window_of(b);
-    if (wave_now >= unit_of(b) + LEAN_FROM + 7) { clear(around[1].far); memset(around[1].s, 0, sizeof around[1].s); for (int i = 0; i < 64; i++) note(around[1], wave_now + i); }
     meet_huge(*w);
-    count_waves(unit_of(b) + LEAN_FROM);
 }
 static int furthest() {                                                   // the band that holds the planet and the sun
     double far = 0;
@@ -470,61 +546,101 @@ static int furthest() {                                                   // the
     }
     return (int)ceil((log2(far * 1.8 + SUN_WIDE) - 19.9 - FIRST_UNIT) / 8);
 }
+static Window *in_view[BANDS + 8];                                        // the windows of the bands, from the farthest to the nearest
+static int farthest_band, nearest_band;
+// Finds the first band, and how far the eye is from the stone (clear_far, clear_way).
+static bool look_around() {
+    if (!pieces) pieces = (Piece *)k_mapped(AT_PIECES);
+    if (!pieces) return false;
+    if (roots_new) { for (Window &w : windows) w.live = false; roots_new = false; }
+    const int last_band = furthest();
+    int b, most;
+    double c, away[3];
+    if (first_band > last_band) first_band = last_band;
+again:
+    most = first_band + BANDS - 8 < last_band ? first_band + BANDS - 8 : last_band;
+    stand_here(unit_of(first_band));
+    const int bottom = here->from < TOP ? first_band : first_band - 3;
+    for (b = most; ; b--) {                                                // from the farthest to the nearest
+        if (b < bottom) { first_band = b; goto again; }                   // the numbers have too few digits for that, or long waves are not straight enough
+        see_band(b, in_view[most - b]);
+        if (b > first_band) continue;
+        first_band = b;
+        c = field_here(*in_view[most - b], away);
+        if (fabs(c) >= NEAR || b <= DEEPEST) break;
+    }
+    if (fabs(c) > FAR && first_band < last_band) {                         // the eye went away from the stone
+        double up_by = floor((log2(fabs(c)) - 10) / 8);
+        if (up_by > 2 || first_band + 2 > most) { first_band = first_band + up_by > last_band ? last_band : first_band + (int)up_by; goto again; }
+        while (first_band < most && fabs(c) > FAR) { first_band++; c = field_here(*in_view[most - first_band], away); }
+    }
+    clear_far = c;
+    memcpy(clear_way, away, sizeof clear_way);
+    farthest_band = most; nearest_band = b;
+    return true;
+}
 static int works;
 static bool hand_here;
 static double moved[3];
 static void keep(Place &to, const Place &p) { for (int i = 0; i < 3; i++) { copy(to.x[i], p.x[i]); memset(to.x[i].w + used, 0, sizeof(u64) * (size_t)(LIMBS - used)); } }
 int32_t k_aim(int32_t camera) {
     picture++;
-    if (!pieces) pieces = (Piece *)k_mapped(AT_PIECES);
     Band *bands = (Band *)k_mapped(AT_BANDS);
-    if (!pieces || !bands) return 0;
-    if (roots_new) { for (Window &w : windows) w.live = false; roots_new = false; }
+    if (!bands || !look_around()) return 0;
     camera &= PARTS - 1;
     bands += camera * BANDS;
-    static Window *seen[BANDS + 8];
-    const int last_band = furthest(), deepest = -((LIMBS - WHOLE - 4) * 64) / 8;
-    int b, most;
-    double c, away[3];
-    if (first_band > last_band) first_band = last_band;
-again:
-    most = first_band + BANDS - 8 < last_band ? first_band + BANDS - 8 : last_band;
-    stand_here(unit_of(first_band - 1));
-    const int bottom = first_band - 3;
-    new_surface(1 << 20);
-    for (b = most; ; b--) {                                                // from the farthest to the nearest
-        if (b < bottom) { first_band = b; goto again; }                   // the numbers have too few digits for that
-        see_band(b, seen[most - b]);
-        if (b > first_band) continue;
-        first_band = b;
-        c = field_here(*seen[most - b], away);
-        if (fabs(c) >= NEAR || b <= deepest) break;
-    }
-    if (fabs(c) > FAR && first_band < last_band) {                         // the eye went away from the stone
-        double up_by = floor((log2(fabs(c)) - 10) / 8);
-        if (up_by > 2 || first_band + 2 > most) { first_band = first_band + up_by > last_band ? last_band : first_band + (int)up_by; goto again; }
-        while (first_band < most && fabs(c) > FAR) { first_band++; c = field_here(*seen[most - first_band], away); }
-    }
-    clear_far = c;
-    memcpy(clear_way, away, sizeof clear_way);
-    prepared = fabs(c) < 6 * NEAR && first_band > deepest ? 1 : 0;               // the next finer band will be needed soon
-    if (prepared && first_band == b) { b--; see_band(b, seen[most - b]); }
+    const int most = farthest_band;
+    prepared = fabs(clear_far) < 6 * NEAR && first_band > DEEPEST ? 1 : 0;       // the next finer band will be needed soon
+    if (prepared && first_band == nearest_band) see_band(first_band - 1, in_view[most - first_band + 1]);
     band_count = most - first_band + 1;
     works = 0; hand_here = false;
     int far_used = PIECES + camera * FAR_ROOM, far_end = far_used + FAR_ROOM;
-    for (b = first_band - prepared; b <= most; b++) {
-        Window &w = *seen[most - b];
+    for (int b = first_band - prepared; b <= most; b++) {
+        Window &w = *in_view[most - b];
         fill_band(w, bands[b & (BANDS - 1)], pieces, far_used, far_end);
         works += w.work != WORK_NONE;
         hand_here = hand_here || w.pieces > w.before;
         w.work = WORK_NONE;
         w.before = w.pieces;
     }
-    Place gone;
-    between(eye, past[(picture + PAST - 1) % PAST], gone);
-    for (int i = 0; i < 3; i++) moved[i] = in_units(gone.x[i], unit_of(first_band));
+    build_anchor(unit_of(first_band));
+    Place way;
+    between(eye, past[(picture + PAST - 1) % PAST], way);
+    for (int i = 0; i < 3; i++) moved[i] = in_units(way.x[i], unit_of(first_band));
     keep(past[picture % PAST], eye);
     return band_count;
+}
+// Moves the eye straight away from the stone, or toward it, until it is between 2^low and 2^high units of Stage 0 away. Gives back how far it is then, as k_log_clear.
+double k_eye_keep(double low, double high) {
+    for (int go = 0; go < 8; go++) {
+        if (!look_around()) break;
+        const int unit = unit_of(first_band);
+        const double l = clear_far > 0 ? log2(clear_far) + unit : -1e9;
+        if (l >= low - 0.003 && l <= high + 0.003) break;
+        const double to = ldexp(exp2((l < low ? low : high) - floor(low)), 0), e = floor(low) - unit;      // in units of the first band: to x 2^e
+        if (e > 900) break;
+        const double by = ldexp(to, (int)e) - clear_far;
+        for (int i = 0; i < 3; i++) add_double(eye.x[i], clear_way[i] * by, unit);
+    }
+    return k_log_clear();
+}
+// Along the ball of the planet: `far` x 2^e units into a direction that lies flat there. up: where up was before, and is after it.
+void k_eye_round(double x, double y, double z, double far, int32_t e) {
+    Place v;
+    between(eye, middle, v);
+    Big r;
+    length_of(v, r);
+    int x2;
+    const double m = top_of(r, &x2), way[3] = { x, y, z };
+    if (m == 0 || !(far > 0)) return;
+    double u[3];
+    for (int i = 0; i < 3; i++) u[i] = in_units(v.x[i], x2) / m;
+    const double angle = far * exp2((double)e - x2) / m;                    // very small when the eye is deep in a grain
+    if (angle < 1e-3) { for (int i = 0; i < 3; i++) { add_double(eye.x[i], way[i] * far, e); add_double(eye.x[i], -u[i] * far * angle * 0.5, e); } return; }
+    const double c = cos(fmod(angle, 2 * M_PI)), s = sin(fmod(angle, 2 * M_PI));
+    double n[3], l = 0;
+    for (int i = 0; i < 3; i++) { n[i] = u[i] * c + way[i] * s; l += n[i] * n[i]; }
+    for (int i = 0; i < 3; i++) { copy(eye.x[i], middle.x[i]); add_double(eye.x[i], n[i] / sqrt(l) * m, x2); }
 }
 int32_t k_first_band(void) { return first_band; }
 int32_t k_prepared(void) { return prepared; }
@@ -551,6 +667,7 @@ void k_begin_again(void) {
     keep(eye, middle);
     first_band = 1000;
     roots_new = true;
+    anchor = building = nullptr;
     const int32_t zero[3] = { 0, 0, 0 };
     add_point(new_stroke(OP_GLOW, (int)lround(log2(SUN_WIDE) * 4), sun_at), zero);       // the sun is the first stroke
 }
@@ -579,11 +696,10 @@ void k_eye_toward(int32_t what, double share) {
     }
 }
 void k_eye_up(double clear_by, int32_t e) {
-    digits_for(e - 80);
     for (int go = 0; go < 24; go++) {
-        stand_here(e - 24);
+        stand_here(e - 16);
         double off = clear_by;
-        for (int k = TOP; k > e - 24; k--) { count_waves(k - 1); off = clear_by - in_units(around[0].far, e); if (fabs(around[0].at[(k - 1) & 63].high) > 64) break; }
+        for (int k = here->from; k >= e - 24; k--) { const Lean l = lean(around[0], k); off = clear_by - ldexp(l.high, k - e); if (fabs(l.high) > 64) break; }
         for (int i = 0; i < 3; i++) add_double(eye.x[i], up[i] * off, e);
         if (fabs(off) < 1e-4) return;
     }

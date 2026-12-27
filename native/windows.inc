@@ -136,13 +136,10 @@ static double field_here(const Window &w, double *way) {
     const int unit = unit_of(w.band);
     // Waves shorter than an eighth of the distance change it by less than 1 %. The ones before that are counted now.
     auto high = [&](const Surface &f, double *s) {
-        double h = 0;
         for (int k = unit + LEAN_FROM; ; k--) {
-            count_waves(k);
-            const Lean &l = f.at[k & 63];
-            h = ldexp(l.high, k - unit);
+            const Lean l = lean(f, k);
             if (fabs(l.high) < 0.125 || k == unit + LEAN_FROM) memcpy(s, l.s, sizeof l.s);       // only waves that are nearly straight over this distance tell where the ground is
-            if (fabs(l.high) > 8 || k <= unit + 4) return h;
+            if (fabs(l.high) > 8 || k <= unit + 4) return ldexp(l.high, k - unit);
         }
     };
     double s[3], f;
@@ -162,15 +159,14 @@ static double field_here(const Window &w, double *way) {
         memcpy(&what, &p.c[2], 4);
         double n[3], d = p.a[3] + piece_more(p, x, n);
         if (what & 4u) {
-            for (int i = 2; i < surfaces; i++) if (around[i].stroke == w.huge[(int)p.c[3]].stroke && around[i].piece == w.huge[(int)p.c[3]].piece) { d = high(around[i], s); for (int q = 0; q < 3; q++) n[q] = around[i].toward[q] - s[q]; }
-        } else if (fabs(d) < p.c[1] * 0.1 + 32) {                          // with its waves: those that surface 1 counted, without the ones that are too long for it
+            for (int i = 1; i < surfaces; i++) if (around[i].stroke == w.huge[(int)p.c[3]].stroke && around[i].piece == w.huge[(int)p.c[3]].piece) { d = high(around[i], s); for (int q = 0; q < 3; q++) n[q] = around[i].toward[q] - s[q]; }
+        } else if (fabs(d) < p.c[1] * 0.1 + 32) {                          // with its waves, but not those that are too long for it
             const int cut = (int)(what >> 8) - 64 + unit;
             double all = d;
             for (int k = cut - 1; k >= unit + 4; k--) {
-                count_waves(k);
-                const Lean &l = around[1].at[k & 63], &over = around[1].at[cut & 63];
-                all = d + ldexp(l.high, k - unit) - ldexp(over.high, cut - unit);
-                if (fabs(all) < ldexp(0.125, k - unit) || k == cut - 1) for (int q = 0; q < 3; q++) s[q] = l.s[q] - over.s[q];
+                const Lean l = waves_from(cut, k, nullptr);
+                all = d + ldexp(l.high, k - unit);
+                if (fabs(all) < ldexp(0.125, k - unit) || k == cut - 1) memcpy(s, l.s, sizeof s);
                 if (fabs(all) > ldexp(8, k - unit)) break;
             }
             if (cut > unit + 4) { d = all; for (int q = 0; q < 3; q++) n[q] -= s[q]; }
@@ -182,11 +178,10 @@ static double field_here(const Window &w, double *way) {
     }
     return f;
 }
-// Surfaces of all huge pieces of a window, with the waves they have so far.
 static void meet_huge(const Window &w) {
     for (int h = 0; h < w.huges; h++) {
         bool there = false;
-        for (int i = 2; i < surfaces; i++) there = there || (around[i].stroke == w.huge[h].stroke && around[i].piece == w.huge[h].piece);
+        for (int i = 1; i < surfaces; i++) there = there || (around[i].stroke == w.huge[h].stroke && around[i].piece == w.huge[h].piece);
         if (!there && surfaces < SURFACES) huge_surface(w.huge[h].stroke, w.huge[h].piece);
     }
 }
@@ -207,7 +202,7 @@ static void fill_band(const Window &w, Band &b, Piece *far, int &far_used, int f
     b.up[3] = small(round_1 * ldexp(1, unit)); b.ball[3] = small(RADIUS * ldexp(1, -unit));
     b.work[3] = w.work;
     int base = w.base;
-    const Lean &g = around[0].at[(unit + LEAN_FROM) & 63];
+    const Lean g = lean(around[0], unit + LEAN_FROM);
     double n[3], m;
     for (int i = 0; i < 3; i++) n[i] = up[i] - g.s[i];
     m = sqrt(dot3(n, n));
@@ -219,7 +214,7 @@ static void fill_band(const Window &w, Band &b, Piece *far, int &far_used, int f
     b.high[3] = (uint32_t)base;
     b.part[3] = (float)(1 / m);
     for (int j = 0; j < LEANS; j++) {
-        const Lean &l = around[0].at[(unit + LEAN_FROM + j) & 63];
+        const Lean l = j ? lean(around[0], unit + LEAN_FROM + j) : g;
         for (int i = 0; i < 3; i++) b.lean[j][i] = (float)(l.s[i] / m);
         b.lean[j][3] = small(ldexp(l.high, LEAN_FROM + j) / m);
     }
@@ -235,7 +230,7 @@ static void fill_band(const Window &w, Band &b, Piece *far, int &far_used, int f
         const Stroke &s = strokes[w.huge[h].stroke];
         Piece &p = far[far_used];
         memset(&p, 0, 4 * sizeof p);
-        for (int q = 2; q < surfaces; q++) {
+        for (int q = 1; q < surfaces; q++) {
             const Surface &f = around[q];
             if (f.stroke != w.huge[h].stroke || f.piece != w.huge[h].piece) continue;
             const Axis x = axis_of(s, f.piece);
@@ -243,11 +238,11 @@ static void fill_band(const Window &w, Band &b, Piece *far, int &far_used, int f
             const double fit = fmin(k, 1e12 / fmax(f.across, 1e-9)), on = f.along < 0 ? f.along : f.along > f.len ? f.along - f.len : 0;       // what is that large is flat here
             for (int i = 0; i < 3; i++) { p.a[i] = (float)((f.toward[i] * f.across - x.n[i] * on) * fit); p.b[i] = (float)x.n[i]; }
             p.b[3] = small(f.along * fit); p.c[0] = small(f.len * fit); p.c[1] = small(thick(s.size) * fit);
-            float (*lean)[4] = (float(*)[4])(void *)(&p + 1);
+            float (*leans)[4] = (float(*)[4])(void *)(&p + 1);
             for (int j = 0; j < LEANS; j++) {
-                const Lean &l = f.at[(unit + LEAN_FROM + j) & 63];
-                for (int i = 0; i < 3; i++) lean[j][i] = (float)l.s[i];
-                lean[j][3] = small(ldexp(l.high, LEAN_FROM + j));
+                const Lean l = lean(f, unit + LEAN_FROM + j);
+                for (int i = 0; i < 3; i++) leans[j][i] = (float)l.s[i];
+                leans[j][3] = small(ldexp(l.high, LEAN_FROM + j));
             }
             // Its waves end at `from`. Above that, the leans hold none of them
             p.a[3] = (float)(f.from - unit > 31 ? 31 : f.from - unit);

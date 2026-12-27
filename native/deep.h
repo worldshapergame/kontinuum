@@ -43,6 +43,8 @@ void k_eye_put(double x, double y, double z);                       // from the 
 void k_eye_go(double x, double y, double z, int32_t e);             // moves it by v x 2^e
 void k_eye_toward(int32_t what, double share);                      // goes this share of the way to a mark. 1: all of it. Below 0: away from it
 void k_eye_up(double clear, int32_t e);                             // straight up or down, until it is about this far above the ground (without strokes)
+double k_eye_keep(double low, double high);                          // straight away from the stone or toward it, until it is between 2^low and 2^high units away: strokes count, too. How far it is then
+void k_eye_round(double x, double y, double z, double far, int32_t e);      // over the ball of the planet, into a direction that lies flat here
 void k_mark(int32_t what, int32_t ago, double x, double y, double z, int32_t e);     // remembers a place, seen from where the eye was `ago` pictures before. See MARK_*
 enum { MARK_EYE = 0, MARK_BODY = 1, MARK_PIVOT = 2, MARK_HAND = 3, MARK_PLANET = 4, MARK_SUN = 5 };
 Vec3 k_to_mark(int32_t what);                                       // unit vector from the eye to it

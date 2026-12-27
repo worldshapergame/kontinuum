@@ -115,6 +115,22 @@ static void closer(int deep) {                                             // do
     }
     printf("  %d pictures, %.2f ms each\n", k, (now() - start) * 1e3 / k);
 }
+static void zoom(double octaves, double by) {                              // as the game does it: a little closer in each picture
+    double most = 0, sum = 0, start = k_log_clear();
+    int k = 0;
+    for (; k_log_clear() > start - octaves && k < 200000; k++) {
+        double l = k_log_clear(), t = now();
+        Vec3 a = k_away();
+        int e = (int)floor(l);
+        double w = exp2(l - e) * (exp2(by) - 1);
+        k_eye_go(a.x * w, a.y * w, a.z * w, e);
+        k_eye_keep(l + by * 1.5, l + by * 0.5);
+        if (!k_aim((int)frame++)) break;
+        t = now() - t;
+        sum += t; if (k > 100) most = fmax(most, t);
+    }
+    printf("  %d pictures from 2^%.1f to 2^%.1f, %.3f ms each, the longest %.3f\n", k, start, k_log_clear(), sum * 1e3 / k, most * 1e3);
+}
 int main() {
     setvbuf(stdout, NULL, _IOLBF, 0);
     k_begin_again();
@@ -133,6 +149,8 @@ int main() {
         closer(deep[go]);
         char name[64]; snprintf(name, sizeof name, "2^-%d units close", deep[go]);
         check(name, 200, go ? 11 : 9);
+        k_eye_keep(-deep[go] - 0.5, -deep[go] + 0.5);
+        if (go > 1) zoom(5, -1 / 36.0);
     }
     k_eye_toward(MARK_BODY, 1);
     // A hole, a hill beside it, and into the hole
