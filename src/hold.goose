@@ -123,7 +123,7 @@ fn choose(h: Hold&) -> rays::Share {
         if h.since < 120 { h.wait = min(h.wait * 2, 7680); }                   // the last attempt was one too many: wait longer next time
     } else if h.trial == 0 && !guessed && width < most {
         h.calm = if least_ms(h, width + step) < 0.95 * goal { h.calm + 1 } else { 0 };
-        if h.calm > 60 { width += step; h.calm = 0; }
+        if h.calm > (if width < usual_size() { 12 } else { 60 }) { width += step; h.calm = 0; }          // back to the usual size soon: a fast turn is over in a moment
         else if h.colour > 1.12 * h.best && h.since > h.wait && least_ms(h, width + step) < 1.2 * goal {
             width += step; h.since = 0; h.trial = 30;                           // the chip runs slowly because it has little to do. More work may wake it up
         }

@@ -39,7 +39,7 @@ How it is packed:
 - For each stroke: carve or add, how large the brush is, where the stroke begins (seen from the one before), and its points (seen from where a straight line would go on).
 - Then the start number of this kosmos, and where you are and look.
 - For each kind of bit the file learns how often it is 1, and what is easy to guess costs less than one bit.
-- Four bytes at the beginning say what it is and which version of the rules made it. Four more are a check sum. **If a file is damaged, the app does not guess.** It puts it aside under the name "….damaged" and begins a new one.
+- Four bytes at the beginning say what it is and which version of the rules made it. Four more are a check sum. **If a file is damaged, the app does not guess.** It puts it aside under the name "….damaged1" (the next one "….damaged2") and begins a new one. If the phone just cannot read the file at that moment, the app says so and touches nothing.
 
 ## Does it fit? I measured it
 

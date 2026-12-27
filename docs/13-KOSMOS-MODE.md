@@ -20,7 +20,7 @@ New in version 0.2.0. This is Stage 1: one bare planet of stone with a sun, and 
 
 - **The brush is always as wide as a finger on the screen.** So it carves a grain when you are near, and a valley when you are far away. It is the same finger for both.
 - **At the top** you see how wide the view is, how large your file is, how many strokes it holds, and the pictures a second.
-- **There is no save button.** Each stroke is stored as soon as your finger is up.
+- **There is no save button.** Each stroke is stored as soon as your finger is up. If you leave the app while you still draw, that stroke is stored, too. If the storage of your phone is full, the top line says **NOT STORED**, and the app tries again every five seconds.
 
 ## The planet
 
@@ -46,6 +46,8 @@ At the highest speed of the + key you need about 11 minutes to the end inwards. 
 
 **The brush is part of the rule.** A stroke is not stored as cells. It is a round way through the stone, and the rule asks: is this cell inside it? When you carve, only the cells at the moving edge of the brush are worked out again.
 
+**A ray ends at the true ground, not at a cell.** It goes to the front of a cell as large as a pixel, and from there the rule itself says where the stone is. New pixels that open between two old ones while you walk or zoom ask the rule, too, without a ray. This is what keeps the ground clean while you move. Walk mode has it since [0.1.8](11-PHONE-MEASUREMENTS.md#version-018-blotches-while-walking). Here it also works for grooves of the brush and at every size. (`shaders/kosmos/ground.glsl`)
+
 **The hand draws on the stone as it was.** While you carve, the finger follows the ground from before the stroke. Else it would dig deeper and deeper.
 
 **Light bounces.** Each picture sends about 1,600 rays from the ground to anywhere. Where one lands, it asks: does the sun shine here, and what light is remembered here? So light goes into a hole over several pictures. It is remembered in the world and not in the picture. ([02](02-LIGHT.md))
@@ -61,6 +63,7 @@ Your files are in the app's own folder. **If you delete the app, Android deletes
 ## Good to know
 
 - **Far out it is dark.** There is only one planet and one sun. From 1,000 times the distance to the sun on, both are one dot. A thin blue ring marks where it is, so that you find back. Stars and galaxies are Stage 9.
+- **The very first start of a new version** takes longer: your phone translates the programs for its graphics chip and keeps the result. The app says so when it takes more than a second.
 - **The first moment after opening** may show the ground a little coarse, for less than half a second.
 - **After an undo** the stone comes back from the end of the stroke to its beginning, within some pictures.
 - **You cannot carve the sun.**
