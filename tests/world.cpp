@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <random>
+#include <string>
 #include <vector>
 
 extern "C" {
@@ -18,6 +19,12 @@ void k_place_table(int32_t eye);
 void k_piece_add(int32_t from, int32_t to, int32_t size, bool add, bool starts);
 void k_pieces_clear(void);
 int64_t k_pieces(void);
+struct Text { const uint8_t *data; int64_t len; };
+int32_t k_kosmos_open(Text path, double look[9]);
+void k_kosmos_look(const double look[9]);
+void k_kosmos_save(void);
+void k_kosmos_saved(void);
+int64_t k_kosmos_size(void);
 }
 static std::vector<char> memory[32];
 void *gpu_shared(int32_t at, int64_t *size) {
@@ -121,10 +128,65 @@ static void strokes() {
     }
 }
 
-int main() {
+// Strokes like those of a hand, at every size, into a file and back: every digit must be the same.
+static void files(const char *folder) {
+    std::string path = std::string(folder) + "/test.kosmos";
+    remove(path.c_str());
+    Text name = { (const uint8_t *)path.data(), (int64_t)path.size() };
+    double look[9] = { 0.1, 0.2, 0.3, -0.4, 0.5, -0.6, 0.7, 0.8, 0.9 }, got[9];
+    check(k_kosmos_open(name, look) == 0, "a new kosmos");
+    const double up[3] = { 0.29997, 0.80012, 0.51944 };
+    double l = std::sqrt(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]), u[3] = { up[0] / l, up[1] / l, up[2] / l };
+    std::vector<int64_t> sizes;
+    int strokes = 0, points = 0;
+    for (int U : { 0, 0, 0, 0, -10, -10, -40, -200, 16 }) for (int stroke = 0; stroke < 12; stroke++) {
+        strokes++;
+        k_place_on_ball(80, u, 270000);
+        k_place_set_unit(80, U);
+        std::uniform_real_distribution<double> d(-1, 1);
+        double at[3] = { d(dice) * 9000, d(dice) * 9000, d(dice) * 9000 }, way[3] = { d(dice), d(dice), d(dice) };
+        k_place_move(80, at);
+        int size = 4 * U + 32 + (int)(dice() % 8);                  // 2^8 to 2^10 of its units
+        double r = std::pow(2.0, size / 4.0 - U);
+        for (int i = 0; i < 40; i++) {                              // it bends slowly and trembles a little
+            points++;
+            k_place_copy(81, 80);
+            double v[3];
+            for (int k = 0; k < 3; k++) { way[k] += d(dice) * 0.25; v[k] = (way[k] * 0.4 + d(dice) * 0.03) * r; }
+            k_place_move(80, v);
+            k_piece_add(i ? 81 : 80, 80, size, stroke % 3 == 0, i == 0);
+        }
+        k_kosmos_look(look);
+        k_kosmos_save();
+        k_kosmos_saved();
+        sizes.push_back(k_kosmos_size());
+    }
+    std::vector<world::Piece> was;
+    for (size_t i = 0; i < world::pieces(); i++) was.push_back(world::piece(i));
+    check(k_kosmos_open(name, got) == 1, "opening it again");
+    check(world::pieces() == was.size(), "as many pieces", (double)world::pieces(), (double)was.size());
+    for (size_t i = 0; i < std::min(was.size(), world::pieces()); i++) {
+        world::Piece a = was[i], b = world::piece(i);
+        bool fine = a.size == b.size && a.add == b.add && a.starts == b.starts;
+        for (int k = 0; k < 3; k++) fine = fine && (a.a.x[k] - b.a.x[k]).zero() && (a.b.x[k] - b.b.x[k]).zero();
+        check(fine, "the same piece", (double)i);
+    }
+    for (int k = 0; k < 9; k++) check(std::fabs(look[k] - got[k]) < 1e-4, "the same view");
+    printf("the file: %d strokes with %d points are %d pieces and %d bytes: %.1f for each stroke. The first stroke alone: %d bytes\n", strokes, points, (int)was.size(), (int)sizes.back(), (double)(sizes.back() - sizes[0]) / (strokes - 1), (int)sizes[0]);
+    // A damaged file must not be taken for a good one, and must not be written over.
+    FILE *f = fopen(path.c_str(), "r+b");
+    fseek(f, 700, SEEK_SET); int c = fgetc(f); fseek(f, 700, SEEK_SET); fputc(c ^ 4, f); fclose(f);
+    check(k_kosmos_open(name, got) == -1, "a damaged file");
+    k_kosmos_save(); k_kosmos_saved();
+    f = fopen(path.c_str(), "rb"); fseek(f, 700, SEEK_SET); check(fgetc(f) == (c ^ 4), "the damaged file is still there"); fclose(f);
+    remove(path.c_str()); remove((path + ".beside").c_str());
+}
+
+int main(int n, char **args) {
     numbers();
     places();
     strokes();
-    if (wrong) printf("%d WRONG\n", wrong); else puts("numbers, places and strokes are right");
+    files(n > 1 ? args[1] : ".");
+    if (wrong) printf("%d WRONG\n", wrong); else puts("numbers, places, strokes and files are right");
     return wrong != 0;
 }

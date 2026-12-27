@@ -292,6 +292,7 @@ static void send_cuts(const Slot &s) {
     }
     if (!to) return;
     to += (size_t)near_by.slot * (room / BLOCK * (BLOCK + 1));
+    if (near_by.sent < cuts.size()) near_by.sent -= near_by.sent % BLOCK;               // the ball around a block needs all of it
     while (near_by.sent < cuts.size() && near_by.sent < room) {
         const Cut &c = cuts[near_by.sent];
         double r = radius_of(c.size, near_by.U), zero[3] = { 0, 0, 0 };
@@ -410,7 +411,7 @@ static void table(int eye) {
 // ── The stone at one place, with all strokes ────────────────────────────────────────────
 
 // How far outside of the stone, in 2^U (below 0: inside), and the direction away from it.
-static double above(int i, double away[3]) {
+static double above(int i, double away[3], size_t until) {
     const Slot &s = slot(i);
     const Here &h = know(i);
     double d = h.above;
@@ -418,8 +419,7 @@ static double above(int i, double away[3]) {
     if (near_by.fine && !cuts.empty()) {
         double x[3];
         for (int k = 0; k < 3; k++) x[k] = (s.at.x[k] - near_by.at.x[k]).num(near_by.U);
-        size_t many = std::min(cuts.size(), near_by.sent);
-        for (size_t c = 0; c < many; c++) {
+        for (size_t c = 0; c < std::min(cuts.size(), until); c++) {
             Side q;
             double v = off_of(s, h, cuts[c], x, q);
             bool wins = cuts[c].add ? v < d : -v > d;
@@ -433,22 +433,28 @@ static double above(int i, double away[3]) {
     return d;
 }
 
+static std::vector<Place> dropped;                                  // points of the last piece that lie so nearly on its line that they were left out
+
 // ── For native/file.cpp ─────────────────────────────────────────────────────────────────
 
 int grid_of(int size) { return relief_of(size) - 1; }               // an eighth to a sixteenth of the radius
 size_t pieces() { return cuts.size(); }
 Piece piece(size_t i) { const Cut &c = cuts[i]; return { c.a, c.b, c.size, c.add, c.starts }; }
+static void place_piece(Cut &c);
 void add_piece(const Piece &p) {
     Cut c{};
     c.a = p.a; c.b = p.b; c.size = p.size; c.add = p.add; c.starts = p.starts;
+    place_piece(c);
+    cuts.push_back(c);
+}
+static void place_piece(Cut &c) {
     if (near_by.fine) for (int k = 0; k < 3; k++) { c.from[k] = (c.a.x[k] - near_by.at.x[k]).num(near_by.U); c.to[k] = (c.b.x[k] - near_by.at.x[k]).num(near_by.U); }
     if (c.add) {
         static const Place middle = { { Big::whole(MIDDLE), Big::whole(MIDDLE), Big::whole(MIDDLE) } };
         for (const Place *e : { &c.a, &c.b }) highest = std::max(highest, ball(*e, middle, RADIUS, 0, nullptr).above + radius_of(c.size, 0) * 1.1 + 2);
     }
-    cuts.push_back(c);
 }
-void clear_pieces() { cuts.clear(); near_by.fine = false; near_by.sent = 0; highest = 0; fresh_from = fresh_to = 0; }
+void clear_pieces() { cuts.clear(); dropped.clear(); near_by.fine = false; near_by.sent = 0; highest = 0; fresh_from = fresh_to = 0; }
 Place &free_place(int i) { return slot(i).at; }
 void place_changed(int i) { slot(i).is = ++changes; }
 int unit_of(int i) { return slot(i).U; }
@@ -465,6 +471,13 @@ extern "C" {
 void k_place_on_ball(int32_t i, const double up[3], double high) {
     for (int k = 0; k < 3; k++) slot(i).at.x[k] = Big::whole(MIDDLE) + Big::of(up[k] * (RADIUS + high));
     set_unit(i, 0);
+}
+void k_place_scale(int32_t i, int32_t from, double part) {          // from there to here, so much of the way stays
+    Slot &s = slot(i);
+    const Slot &f = slot(from);
+    double v[3];
+    for (int k = 0; k < 3; k++) { v[k] = (s.at.x[k] - f.at.x[k]).num(s.U); s.at.x[k] = (f.at.x[k] + Big::of(v[k] * part, s.U)).cut(s.U - 24); }
+    s.is = ++changes;
 }
 void k_place_from_middle(int32_t i, const double v[3]) { for (int k = 0; k < 3; k++) slot(i).at.x[k] = Big::whole(MIDDLE + (int64_t)std::floor(v[k])); set_unit(i, 0); }
 void k_place_copy(int32_t to, int32_t from) { Slot &t = slot(to); t.at = slot(from).at; t.U = slot(from).U; t.is = slot(from).is; }
@@ -494,21 +507,57 @@ double k_place_over(int32_t i, double wide) {
     int j = wide <= 1 ? 0 : (int)std::ceil(std::log2(wide));
     return h.above + h.below[(size_t)std::min(j, h.many)];
 }
-double k_place_above(int32_t i, double away[3]) { return above(i, away); }                 // of everything, in its unit; and the way out
+double k_place_above(int32_t i, double away[3]) { return above(i, away, cuts.size()); }    // of everything, in its unit; and the way out
+// Goes along the line d until it meets the stone as it was before stroke piece `until`. It begins near there: the picture knows roughly how far it is. False: it did not find it.
+bool k_place_to_stone(int32_t i, const double d[3], int64_t until, double most) {
+    double all = 0;
+    for (int go = 0; go < 24; go++) {
+        double away[3], high = above(i, away, until < 0 ? cuts.size() : (size_t)until), lean = -(away[0] * d[0] + away[1] * d[1] + away[2] * d[2]);
+        if (std::fabs(high) < 2 || std::fabs(high) < 1e-3 * most) return true;
+        double way = high / std::max(lean, 0.2), v[3];
+        way = std::max(-0.5 * most, std::min(0.5 * most, way));
+        all += way;
+        if (std::fabs(all) > most) return false;
+        for (int k = 0; k < 3; k++) v[k] = d[k] * way;
+        k_place_move(i, v);
+    }
+    return false;
+}
 // 0 to 2: towards the sun. 3: how far its surface is, in its unit
 void k_place_sun(int32_t i, double out[4]) { const Here &h = know(i); for (int k = 0; k < 3; k++) out[k] = -h.sun.up[k]; out[3] = h.sun.above; }
 void k_place_table(int32_t eye) { table(eye); }
 
 int64_t k_pieces(void) { return (int64_t)cuts.size(); }
-bool k_piece_room(void) { return (int64_t)cuts.size() < cut_room(); }
+bool k_piece_room(void) { return (int64_t)cuts.size() + 2 < cut_room(); }
 // One more piece of a stroke, from one place to another. Its ends go to a grid as fine as an eighth of its radius: that is what the file keeps, and so what you see is what is kept.
 void k_piece_add(int32_t from, int32_t to, int32_t size, bool add, bool starts) {
     Piece p{ slot(from).at, slot(to).at, size, add, starts };
     int g = grid_of(size);
     Big half = Big::whole(1).times2(g - 1);
     for (int k = 0; k < 3; k++) { p.a.x[k] = (p.a.x[k] + half).cut(g); p.b.x[k] = (p.b.x[k] + half).cut(g); }
-    if (!starts && !cuts.empty()) p.a = cuts.back().b;
+    if (!starts && !cuts.empty() && cuts.back().size == size && cuts.back().add == add) {
+        // It goes on where the last piece ended. When all points in between lie on one line, exact to a 16th of the radius, the last piece only gets longer: so a straight stroke is
+        // one piece, however long the finger took, and the file and the chip have less to do.
+        Cut &last = cuts.back();
+        double r = radius_of(size, 0), from[3] = { 0, 0, 0 }, to[3];
+        for (int k = 0; k < 3; k++) to[k] = (p.b.x[k] - last.a.x[k]).num();
+        bool fits = to[0] * to[0] + to[1] * to[1] + to[2] * to[2] < 256 * r * r;
+        dropped.push_back(last.b);
+        for (const Place &d : dropped) {
+            double x[3];
+            for (int k = 0; k < 3; k++) x[k] = (d.x[k] - last.a.x[k]).num();
+            fits = fits && side(x, from, to, r).off < -r * 15 / 16;
+        }
+        if (fits) { last.b = p.b; place_piece(last); near_by.sent = std::min(near_by.sent, cuts.size() - 1); return; }
+        p.a = last.b;
+    }
+    dropped.clear();
     add_piece(p);
+}
+bool k_piece_whole(int64_t i, int32_t place) {                      // does this piece begin a stroke? And its end goes to a free place
+    if (i < 0 || (size_t)i >= cuts.size()) return false;
+    slot(place).at = cuts[(size_t)i].b; set_unit(place, cuts[(size_t)i].size / 4 - 11);
+    return cuts[(size_t)i].starts;
 }
 void k_pieces_clear(void) { clear_pieces(); }
 void k_pieces_fresh(int64_t from) { fresh_from = (int32_t)from; fresh_to = (int32_t)cuts.size(); }       // from here on, the next picture does not know them yet

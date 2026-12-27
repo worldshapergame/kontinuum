@@ -9,7 +9,11 @@ const uint CORNER = 3u;                                   // the tree begins 3 *
 // How high a wave is, as a part of its length. Down to a millimetre it is the stone of Stage 0. Below that it changes on the way: every twelve halvings the stone gets
 // rougher and smoother again, so that zooming in always shows something else.
 const float CHANGE[12] = { 0.05, 0.055, 0.065, 0.075, 0.0675, 0.055, 0.04, 0.03, 0.025, 0.0275, 0.035, 0.0425 };
-float steep(int wave) { return wave >= 22 ? 0.012 : wave >= 1 ? 0.05 : CHANGE[(1 - wave) % 12]; }             // waves longer than 2 km are flatter
+float steep(int wave) {
+    if (wave >= 1) return wave >= 22 ? 0.012 : 0.05;                            // waves longer than 2 km are flatter
+    int x = 1 - wave;
+    return CHANGE[x - (x * 43691 >> 19) * 12];                                  // x % 12, but a chip is slow at dividing
+}
 
 float chance(uvec3 c, uint k) {
     uint h = c.x * 0x8da6b343u ^ c.y * 0xd8163841u ^ c.z * 0xcb1ab31fu ^ k * 0x9e3779b9u;

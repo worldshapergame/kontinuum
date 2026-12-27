@@ -4,26 +4,32 @@
 // Long waves are nearly straight inside one node: the 64 threads work them out once, together, half a wave each. Only the three shortest are asked for each cell, and the
 // corners of the longer two of them are the same for all cells. So nothing is worked out twice: before 0.1.4 it took about twice as many sums. Waves that are long even for the
 // way from the eye to the node come from a table (relief.glsl).
-// CUT: a new stroke went through nodes that are already there. From the largest down, one step for each size, they are worked out again; children that are still right move over.
+// STROKES: there are strokes in this kosmos. Without them this is faster.
+// CUT_STEP: a new stroke went through nodes that are already there. From the largest down, one step for each size, they are worked out again; children that are still right move over.
 // So a stroke is in the very next picture, with all its detail, and the stone around it does not flicker.
 #define NODES_W
 #define CONTROL_W
 #define FREES_W
 #ifdef CUT_STEP
 #define WISH_W
+#define STROKES
 #endif
 #include "common.glsl"
 #define PLAIN_RELIEF
 #include "relief.glsl"
+#ifdef STROKES
 #include "cuts.glsl"
+#endif
 #define TAKES
 #include "memory.glsl"
 layout(local_size_x = 64) in;
 #define LONG 24                                     // so many long waves at most
 shared vec4 part[2 * LONG], together[LONG + 1], corners[4];
-shared uint mask[2], blocks_here[8], pieces_here[2], marks;
+shared uint mask[2], first_child;
+#ifdef STROKES
+shared uint blocks_here[8], pieces_here[2], marks;
 shared uvec4 old;
-shared uint first_child;
+#endif
 
 vec4 four(uvec3 c, uint k) { return vec4(chance(c, k), chance(c + uvec3(1, 0, 0), k), chance(c + uvec3(0, 1, 0), k), chance(c + uvec3(1, 1, 0), k)); }
 float between(vec4 low, vec4 high, vec3 u) {                                     // the corners of a cube, and a place in it
@@ -83,6 +89,7 @@ void main() {
         corners[i - uint(2 * LONG)] = k <= longest() ? four(which_wave(corner, k) + uvec3(0, 0, i & 1u), uint(k + cube_unit)) : vec4(0.0);
     }
     if (i < 2u) mask[i] = 0u;
+#ifdef STROKES
     if (i < 8u) blocks_here[i] = 0u;
     if (i == 0u) { marks = 0u; old = nodes[node]; }
     barrier();
@@ -92,8 +99,17 @@ void main() {
         together[i] = sum;
     }
     barrier();
-
     vec4 whole = together[LONG];
+#else
+    barrier();
+    if (i < 8u) {
+        vec4 sum = part[i];
+        for (uint j = i + 8u; j < uint(2 * LONG); j += 8u) sum += part[j];
+        together[i] = sum;
+    }
+    barrier();
+    vec4 whole = together[0] + together[1] + together[2] + together[3] + together[4] + together[5] + together[6] + together[7];
+#endif
     uvec3 which = uvec3(i & 3u, i >> 2 & 3u, i >> 4);
     vec3 off = (vec3(which) - 1.5) * c, x = to + off;                            // from the middle of the node to the middle of the cell, and from the eye
     float one = 0.0, two = 0.0, three = 0.0;                                     // the shortest wave: two cells long. Then four and eight
@@ -111,6 +127,8 @@ void main() {
     float left = CUBE(in_f).sizes[min(cell + 1, 45)].y + max(1.2, 0.9 * steepness + 0.3) * c + 0.5;      // shorter waves, the corners of the cell, and rounding
     vec3 facing = normalize(here - lean);
 
+    uint marked = 0u;
+#ifdef STROKES
     // The strokes, in their order. First which blocks of 64 pieces are near this node, then which pieces.
     int all = CUBE(in_f).more.y, blocks_all = (all + BLOCK - 1) / BLOCK;
     float around = 2.0 * 1.7320508 * c + 2.0 * left;
@@ -141,7 +159,9 @@ void main() {
         if (i == 21u) part[0] = vec4(normalize(turned), 0.0);                   // near the middle of the node
         barrier();
         if (marks != 0u) facing = part[0].xyz;
+        marked = marks;
     }
+#endif
     if (abs(high) < left) atomicOr(mask[i >> 5], 1u << (i & 31u));
     barrier();
 
@@ -161,7 +181,7 @@ void main() {
         if (finer) { first_child = take_block(many); if (first_child != 0u) state = first_child; }
         atomicAdd(control.made, 1u);
 #endif
-        nodes[node] = uvec4(x_new, y_new, state, pack_look(facing, 0u) & 0x3fffffu | marks | uint(pc.stamp) << 25);       // only waves that are long here: ray.comp adds the others
+        nodes[node] = uvec4(x_new, y_new, state, pack_look(facing, 0u) & 0x3fffffu | marked | uint(pc.stamp) << 25);       // only waves that are long here: ray.comp adds the others
     }
     barrier();
     uint now = uint(pc.stamp) << 25;

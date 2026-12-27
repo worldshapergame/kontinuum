@@ -26,7 +26,7 @@ fn unit(a: Vec) -> Vec { a / sqrt(dot(a, a)) }
 
 struct Pipes {
     zero: i32, zero_ask: i32, zero_tell: i32, last: i32, last_tell: i32, carry: i32,
-    move: i32, settle: i32, fill: i32, ray: i32, ray_tell: i32, sun: i32, sun_tell: i32, scout: i32, scout_tell: i32, thick: i32, thick_tell: i32, make: i32, plan: i32, shade: i32, compare: i32, peek: i32, begin: i32, sweep: i32, trash: i32, cut: i32, cut_step: i32
+    move: i32, settle: i32, fill: i32, ray: i32, ray_tell: i32, sun: i32, sun_tell: i32, scout: i32, scout_tell: i32, thick: i32, thick_tell: i32, make: i32, plan: i32, shade: i32, compare: i32, peek: i32, begin: i32, sweep: i32, trash: i32, cut: i32, cut_step: i32, make_strokes: i32
 }
 struct Pose { height: f64, ahead: f64, pitch: f64, yaw: f64 }                       // metres above the ground here, metres ahead, degrees
 struct Eye { right: Vec, up: Vec, ahead: Vec, size: f64, width: i32, height: i32 }
@@ -88,7 +88,7 @@ fn open(software: bool) -> bool {
         last: phone::pipe("trace_last"), last_tell: phone::pipe("trace_last_tell"), carry: phone::pipe("carry"),
         move: phone::pipe("move"), settle: phone::pipe("settle"), fill: phone::pipe("fill"), ray: phone::pipe("ray"), ray_tell: phone::pipe("ray_tell"), sun: phone::pipe("sun"), sun_tell: phone::pipe("sun_tell"), scout: phone::pipe("scout"), scout_tell: phone::pipe("scout_tell"), thick: phone::pipe("thick"), thick_tell: phone::pipe("thick_tell"),
         make: phone::pipe("make"), plan: phone::pipe("plan"), shade: phone::pipe("shade"), compare: phone::pipe("compare"), peek: phone::pipe("peek"),
-        begin: phone::pipe("begin"), sweep: phone::pipe("sweep"), trash: phone::pipe("trash"), cut: phone::pipe("cut"), cut_step: phone::pipe("cut_step") };
+        begin: phone::pipe("begin"), sweep: phone::pipe("sweep"), trash: phone::pipe("trash"), cut: phone::pipe("cut"), cut_step: phone::pipe("cut_step"), make_strokes: phone::pipe("make_strokes") };
     let p = world.pipes;
     guard min(min(min(p.begin, p.cut_step), p.compare), min(min(p.ray_tell, p.sun_tell), min(min(p.settle, p.fill), min(p.shade, p.scout_tell)))) >= 0 else { return false; }
     guard phone::begin() else { return false; }
@@ -304,7 +304,7 @@ fn picture(share: Share, fresh: bool, tell: bool) {
     var m = p;
     m.reach = 1; m.flags = 4;
     phone::run(q.plan, m, 1, 1); phone::then();
-    phone::run_counted(q.make, m, phone::CONTROL, 16); phone::then(); phone::stamp();
+    phone::run_counted(if places::pieces() > 0 { q.make_strokes } else { q.make }, m, phone::CONTROL, 16); phone::then(); phone::stamp();
     if !share.all { all(q.shade, p); phone::then(); }
     phone::stamp();
     world.check_at = (world.check_at + share.check) & 65535;
