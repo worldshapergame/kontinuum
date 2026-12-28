@@ -2,7 +2,7 @@
 
 A physics and building game with no largest and no smallest thing, for phone and PC. Written in Goose. By Brainiac.
 
-**Now:** Stage 1, the endless stone. Version 0.2.2 has a planet that never ends, inwards or outwards. You zoom from a grain of its ground to galaxy distance and far beyond, carve and add stone at every size, and the whole kosmos is a file of some hundred bytes. [What you can do](docs/13-KOSMOS-MODE.md). The first test on the phone showed stone that smears over the sky in fast turns; 0.2.1 repaired most of it in the kosmos, and [0.2.2 repairs walk mode and the rest](docs/14-STONE-AND-SKY.md). [It waits for the next test on the real phone](docs/08-STAGES.md#stage-1-the-endless-stone).
+**Now:** Stage 1, the endless stone. Version 0.2.3 has a planet that never ends, inwards or outwards. You zoom from a grain of its ground to galaxy distance and far beyond, carve and add stone at every size, and the whole kosmos is a file of some hundred bytes. [What you can do](docs/13-KOSMOS-MODE.md). The first test on the phone showed stone that smears over the sky in fast turns; 0.2.1 repaired most of it in the kosmos, and [0.2.2 repaired walk mode and the rest](docs/14-STONE-AND-SKY.md): on the phone the false stone is gone. What the phone still showed was smear while zooming and black pixels while carving, and [0.2.3 repairs both](docs/15-ZOOM-AND-BRUSH.md). [It waits for the next test on the real phone](docs/08-STAGES.md#stage-1-the-endless-stone).
 
 **Before:** Stage 0, a small app that checks the phone. On 26 December 2026 version 0.1.2 ran on the real phone at **120 pictures a second** with the real stone. Version 0.1.4 made the picture larger and cleaner, and **version 0.1.8 repaired blotches while walking:** each pixel now remembers its true place on the ground, not one slightly in front of it. The check is still in the app. [Walk mode](docs/12-WALK-MODE.md) is, too, and since 0.2.2 it draws its stone like the kosmos does. [All numbers](docs/11-PHONE-MEASUREMENTS.md).
 
@@ -35,6 +35,7 @@ A physics and building game with no largest and no smallest thing, for phone and
 12. [Walk mode](docs/12-WALK-MODE.md)
 13. [Your kosmos](docs/13-KOSMOS-MODE.md)
 14. [Stone is stone, sky is sky](docs/14-STONE-AND-SKY.md)
+15. [Zoom and brush: no smear, no black](docs/15-ZOOM-AND-BRUSH.md)
 
 **[Your answers to the four questions](docs/QUESTIONS.md)**
 

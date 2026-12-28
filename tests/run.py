@@ -19,7 +19,8 @@ Stage 1, the endless stone. `newer`, `swift` and `checked` go with `kosmos`, too
                       at eight sizes from 10^-300 m to 3000 km. 59: sunlight in grooves and which way they lean, before and after the file was opened again, and close up. 60 to 67: a new kosmos with other numbers, on a slow chip. 71 to 79: so many minutes of play with the costs of the phone, 70: ten
                       (about 25 minutes, in one thread). 80 to 96: is stone where the sky should be, or sky where stone should be? Fast swipes, runs and zooms at many sizes,
                       with the costs of the phone; a clock after them (0.45) makes the chip slow. 20 to 46: the same for walk mode, with its real code and a pretend finger: walk, jog,
-                      sprint, swipes, flicks, lost pictures, three pictures on their way at once (43 to 46). Without N: a choice of them that takes about three minutes
+                      sprint, swipes, flicks, lost pictures, three pictures on their way at once (43 to 46). 2000 to 2015: a place with 133 strokes: is it black, smeared or late while you zoom (2001 to 2005),
+                      carve and add (2006 to 2009)? 2010 and 2011: carve and zoom on bare ground. 2012 and 2013: one groove: are there dark specks on its sunny side? 2014 and 2015: zoom 256 times nearer and farther where the sun stands low. 0.45 for a hot chip. Without N: a choice of them that takes about five minutes
   run.py kosmos replay [N ...]    as `replay` above, for the endless stone. N: 100 looking around, 200 turning fast, 300 zooming in from standing, 400 zooming out, 500 zooming in at 10^-60 m,
                       600 walking, 700 zooming in from space, 800 zooming in and turning, 900 carving while turning, 1000 and 1100 zooming in and out as fast as the keys
                       go, 1200 as fast as fingers can, 1300 a sprint, 1400 a jog, 1500 a slow walk, plus tenths of a second
@@ -71,7 +72,7 @@ def main():
     cores = os.cpu_count() or 2
     kosmos = 'kosmos' in args
     if kosmos:
-        jobs = [10000 + n for n in only or (103, 303, 903, 1003)] if replay else only or [1, 2, 4, 5, 7, 8, 11, 50, 52, 54, 55, 57, 59, 60, 62, 81, 84, 86, 96, 26, 31, 43, 46]
+        jobs = [10000 + n for n in only or (103, 303, 903, 1003)] if replay else only or [1, 2, 4, 5, 7, 8, 11, 50, 52, 54, 55, 57, 59, 60, 62, 81, 84, 86, 96, 26, 31, 43, 46, 2001, 2006, 2012]
         together = 1 if replay else cores
     else:
         jobs, together = only or ([120, 210, 315] if replay else list(range(4 if large else 8))), cores if replay else 2 if large else cores
@@ -107,7 +108,7 @@ def main():
                 both = b''.join(part[y * 2048:y * 2048 + width * 4] for y in range(height) for part in (data, right))
                 png(raw.with_name(raw.stem.split('_')[0] + '.png'), 2 * width, height, both)
             continue
-        width = {128 * 280 * 4: 128, 256 * 560 * 4: 256, 512 * 1112 * 4: 512}[len(data)]
+        width = {128 * 280 * 4: 128, 256 * 560 * 4: 256, 512 * 1112 * 4: 512, 512 * 1120 * 4: 512}[len(data)]
         png(raw.with_suffix('.png'), width, len(data) // 4 // width, data)
     print(f'{len(jobs) - bad} of {len(jobs)} right')
     sys.exit(bad != 0)

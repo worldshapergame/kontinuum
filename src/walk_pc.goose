@@ -35,7 +35,7 @@ fn ways() -> Way[27] {
 // What this picture would take on the owner's phone, in ms.
 fn prices(c: rays::Count, s: rays::Share, n: f64, turn: i32, ns: f64, clock: f64) -> f64[7] {
     let jobs = phone::word(phone::TOLD, 512 + (turn & 7) * 16 + 14) as f64; let again = phone::word(phone::TOLD, 512 + (turn & 7) * 16 + 15) as f64;
-    let out: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 390 * ns, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * ns, 0.03 + (c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];
+    let out: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 390 * ns, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * ns, 0.03 + (1.37 * c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];
     return out;
 }
 fn test(kind: i64, clock: f64) -> i32 {

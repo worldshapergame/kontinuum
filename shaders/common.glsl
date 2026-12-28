@@ -56,6 +56,7 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
 #ifdef KOSMOS
     uint late_x, late_y, late_z, lates;                                         // groups for the second round of ray.comp, and entries at the end of the second list, backwards: pixels where stone and sky meet
     uint late_most;                                                             // so many of them are done at most
+    uint sunny, shady, dusk;                                                    // at the edge of the last picture, one pixel in each tile: does the sun shine there for certain, or not? dusk: so many pictures more a new place lies in the shade until its light ray was there, because three quarters of the edge do. 0: in the sun
     uint again;                                                                 // what rays took that had to go on because they had only come near to the stone, in 64ths of a ray
 #endif
 } control;

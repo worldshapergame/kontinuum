@@ -35,7 +35,7 @@ int steps_so_far() { return careful_steps; }
 layout(local_size_x = 64) in;
 shared uint many, first, missing, mine[64];
 #ifdef KOSMOS
-#define PARTS_MOST 4
+#define PARTS_MOST 8           // more than four only where many strokes meet
 #define AGREES 1.2              // found farther away than this, the place is worked out once more from there
 #define ROUNDS_MOST 10          // so often one ray may go on behind stone that it only came near to. Nearly every ray needs one or two
 #endif
@@ -75,7 +75,7 @@ void main() {
         // The tree says where stone may be, the rule says if it is there. A cell is a box around its stone, and while things are new it is many pixels wide: up to 0.2.0 a ray that only touched
         // the box saw stone, and so stone stood in the sky above every hill, as thick as a cell. Now such a ray goes along inside the box with care, and when there is nothing, on behind it.
         Found f = Found(SKY, 0u, false, 0, 0, 0, 0);
-        bool careful = false, unsure = false, rough = false;
+        bool careful = false, unsure = false, rough = false, solid = dot(d, intBitsToFloat(c.eye.xyz)) < intBitsToFloat(c.eye.w);       // solid: the planet is behind it, so it ends at stone
         if (second) purse = uint(max(pc.lead_x - int(min(control.lates, uint(pc.lead_y))) * 84, 0));      // one ray each is certain, and four steps before it pays for the first time
         float off = 0.0;
         for (int go = 0; go < ROUNDS_MOST && start < 1e29; go++) {
@@ -94,14 +94,15 @@ void main() {
                 // lines, and at three times the distance that was wrong by up to 9 pixels: the skyline stood too high in the place that had just come into view.
                 float from = at, way = slow ? min(max(128.0 * cell, 2.0 * at), 1e9) : 24.0 * cell, to = at + way;
                 look = on_ground(f.f, d, at, slow ? at : max(at - 2.0 * cell, 1.0), to, way, 2.0 * size, slow ? PASS_TRIES : RAY_TRIES, slow, 16.0 * cell, off);
-                if (!slow || (off <= ON_IT ? at < AGREES * from : at < to || off * 2.0 * size * at > 16.0 * cell)) break;
+                if (slow && cut_short && off > ON_IT) continue;
+                if (!slow || part > 2 || (off <= ON_IT ? at < AGREES * from : at < to || off * 2.0 * size * at > 16.0 * cell)) break;
             }
             if (off <= ON_IT) { f.t = at; f.look = look; rough = false; break; }
             if (slow) { f.t = at; f.look = look; }
             careful = true;
             start = whole_way(f);                                               // the first time this cell once more, but with care. Then on behind it
             rough = true;                                                       // if this was the last round, it is not sure
-            if (go == ROUNDS_MOST - 1 && off > 4.0) f.t = SKY;
+            if (go == ROUNDS_MOST - 1 && off > 4.0 && !solid) f.t = SKY;
         }
         if (ways * 27u + uint(careful_steps) * STEP_COSTS > paid) pay();
 #else
@@ -148,7 +149,9 @@ void main() {
         // The purse is empty, and the ray went by above the first stone that it came near to. Does one of the four rays around it see the sky? Then so does this one, until the next picture asks again.
         // Up to 0.2.1 it kept what fill.comp had guessed, and in the first pictures of a swipe that was often stone in the sky.
         if (unsure) s.y = EMPTY | GUESS | UNLIT | LIT;
-        if (!unsure || (e >> 26 & 1u) != 0u)
+        // And where only stone can be, nobody sees the sky, whatever this ray says: what was there stays, and the next picture asks again. Up to 0.2.2 such a pixel was black, for seconds: old sky is asked least.
+        if (solid && (s.y & EMPTY) != 0u) { s = was; s.y |= GUESS | POOR; }
+        if (!unsure || solid || (e >> 26 & 1u) != 0u)
 #endif
         seen[i] = s;
 #ifdef TELL

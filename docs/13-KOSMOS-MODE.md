@@ -1,6 +1,6 @@
 # Your kosmos
 
-New in version 0.2.0. This is Stage 1: one bare planet of stone with a sun, and no end inwards or outwards. **Versions 0.2.1 and 0.2.2 repair the stone that smeared over the sky** when you turned fast: [what was wrong](14-STONE-AND-SKY.md).
+New in version 0.2.0. This is Stage 1: one bare planet of stone with a sun, and no end inwards or outwards. **Versions 0.2.1 and 0.2.2 repair the stone that smeared over the sky** when you turned fast: [what was wrong](14-STONE-AND-SKY.md). **Version 0.2.3 repairs the smear in the zoom and the black pixels while you carve:** [what was wrong](15-ZOOM-AND-BRUSH.md).
 
 **Start it:** open the app and tap **Open your kosmos**. The first time, it makes a new one. After that, it opens the last one, at the place where you left it. The check and walk mode are still there. Since 0.2.2 [walk mode](12-WALK-MODE.md) shows the same kind of stone.
 
@@ -44,7 +44,7 @@ At the highest speed of the + key you need about 11 minutes to the end inwards. 
 
 **Long numbers on the processor, small ones on the graphics chip.** A place is a number with 4,600 binary digits. No graphics chip can work with that. So the processor works out one place near your eye exactly: how high every wave is there, how it leans, and how far each brush stroke is away. The chip only adds the small difference from there to each cell. (`native/place.cpp`, `shaders/kosmos/rule.glsl`)
 
-**The brush is part of the rule.** A stroke is not stored as cells. It is a round way through the stone, and the rule asks: is this cell inside it? When you carve, only the cells at the moving edge of the brush are worked out again.
+**The brush is part of the rule.** A stroke is not stored as cells. It is a round way through the stone, and the rule asks: is this cell inside it? When you carve, only the cells at the moving edge of the brush are worked out again. Since 0.2.3 the newest stroke is asked first. Where it covers a place, the older ones below it do not matter, so a place with a hundred strokes is nearly as quick as bare ground.
 
 **A cell is only a box around its stone.** When a ray touches one, it asks the rule if stone is really there. If not, it goes on behind it. So the skyline is sharp, also while the cells are coarse.
 

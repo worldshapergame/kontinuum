@@ -18,6 +18,10 @@ shared vec4 part[2 * DIRECT], sums[DIRECT + 1], corners[4];
 shared uint mask[2], worked, glows, first, moved;
 shared float field[64];
 shared uvec4 old;
+// The strokes of the brush: the 64 threads look together for those that this node needs, and only then each cell asks them. Up to 0.2.2 each cell looked for itself, and where many strokes met, a node took
+// as much time as 25 on bare ground. So the brush was slow there, and what it had not worked out yet was black.
+#define GROUPS_HERE 512          // of so many groups each single stroke is looked at before. All strokes of any more are asked
+shared uint boxes[256], keep[GROUPS_HERE / 4], covered;                         // boxes: a bit for each group of eight strokes that is near. keep: 8 bits for each of those. covered: all before this one do not matter
 
 float beside(vec3 p, vec3 middle, vec3 half_size) { vec3 d = max(abs(p - middle) - half_size, vec3(0.0)); return length(d); }
 
@@ -93,6 +97,11 @@ void main() {
         int n = shortest + 1 + int(j >> 1);
         corners[j] = n <= waves ? four(corner_below(corner, corner1, corner1, n - base) + uvec3(0, 0, j & 1u), n) : vec4(0.0);
     }
+    int groups = known ? 0 : RULE.strokes + 7 >> 3, words = groups + 31 >> 5;
+    float reach = 1.5 * size_of_node + 2.0, small = 0.5 * c;
+    for (int k = int(i); k < words; k += 64) boxes[k] = 0u;
+    for (int k = int(i); k < min(groups, GROUPS_HERE) + 3 >> 2; k += 64) keep[k] = 0u;
+    if (i == 0u) covered = 0u;
     if (i == 0u) { mask[0] = mask[1] = worked = glows = first = moved = 0u; old = nodes[node]; }
     barrier();
     if (i <= uint(DIRECT)) {
@@ -100,24 +109,29 @@ void main() {
         for (uint j = 0u; j < i; j++) sum += part[2u * j] + part[2u * j + 1u];
         sums[i] = sum;
     }
+    // Eight neighbours in time have a box around them, eight boxes a larger one, and so on: what is far away is skipped at once.
+    int top = groups <= 512 ? 0 : groups <= 4096 ? 1 : 2;
+    for (int from = int(i); from * (8 << 3 * top) < RULE.strokes && !known; from += 64) {
+        int l = top, g = from;
+        for (int guard = 0; guard < 700; guard++) {
+            if (g * (8 << 3 * l) >= RULE.strokes) break;
+            Group box = RULE.groups[RULE.level[l].x + g];
+            float unit = power(floatBitsToInt(box.middle.w) - low - base);
+            if (beside(from_anchor, box.middle.xyz * unit, box.half_size.xyz * unit) < reach) {
+                if (l > 0 && widest(box.half_size.xyz) * unit >= small) { l--; g <<= 3; continue; }
+                atomicOr(boxes[g << 3 * l >> 5], 1u << (g << 3 * l & 31));
+            }
+            g++;
+            while (l < top && (g & 7) == 0) { g >>= 3; l++; }
+            if (l == top) break;
+        }
+    }
     barrier();
 
     uvec3 which = uvec3(i & 3u, i >> 2 & 3u, i >> 4);
-    vec3 off = (vec3(which) - 1.5) * c, x = from_anchor + off;                   // the middle of the cell, from the middle of the node and from the anchor
+    vec3 off = vec3(0.0), x = from_anchor;                                       // the place, from the middle of the node and from the anchor
     float few[4];                                                                // the shortest waves here: none, one, two, three of them
-    few[0] = 0.0;
-    float w1 = 0.0, w2 = 0.0, w3 = 0.0;
-    if (shortest <= waves && !known) {
-        uvec3 g = corner_below(corner, corner1, corner1, cell + 1) + (which >> 1);
-        w1 = between(four(g, shortest), four(g + uvec3(0, 0, 1), shortest), soft((vec3(which & 1u) + 0.5) * 0.5)) * tall(shortest) * 2.0 * c;
-    }
-    if (shortest + 1 <= waves) w2 = between(corners[0], corners[1], soft((vec3(which) + 0.5) * 0.25)) * tall(shortest + 1) * 4.0 * c;
-    if (shortest + 2 <= waves) w3 = between(corners[2], corners[3], soft((vec3((corner >> cell & 7u) + which) + 0.5) * 0.125)) * tall(shortest + 2) * 8.0 * c;
-    few[1] = w1; few[2] = w1 + w2; few[3] = few[2] + w3;
-
-    float smallest = power(-base);                                              // from frame 0 to this one
-    float best = 1e30, smooth_best = 1e30;                                       // above 0: air, so far to the next stone
-    uint what = 0u;
+    few[0] = few[1] = few[2] = few[3] = 0.0;
     // A surface: gives its T here, and in `smooth_t` the same without the three shortest waves, for the slope of the node.
 #define SURFACE(s, z_of, y, turn, side, longest, t, smooth_t) { \
         int to = min(longest + 1, direct); \
@@ -130,47 +144,84 @@ void main() {
         t = 2.0 * t / (1.0 + sqrt(max(1.0 + 2.0 * side * t * turn, 0.0))) / steep; \
         smooth_t = 2.0 * smooth_t / (1.0 + sqrt(max(1.0 + 2.0 * side * smooth_t * turn, 0.0))) / steep; }
 
-    if (!known) for (int b = 0; b < 2; b++) {
+    // Which strokes does this node need? Those whose surface comes near its middle. And when one of them makes stone or air of all of it, nothing before that one matters.
+    for (int w = 0, n = 0; w < words; w++) for (uint b = boxes[w]; b != 0u && n < GROUPS_HERE; b &= b - 1u, n++) {
+        if (uint(n & 7) != i >> 3) continue;
+        int g = w * 32 + findLSB(b), q = g * 8 + int(i & 7u);
+        if (q >= RULE.strokes) continue;
+        Group box = RULE.groups[RULE.level[0].x + g];
+        if (widest(box.half_size.xyz) * power(floatBitsToInt(box.middle.w) - low - base) < small) continue;
+        Surface s = RULE.strokes_at[q];
+        int info = s.powers.w;
+        if ((info & 4) != 0) continue;
+        float su = power(s.powers.y - low - base), side = (info & 1) != 0 ? 1.0 : -1.0;
+        vec3 y = x - s.axis.xyz * clamp(dot(x, s.axis.xyz) + s.axis.w * su, s.ends.x * su, s.ends.y * su);
+        float t, smooth_t, turn = scaled(s.ends.z, s.powers.z + low + base), z = scaled(s.normal.w, s.powers.x - low - base);
+        int longest = info >> 4;
+        SURFACE(s, z, y, turn, side, longest, t, smooth_t)
+        if (side * t > reach) continue;
+        if (side * t < -reach) atomicMax(covered, uint(q) + 1u);
+        atomicOr(keep[n >> 2], 1u << (8 * (n & 3) + int(i & 7u)));
+    }
+    barrier();
+    off = (vec3(which) - 1.5) * c; x = from_anchor + off;                        // the middle of the cell
+    float w1 = 0.0, w2 = 0.0, w3 = 0.0;
+    if (shortest <= waves && !known) {
+        uvec3 g = corner_below(corner, corner1, corner1, cell + 1) + (which >> 1);
+        w1 = between(four(g, shortest), four(g + uvec3(0, 0, 1), shortest), soft((vec3(which & 1u) + 0.5) * 0.5)) * tall(shortest) * 2.0 * c;
+    }
+    if (shortest + 1 <= waves) w2 = between(corners[0], corners[1], soft((vec3(which) + 0.5) * 0.25)) * tall(shortest + 1) * 4.0 * c;
+    if (shortest + 2 <= waves) w3 = between(corners[2], corners[3], soft((vec3((corner >> cell & 7u) + which) + 0.5) * 0.125)) * tall(shortest + 2) * 8.0 * c;
+    few[1] = w1; few[2] = w1 + w2; few[3] = few[2] + w3;
+
+    float smallest = power(-base);                                              // from frame 0 to this one
+    float best = 1e30, smooth_best = 1e30;                                       // above 0: air, so far to the next stone
+    uint what = 0u;
+    if (covered > 0u) { best = smooth_best = (RULE.strokes_at[covered - 1u].powers.w & 1) != 0 ? 1e30 : -1e30; what = WORKED; }
+    else if (!known) for (int b = 0; b < 2; b++) {
         Surface s = RULE.bodies[b];
         float t, smooth_t, turn = scaled(s.ends.z, s.powers.z + low + base), z = scaled(s.normal.w, s.powers.x - low - base);
         int longest = s.powers.w >> 4;
         SURFACE(s, z, x, turn, 1.0, longest, t, smooth_t)
         if (t < best) { best = t; smooth_best = smooth_t; what = b == 1 ? SUN : 0u; }
     }
-    // The strokes, in the order in which they were made. Eight neighbours in time have a box around them, eight boxes a larger one, and so on: what is far away is skipped at once.
-    if (RULE.strokes > 0 && !known) {
-        int l = RULE.tops - 1, g = 0;
-        float reach = 1.5 * size_of_node + 2.0, small = 0.5 * c;
-        for (int guard = 0; guard < 6000; guard++) {
-            int covers = 8 << (3 * l);
-            if (g * covers >= RULE.strokes) break;
-            Group box = RULE.groups[RULE.level[l].x + g];
+    // The strokes, in the order in which they were made.
+    for (int w = 0, n = 0; w < words; w++) for (uint b = boxes[w]; b != 0u; b &= b - 1u, n++) {
+        int g = w * 32 + findLSB(b);
+        if (g * 8 + 8 < int(covered)) continue;
+        uint bits = n < GROUPS_HERE ? keep[n >> 2] >> 8 * (n & 3) & 255u : 255u;
+        if (bits == 0u || n >= GROUPS_HERE) {                                    // all of it is smaller than a cell: only added stone is seen
+            int l = 0, up_l = 0;
+            Group box = RULE.groups[RULE.level[0].x + g];
             float unit = power(floatBitsToInt(box.middle.w) - low - base);
-            bool deeper = false;
-            if (beside(from_anchor, box.middle.xyz * unit, box.half_size.xyz * unit) < reach) {
-                float widest = max(box.half_size.x, max(box.half_size.y, box.half_size.z)) * unit;
-                if (widest < small) {                                            // all of it is smaller than a cell: only added stone is seen
-                    if (floatBitsToInt(box.half_size.w) != 0) {
-                        float d = beside(x, box.middle.xyz * unit, box.half_size.xyz * unit);
-                        if (d < best) { best = d; smooth_best = d; what = WORKED; }
-                    }
-                } else if (l > 0) { l--; g <<= 3; deeper = true; }
-                else {
-                    for (int q = g * 8; q < min(g * 8 + 8, RULE.strokes); q++) {
-                        Surface s = RULE.strokes_at[q];
-                        int info = s.powers.w;
-                        if ((info & 4) != 0) continue;
-                        float su = power(s.powers.y - low - base), side = (info & 1) != 0 ? 1.0 : -1.0;
-                        vec3 y = x - s.axis.xyz * clamp(dot(x, s.axis.xyz) + s.axis.w * su, s.ends.x * su, s.ends.y * su);
-                        float t, smooth_t, turn = scaled(s.ends.z, s.powers.z + low + base), z = scaled(s.normal.w, s.powers.x - low - base);
-                        int longest = info >> 4;
-                        SURFACE(s, z, y, turn, side, longest, t, smooth_t)
-                        if (side > 0.0) { if (t < best) { best = t; what = WORKED; } smooth_best = min(smooth_best, smooth_t); }
-                        else { if (t > best) { best = t; what = WORKED; } smooth_best = max(smooth_best, smooth_t); }
-                    }
+            if (widest(box.half_size.xyz) * unit < small) {
+                while (l + 1 < RULE.tops && (g >> 3 * l & 7) == 0) {             // the largest such box that begins here
+                    Group more = RULE.groups[RULE.level[l + 1].x + (g >> 3 * l + 3)];
+                    float unit_more = power(floatBitsToInt(more.middle.w) - low - base);
+                    if (widest(more.half_size.xyz) * unit_more >= small) break;
+                    box = more; unit = unit_more; l++;
                 }
+                if (floatBitsToInt(box.half_size.w) != 0) {
+                    float d = beside(x, box.middle.xyz * unit, box.half_size.xyz * unit);
+                    if (d < best) { best = d; smooth_best = d; what = WORKED; }
+                }
+                continue;
             }
-            if (!deeper) { g++; while ((g & 7) == 0 && l < RULE.tops - 1) { g >>= 3; l++; } }
+        }
+        for (; bits != 0u; bits &= bits - 1u) {
+            int q = g * 8 + findLSB(bits);
+            if (q >= RULE.strokes) break;
+            if (q + 1 < int(covered)) continue;
+            Surface s = RULE.strokes_at[q];
+            int info = s.powers.w;
+            if ((info & 4) != 0) continue;
+            float su = power(s.powers.y - low - base), side = (info & 1) != 0 ? 1.0 : -1.0;
+            vec3 y = x - s.axis.xyz * clamp(dot(x, s.axis.xyz) + s.axis.w * su, s.ends.x * su, s.ends.y * su);
+            float t, smooth_t, turn = scaled(s.ends.z, s.powers.z + low + base), z = scaled(s.normal.w, s.powers.x - low - base);
+            int longest = info >> 4;
+            SURFACE(s, z, y, turn, side, longest, t, smooth_t)
+            if (side > 0.0) { if (t < best) { best = t; what = WORKED; } smooth_best = min(smooth_best, smooth_t); }
+            else { if (t > best) { best = t; what = WORKED; } smooth_best = max(smooth_best, smooth_t); }
         }
     }
     // What is left out: shorter waves (each half as high as the next), the way to the corners of the cell, and rounding.

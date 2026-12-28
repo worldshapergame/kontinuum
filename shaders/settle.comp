@@ -11,7 +11,7 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 shared uint many, load, lent, holes, poor, cracks, checks, first, light[2], mine[64], fills, first_fill, mine_fill[64];
 #ifdef KOSMOS
-shared uint must, mine_must[64];
+shared uint must, mine_must[64], suns, mine_sun[64];
 #define NEW_RAYS (many + must)
 #else
 #define NEW_RAYS many
@@ -65,7 +65,7 @@ void main() {
     uint me = gl_LocalInvocationIndex;
     if (me == 0u) { many = load = lent = holes = poor = cracks = checks = fills = 0u; light[0] = light[1] = 0u; }
 #ifdef KOSMOS
-    if (me == 0u) must = 0u;
+    if (me == 0u) must = suns = 0u;
 #endif
     barrier();
 
@@ -111,7 +111,8 @@ void main() {
                 s = seen[pc.at_before + place_in(old, pc.was_width)];
                 bool sky = (s.y & (EMPTY | GUESS)) == EMPTY && all(greaterThanEqual(at, vec2(0.0))) && all(lessThan(at, vec2(most + 1)));
 #ifdef KOSMOS
-                if (!sky) { hole = spread = true; s = uvec2(0u, EMPTY | GUESS | UNLIT | LIT); }
+                // Until a light ray was there it is as sunny as the edge of the picture is. Up to 0.2.2 the first guess was always the sun: when you zoomed out of a deep groove, white places came in from the edge.
+                if (!sky) { hole = spread = true; s = uvec2(0u, EMPTY | GUESS | UNLIT | (control.dusk == 0u ? LIT : 0u)); }
 #else
                 fill = !sky && (pc.flags & 256) != 0 && (pixel.x + pixel.y + pc.turn & 1) == 0 && pixel.x > 0 && pixel.x < pc.width - 1;        // every second one gets no ray but what is between its neighbours
                 if (!sky) { hole = true; s = uvec2(s.x & ~0x3fffu | 0x2040u, s.y | GUESS | UNLIT); }
@@ -185,6 +186,14 @@ void main() {
         if ((s.y & (POOR | EMPTY)) == POOR && from.x > -9)
             ray = ray || at_sky(from - ivec2(2, 0)) || at_sky(from + ivec2(2, 0)) || at_sky(from - ivec2(0, 2)) || at_sky(from + ivec2(0, 2));
 #endif
+#ifdef KOSMOS
+        // It waits only for its light: the light ray alone is enough, and stone that is turned away from the sun needs none.
+        if ((s.y & (POOR | EMPTY)) == 0u) {
+            if (dot(direction(s.y), vec3(pc.a, pc.b, pc.c)) <= 0.0) s.y &= ~(LIT | UNLIT | LENT);
+            else if (ray) mine_sun[atomicAdd(suns, 1u)] = uint(pixel.x) | uint(pixel.y) << 10;
+            ray = false;
+        }
+#endif
         if ((s.y & UNLIT) != 0u) how = 1u << 22;                                // it waits for its light: asks the sun itself
         else if (crack) how = 1u << 24;                                         // the light is that of its neighbour, one pixel away
     } else {                                                                    // each pixel once while pc.check_at goes from 0 to 65536
@@ -231,6 +240,13 @@ void main() {
             uint a = first_fill + 63u >> 6, b = first_fill + fills + 63u >> 6;
             if (b > a) atomicAdd(control.fill_x, b - a);
         }
+#ifdef KOSMOS
+        if (suns > 0u) {
+            uint a = atomicAdd(control.suns, suns), g = a + 63u >> 6, h = a + suns + 63u >> 6;
+            if (h > g) atomicAdd(control.sun_x, h - g);
+            must |= a << 8;                                                     // the place of this group in that list
+        }
+#endif
         if (holes > 0u) atomicAdd(control.holes, holes);
         if (poor > 0u) atomicAdd(control.poor, poor);
         if (cracks > 0u) atomicAdd(control.cracks, cracks);
@@ -240,7 +256,8 @@ void main() {
     barrier();
     if (me < many) list[first + me] = mine[me];
 #ifdef KOSMOS
-    if (me < must) list[first + many + me] = mine_must[me];
+    if (me < (must & 255u)) list[first + many + me] = mine_must[me];
+    if (me < suns) list[AT_SUN + (must >> 8) + me] = mine_sun[me];
 #endif
     if (me < fills) list[AT_SUN - 1u - first_fill - me] = mine_fill[me];
     seen[pc.at_now + place(pixel)] = s;

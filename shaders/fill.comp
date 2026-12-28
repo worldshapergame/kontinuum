@@ -132,9 +132,22 @@ void main() {
                 if (found) {
                     vec3 sun = vec3(pc.a, pc.b, pc.c);                          // a stone that faces away from the sun is dark, but that says nothing about shadow here
                     bool away_a = dot(direction(a.y), sun) <= 0.0, away_b = dot(direction(b.y), sun) <= 0.0;
+#ifdef KOSMOS
+                    one &= ~POOR;                                               // the rule says what is here, however little the two beside it know. Up to 0.2.2 one poor pixel made all new ones around it poor: while you zoomed in, that was the whole picture after a second
+#endif
                     uint light = LENT | one & POOR | (away_a && !away_b ? b.y : away_b && !away_a ? a.y : both) & LIT | one & UNLIT;
 #ifdef KOSMOS
-                    if (max(a.y >> 22 & 7u, b.y >> 22 & 7u) >= WORKED) light |= UNLIT;           // in a groove the light changes from one pixel to the next: it asks the sun itself
+                    if (max(a.y >> 22 & 7u, b.y >> 22 & 7u) >= WORKED && (light & UNLIT) == 0u) {                      // in a groove light and shadow lie close together: near such an edge it asks the sun itself, and one of eight
+                        // asks wherever it is. Up to 0.2.2 all of them asked, each with a whole ray. Where all stone is worked, those were more than any picture had time for, and what needed a ray badly waited behind them.
+                        bool ask = (mixed(uvec3(pixel, pc.turn + 3)) & 7u) == 0u;
+                        for (int k = 0; k < 4 && !ask; k++) {
+                            ivec2 q = pixel + (k < 2 ? side * 3 : side.yx) * (1 - 2 * (k & 1));
+                            if (any(lessThan(q, ivec2(0))) || q.x >= pc.width || q.y >= pc.height) continue;
+                            uint w = seen[pc.at_now + place(q)].y;
+                            ask = (w & EMPTY) == 0u && ((w ^ light) & LIT) != 0u && dot(direction(w), sun) > 0.0;
+                        }
+                        if (ask) light |= UNLIT;
+                    }
 #endif
                     if (dot(n, sun) <= 0.0) light = one & POOR;
                     else if ((away_a && away_b || !away_a && !away_b && ((a.y ^ b.y) & LIT) != 0u) && (one & UNLIT) == 0u) { light = UNLIT | one & POOR; mine[atomicAdd(many, 1u)] = e & 0x1fffffu; }     // one is in the light, the other is not

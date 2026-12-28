@@ -111,7 +111,7 @@ These lines in the report are the answers:
 
 ## Stage 1: The endless stone
 
-**State: built as version 0.2.0. You chose this build and tried it. You saw stone that smears over the sky. 0.2.1 repaired most of it in your kosmos. You still saw some: walk mode had none of the repairs. 0.2.2 has them, and it waits for your phone.** [How it works and what you can do](13-KOSMOS-MODE.md). [What was wrong with the sky, and the numbers](14-STONE-AND-SKY.md). [All other numbers](11-PHONE-MEASUREMENTS.md#version-020-waiting-for-your-phone).
+**State: built as version 0.2.0. You chose this build and tried it. You saw stone that smears over the sky. 0.2.1 repaired most of it in your kosmos. You still saw some: walk mode had none of the repairs. 0.2.2 has them, and your phone counted 0.00 % false stone. But the zoom smeared, and carving left black pixels. 0.2.3 repairs both, and it waits for your phone.** [How it works and what you can do](13-KOSMOS-MODE.md). [What was wrong with the sky, and the numbers](14-STONE-AND-SKY.md). [What was wrong with the zoom and the brush](15-ZOOM-AND-BRUSH.md). [All other numbers](11-PHONE-MEASUREMENTS.md#version-020-waiting-for-your-phone).
 
 The smallest thing that proves the engine.
 
@@ -127,18 +127,20 @@ The smallest thing that proves the engine.
 | Our path tracer | Built. Direct light and shadows for each pixel, and now light that bounces |
 | Carve and add, save and load | Built, at every size. Undo came along, because it was cheap |
 | 120 FPS after ten minutes | **Only your phone can show it.** In a replay with the costs of your phone, all 15 ways to move are in time with a cool chip. With a hot one at 45 % of its speed, 6 of 11 are, and the others have one to three late pictures. In ten minutes of play with 0.2.0, 307 of 72,000 pictures were late, 0.4 %. With 0.2.1 I ran only the first minute again: 40 of 7,200 late, 0.6 % |
-| Stone is stone, sky is sky | **Repaired in 0.2.1 in your kosmos, and in 0.2.2 in walk mode.** There up to 7.8 % of the picture was false stone in a fast swipe. [Now](14-STONE-AND-SKY.md) at most 0.02 % on a cool chip, in both. **Only your eyes can say if it is gone** |
+| Stone is stone, sky is sky | **Repaired in 0.2.1 in your kosmos, and in 0.2.2 in walk mode.** There up to 7.8 % of the picture was false stone in a fast swipe. [Now](14-STONE-AND-SKY.md) at most 0.02 % on a cool chip, in both. **Your phone counted 0.00 % with 0.2.2** |
+| Clean while you zoom and carve | **Repaired in 0.2.3.** With many strokes at one place, 0.2.2 was late, smeared in the zoom and showed black pixels. [Now](15-ZOOM-AND-BRUSH.md) there are no black ones in the test, and hardly any smear. **Only your eyes can say if it is gone** |
 
 ### Your part
 
-1. Install the new version over the old one and tap **Open your kosmos**.
-2. **Look at the skyline and swipe as fast as you can,** to the side and up from the ground. Do it standing, very near and from space. Does the stone still smear over the sky?
-3. **The same in walk mode:** go back, tap **Walk around**, sprint and swipe. Then open your kosmos again.
-4. **Zoom in** with two fingers or by holding **+** until you are tired of it.
-5. **Zoom out** to space, by holding **−**.
-6. **Go back in**, tap **Carve** and draw on the stone. Tap **Add** and draw. Try **Undo**.
-7. **Close the app and open it again.** Is everything there? The size of the file stands at the top.
-8. **Play for ten minutes.** Then tap **Menu**, **Copy report** and paste it here. It has one line for each minute: how many pictures a second, how many in time, and how warm the phone was. Under "STONE IN THE SKY" it says how much false stone your phone itself counted.
+1. Install the new version over the old one and tap **Open your kosmos**. Take the old one, with the many strokes.
+2. **Zoom in and out where you carved most,** slowly and fast. Does it smear? **Carve there,** also through a ridge that you added. Do you see black pixels?
+3. **Look at the skyline and swipe as fast as you can,** to the side and up from the ground. Do it standing, very near and from space. Does the stone still smear over the sky?
+4. **The same in walk mode:** go back, tap **Walk around**, sprint and swipe. Then open your kosmos again.
+5. **Zoom in** with two fingers or by holding **+** until you are tired of it.
+6. **Zoom out** to space, by holding **−**.
+7. **Go back in**, tap **Carve** and draw on the stone. Tap **Add** and draw. Try **Undo**.
+8. **Close the app and open it again.** Is everything there? The size of the file stands at the top.
+9. **Play for ten minutes.** Then tap **Menu**, **Copy report** and paste it here. It has one line for each minute: how many pictures a second, how many in time, and how warm the phone was. Under "STONE IN THE SKY" it says how much false stone your phone itself counted.
 
 Tell me about:
 

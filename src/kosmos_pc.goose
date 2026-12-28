@@ -10,6 +10,7 @@ import kosmos;
 import hand;
 import kept;
 import walk_pc;
+import busy_pc;
 namespace kosmos_pc;
 
 let debug = false;                       // true: every picture says what it did
@@ -244,7 +245,7 @@ fn replay(kind: i64, seconds: f64, clock: f64, software: bool) -> i32 {
         let turn = (rays::world.turn - 1) & 7;
         let jobs = phone::word(phone::TOLD, 512 + turn * 16 + 14) as f64; let again = phone::word(phone::TOLD, 512 + turn * 16 + 15) as f64;
         let n = rays::world.pixels as f64;
-        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 390 * ns, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * ns, 0.03 + (c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];
+        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 390 * ns, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * ns, 0.03 + (1.37 * c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];
         var sum = 0.0;
         for x in ms { sum += x; cost.push(x); }
         counts.push(c); pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
@@ -354,7 +355,7 @@ fn skyline(kind: i64, clock: f64) -> i32 {
         let turn = (rays::world.turn - 1) & 7;
         let jobs = phone::word(phone::TOLD, 512 + turn * 16 + 14) as f64; let again = phone::word(phone::TOLD, 512 + turn * 16 + 15) as f64;
         let n = rays::world.pixels as f64;
-        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 390 * ns, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * ns, 0.03 + (c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];
+        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 390 * ns, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * ns, 0.03 + (1.37 * c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];
         var sum = 0.0;
         for x in ms { sum += x; cost.push(x); }
         pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
@@ -506,7 +507,7 @@ fn slowly(many: i64, name: const u8[:]) {
         let s = kosmos::plan(h);
         let c = one(s, false);
         let n = rays::world.pixels as f64; let slow = 0.00005;
-        let ms: f64[7] = [2.0 * n * slow, 3.6 * n * slow, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * slow, (c.suns + c.scouts) * 137.0 * slow, c.wishes * 390.0 * slow, 0.9 * n * slow, 20];
+        let ms: f64[7] = [2.0 * n * slow, 3.6 * n * slow, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * slow, (1.37 * c.suns + c.scouts) * 137.0 * slow, c.wishes * 390.0 * slow, 0.9 * n * slow, 20];
         for x in ms { cost.push(x); }
         pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
         if debug { print("    ", i, ": ", c, " nodes ", phone::word(phone::CONTROL, 0), " path ", phone::word(phone::CONTROL, 20), " fine ", h.fine); }
@@ -579,7 +580,7 @@ fn long_run(minutes: i64) -> i32 {
         let c = rays::count_of(rays::world.turn - 1);
         let turn = (rays::world.turn - 1) & 7;
         let jobs = phone::word(phone::TOLD, 512 + turn * 16 + 14) as f64; let again = phone::word(phone::TOLD, 512 + turn * 16 + 15) as f64;
-        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 0.4 * 390 * ns, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * ns, 0.03 + (c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];      // the brush: 7 times as many nodes on the phone, and not 16 times
+        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 0.4 * 390 * ns, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * ns, 0.03 + (1.37 * c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * ns, 0.9 * n * ns, 0.68 / clock];      // the brush: 7 times as many nodes on the phone, and not 16 times
         var sum = 0.0;
         for v, j in ms { sum += v; if cost.len < 56 { cost.push(v); } else { cost[i % 8 * 7 + j] = v; } }
         sums.push(sum); if sum > 8.333 { late += 1; }
@@ -665,6 +666,7 @@ fn light_in_grooves() -> i32 {
 // Pictures at many sizes, from the ground to space and into the deep, each traced from nothing and compared with the exact rule.
 export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
     var text: u8[>..] = [];
+    if only >= 2000 { kosmos::times = 4; }
     if only >= 20 && only < 50 || only >= 70 && only < 100 { kosmos::times = 2; }                             // in very small pictures one group of rays is a large part of the work, and that would make some of them late
     if only >= 43 && only < 50 { walk_pc::window(); }
     if !phone::gpu_open() || !kosmos::open(software) { phone::trouble(text); print(text); return 1; }
@@ -672,6 +674,7 @@ export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
     var wrong: i32 = 0;
     if only >= 80 && only < 100 { wrong = skyline(only - 80, if clock == 0 { 1.0 } else { clock }); text.clear(); phone::trouble(text); if text.len > 0 { print("WRONG: ", text); wrong += 1; } return wrong; }
     if only >= 20 && only < 50 { return walk_pc::test(only - 20, if clock == 0 { 1.0 } else { clock }); }
+    if only >= 2000 { return busy_pc::test(only - 2000, if clock == 0 { 1.0 } else { clock }); }
     if only >= 100 { return replay(only / 100 - 1, (only % 100) / 10.0, clock, software); }
     if only >= 70 { return long_run(if only == 70 { 10 } else { only - 70 }); }
     if only >= 60 { return opens(only); }

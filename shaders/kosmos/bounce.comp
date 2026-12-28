@@ -72,7 +72,7 @@ void main() {
             if (dot(m, d) > 0.0) m = normalize(m - 1.5 * dot(m, d) * d);         // the slope of a large cell may look the wrong way
             if (long_of(hit) > 1e30) return;
             if (dot(m, sun) > 0.0) {
-                Found q = walk_to_sun(hit, m, sun, width * 0.12, 0.05, 11.0);
+                Found q = walk_to_sun(hit, m, sun, width * 0.12, 0.05, 11.0, 0.0);
                 if (q.missing) return;                                           // stone is still being made there: another time
                 if (q.t > 1e29) there = 2.2 * dot(m, sun);
             }

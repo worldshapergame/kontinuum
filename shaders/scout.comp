@@ -78,7 +78,7 @@ void main() {
         atomicAdd(suns, 1u);
 #ifdef KOSMOS
         float far_off = whole_way(f);
-        Found s = walk_to_sun(d * far_off, n, sun, pixel * far_off, max(4.0 * pixel, 0.0093), 11.0);
+        Found s = walk_to_sun(d * far_off, n, sun, pixel * far_off, max(4.0 * pixel, 0.0093), 11.0, 0.0);
 #else
         float size = pixel * f.t;
         uvec3 start = eye + uvec3(ivec3(floor(d * f.t + n * (8.0 * size + 3.0))));

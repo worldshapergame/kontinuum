@@ -158,11 +158,11 @@ float whole_way(Found f) { return f.t > 1e29 ? SKY : min(f.t * exp2(16.0 * float
 // A ray to the sun, from `at` (units of frame 0, seen from the eye) and a little off the ground. The planet is alone: a ray that leaves its cube of 2^32 half millimetres is free.
 // Deep down it is a long way up to the sky, through all sizes. But all rays that begin near the eye share it: beyond frame 0 one ray for the whole picture is enough (beyond.comp).
 #define SUN_LEVEL min(30 - EYE.low, MAX_LEVEL)
-Found walk_to_sun(vec3 at, vec3 n, vec3 sun, float size, float wide, float above) {
+Found walk_to_sun(vec3 at, vec3 n, vec3 sun, float size, float wide, float above, float start) {      // start: units of frame 0 that are known to be empty
     int f = 0, last = widest(at) < 2097152.0 ? 0 : 1000;
-    for (int go = 0; go < 8 && max(widest(at), size) > END; go++) { at *= 1.0 / 65536.0; size *= 1.0 / 65536.0; f++; }
+    for (int go = 0; go < 8 && max(max(widest(at), size), start) > END; go++) { at *= 1.0 / 65536.0; size *= 1.0 / 65536.0; start *= 1.0 / 65536.0; f++; }
     uvec3 from = EYE.at[f].xyz + uvec3(ivec3(floor(at + n * (above * size + 3.0))));
-    Found r = walk(from, f, sun, 0.0, 4.0 * size, wide, SUN_LEVEL, last);
+    Found r = walk(from, f, sun, start, 4.0 * size, wide, SUN_LEVEL, last);
     if (r.t > 1.5e30) { r.t = state.sun_beyond == 1u ? SKY : END; r.missing = state.sun_beyond == 0u; }
     return r;
 }

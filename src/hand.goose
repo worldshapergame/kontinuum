@@ -147,6 +147,7 @@ fn take_away() -> bool {
 }
 // ms in the next picture that are not for pixels: the brush, and light that bounces.
 fn needs(node: f64) -> f64 {
-    let brush = if next < events.len || busy || kosmos::has_work() || taking > 0 { node * (if kosmos::redone > 100 { kosmos::redone } else { 4000.0 }) } else { 0.0 };
+    let brush = if next < events.len || busy || kosmos::has_work() || taking > 0 { (if kosmos::again_takes > 0 { kosmos::again_takes } else { node }) * (if kosmos::redone > 100 { kosmos::redone } else { 4000.0 * rays::world.pixels / rays::world.room }) } else { 0.0 };
+    hold::brush = max(brush, hold::brush * 0.985);
     return brush + kosmos::light_takes;
 }

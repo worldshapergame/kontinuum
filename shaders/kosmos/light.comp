@@ -2,6 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 // Stage 1: the bounced light for the picture, one value for each tile of 8 x 8 pixels, and which patches of the world get a new ray: those that know the least.
 #define STATE_W
+#define CONTROL_W
 #define LIGHT_W
 #include "../common.glsl"
 #include "light.glsl"
@@ -39,6 +40,8 @@ void main() {
             float lit = (s.y & LIT) != 0u ? 2.2 * max(dot(n, vec3(pc.a, pc.b, pc.c)), 0.0) : 0.0;
             atomicAdd(bright, uint(min(lit + reaches(l, n), 4.0) * 1024.0));
             atomicAdd(places, 1u);
+            bool edge = any(lessThan(tile, ivec2(2))) || any(greaterThanEqual(tile, size - 2));           // new places begin there
+            if (edge && (s.y & UNLIT) == 0u && dot(n, vec3(pc.a, pc.b, pc.c)) > 0.0) { if ((s.y & LIT) != 0u) atomicAdd(control.sunny, 1u); else atomicAdd(control.shady, 1u); }
             for (int k = 0; k < EYE.edits; k++) if (to_change(at, k) < 3.0 * EYE.edit[k][0].w && many > 6.0) {     // the brush was near: what is known may be wrong now
                 vec3 q;
                 uvec3 corner = patch_corner(at, level, q) + uvec3(greaterThan(q, vec3(0.5)));

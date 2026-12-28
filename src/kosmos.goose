@@ -237,7 +237,8 @@ fn change(one: const f64[3]&, two: const f64[3]&, r: f64, how: i32) {
 struct Work { one: rays::Vec, two: rays::Vec, r: f64, low: i32, how: i32, at: i32, parts: i32 }      // seen from the spot WORK, in 2^low units
 var works: Work[>..];
 var next_work: i64 = 0;
-let AT_ONCE = 1500.0;                       // nodes for one part, about
+var at_once: f64 = 1500;                    // nodes for one part, about: what a tenth of a picture has time for
+var settle_takes: f64 = 0; var again_takes: f64 = 0;       // ms to settle a pixel, and to work out one node again for the brush. Both are measured together: without a brush one learns the first
 var redone: f64 = 0;                        // so many nodes the last changes took
 fn has_work() -> bool { return next_work < works.len; }
 fn later(piece: i32, how: i32) {
@@ -248,7 +249,7 @@ fn later(piece: i32, how: i32) {
     let dot_size = max(min(length(a), length(b)) - r, you.near) * pixel();
     let r_dots = min(r / dot_size, 2000); let long = min(length(b - a) / dot_size, 20000);
     let nodes = 0.34 * (PI * r_dots * long + 2 * PI * r_dots * r_dots);         // a node for each three dots: those at the end are 1 to 4 dots wide
-    let parts = clamp(ceil(nodes / AT_ONCE), 1, 60) as i64 as! i32;
+    let parts = clamp(ceil(nodes / at_once), 1, 60) as i64 as! i32;
     works.push(Work { a, b, r, you.low, how, 0, parts });
 }
 fn work_on() {
@@ -292,7 +293,7 @@ fn open(software: bool) -> bool {
     rays::set_size(w.most_width);
     w.turn = 1; w.eye = RING; w.slot = 0; w.check_at = 0; w.scout_at = 0;
     let n = w.room as i64;
-    w.most = if software { 1048576 * times * times } else { 8388608 };                          // nodes: 128 MB
+    w.most = if software { min(1048576 * times * times, 8388608) } else { 8388608 };       // nodes: 128 MB, and more than that no phone has to give in one piece
     let lists = 272384 + (w.most * 1.36) as i64;                          // see `State` in shaders/kosmos/places.glsl
     let fine = phone::buffer(phone::NODES, w.most * 16, false) && phone::buffer(phone::SEEN, n * 24, false) && phone::buffer(phone::CONTROL, 256, true)
         && phone::buffer(phone::WISHES, 1048576 * 16, false) && phone::buffer(phone::FAR, far::eye_bytes(), true) && phone::buffer(phone::LOOK, far::rule_bytes(), true)
@@ -322,10 +323,13 @@ fn learned(h: hold::Hold&, ms: const f64[:], turn: i32, pixels: f64, room: f64) 
     for x, i in ms { parts[i] = x; }
     hold::came = came[(turn & 7) as i64]; hold::between = asked_rule[(turn & 7) as i64];
     let again = phone::word(phone::TOLD, 512 + (turn & 7) as i64 * 16 + 15) as f64;       // what the brush took is no work for pixels: it comes and goes
-    parts[1] = max(ms[1] - again * h.node, 0.5 * ms[1]);
+    // Up to 0.2.2 a node of the brush had the price of any other. Where many strokes met it took far longer, so the pixels seemed to be dear, and while you carved the picture got small and coarse.
+    if again < 1 { settle_takes += (ms[1] / pixels - settle_takes) * (if settle_takes == 0 { 1.0 } else { 0.1 }); }
+    else if again > 100 && settle_takes > 0 { let price = max(ms[1] - settle_takes * pixels, 0) / again; again_takes += (price - again_takes) * (if price > again_takes { 0.5 } else { 0.1 }); }
+    parts[1] = if again < 1 || again_takes == 0 { max(ms[1] - again * h.node, 0.5 * ms[1]) } else { min(ms[1], settle_takes * pixels) };
     redone = max(again, redone * 0.95);
     hold::learned(h, parts[..], c, pixels, room);
-    if h.node > 0 { at_most = clamp(0.7 * (hold::goal - h.last - pixels * h.pixel - 0.25 * hold::goal) / h.node, 1000, 8000); }     // the last round has most of them, 70 %. A quarter of the time stays for rays and other nodes
+    if h.node > 0 { at_most = clamp(0.7 * (hold::goal - h.last - pixels * h.pixel - 0.25 * hold::goal) / max(h.node, again_takes), 500, 8000); at_once = clamp(0.1 * hold::goal / max(h.node, again_takes), 250, 1500); }     // the last round has most of them, 70 %. A quarter of the time stays for rays and other nodes
     light_takes = max(2 * jobs * h.ray, light_takes * 0.8);                          // in one picture there can be twice as many as in the next
     let wished = jobs / max(light_sent[(turn & 7) as i64], 0.01);
     light_share = clamp(FOR_LIGHT * hold::goal / max(2 * wished * h.ray, 0.000001), 0.1, 1);
@@ -376,6 +380,19 @@ fn show_dot(which: i32, spot: i32, half: f64, bright: f64) {
     if deep <= 0.05 * l { return; }
     far::dot(which, rays::dot(v, you.right) / deep / w.size + w.width / 2.0, w.height / 2.0 - rays::dot(v, you.up) / deep / w.size, two(half - e - log2_(l)) / w.size, bright);
 }
+// A ray that goes down more steeply than this can only end at stone: the planet is behind it, however deep it is carved. ray.comp uses that, and no such pixel ever gets the black of the sky. Gives the most
+// that such a ray may go up, for each unit of its way; -2: nobody can say, for the eye is down in the planet.
+let HILLS = 6e6;                            // no valley is deeper than 3 km below the middle height: all waves together are less
+var carved: f64 = 0; var carved_by: i32 = 0; // how deep all grooves together can be, and of how many strokes that is
+fn only_stone(far_off: f64) -> f64 {          // far_off: from the middle of the planet, a logarithm
+    let n = far::strokes();
+    if n != carved_by {
+        carved = 0; carved_by = n;
+        for i in n { let size = far::stroke(i, 1); carved += (8.0 + 2 * (size & 3)) * two((size >> 2) - 1.0) * 1.1; }
+    }
+    let core = (1 - (HILLS + carved) / RADIUS) * 0.998 * two(RADIUS_LOG - far_off);       // the part of the planet that is stone for certain, from here
+    return if core <= 0 || core >= 1 { -2.0 } else { -sqrt(1 - core * core) };
+}
 // The camera of the next picture.
 fn aim() {
     let w = &rays::world;
@@ -388,7 +405,7 @@ fn aim() {
     rays::eyes[w.eye].width = w.width; rays::eyes[w.eye].height = w.height;
     let a = eyes[before]; let b = eyes[w.eye];
     let up, far_off = from_planet(EYE);
-    var c = phone::Camera { [far::bits_of(up.x), far::bits_of(up.y), far::bits_of(up.z), 0], rays::small(b.right, 0), rays::small(b.up, 0), rays::small(b.ahead, b.size), .. };
+    var c = phone::Camera { [far::bits_of(up.x), far::bits_of(up.y), far::bits_of(up.z), far::bits_of(only_stone(far_off))], rays::small(b.right, 0), rays::small(b.up, 0), rays::small(b.ahead, b.size), .. };
     let gone = far::way(BEFORE, DRAWN, b.low);
     let k = two(a.low - b.low);              // the last picture counted in other units
     let x = b.right / b.size + b.ahead * (b.width / 2.0); let y = b.ahead * (b.height / 2.0) - b.up / b.size;
