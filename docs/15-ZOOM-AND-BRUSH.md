@@ -50,13 +50,13 @@ The test place has 133 strokes. The chip runs at 75 % of its best speed. Your ph
 
 | One second of | Black: 0.2.2 | **0.2.3** | Blotches: 0.2.2 | **0.2.3** | ms for a picture: 0.2.2 | **0.2.3** | Late: 0.2.2 | **0.2.3** |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Zoom in, 4 times nearer | 0.0 | **0.0** | 5.4 | **0.1** | 14.3 | **6.1** | 100 | **2.5** |
-| Zoom in, 64 times nearer | 0.0 | **0.0** | 34.0 | **0.0** | 17.5 | **6.2** | 100 | **2.5** |
-| Zoom out, 4 times farther | 0.2 | **0.0** | 35.2 | **0.1** | 16.4 | **6.7** | 100 | **0.8** |
-| Zoom out, 64 times farther | 26.5 | **0.0** | 54.5 | **6.7** | 31.1 | **6.7** | 100 | **2.5** |
-| Zoom back and forth, very fast | 0.1 | **0.0** | 28.5 | **13.5** | 20.9 | **6.6** | 100 | **2.5** |
-| Carve | 8.1 | **0.0** | 23.2 | **2.9** | 14.4 | **5.5** | 100 | **4.2** |
-| Add | 0.2 | **0.0** | 13.0 | **4.4** | 12.4 | **5.9** | 100 | **9.2** |
+| Zoom in, 4 times nearer | 0.0 | **0.0** | 5.4 | **0.1** | 14.3 | **6.0** | 100 | **1.7** |
+| Zoom in, 64 times nearer | 0.0 | **0.0** | 34.0 | **0.0** | 17.5 | **6.2** | 100 | **3.3** |
+| Zoom out, 4 times farther | 0.2 | **0.0** | 35.2 | **0.1** | 16.4 | **6.6** | 100 | **0.0** |
+| Zoom out, 64 times farther | 26.5 | **0.0** | 54.5 | **6.3** | 31.1 | **6.7** | 100 | **2.5** |
+| Zoom back and forth, very fast | 0.1 | **0.0** | 28.5 | **13.4** | 20.9 | **6.7** | 100 | **3.3** |
+| Carve | 8.1 | **0.0** | 23.2 | **3.1** | 14.4 | **5.6** | 100 | **3.3** |
+| Add | 0.2 | **0.0** | 13.0 | **4.5** | 12.4 | **6.0** | 100 | **6.7** |
 
 A picture has 8.3 ms. Your phone needed 7.8 to 16.8 ms with 0.2.2, so the test place is about as hard as your kosmos.
 
@@ -64,36 +64,37 @@ A picture has 8.3 ms. Your phone needed 7.8 to 16.8 ms with 0.2.2, so the test p
 
 | | 0.2.2 | **0.2.3** |
 | --- | --- | --- |
-| One groove on bare ground | 19.2 % | **0.2 %** |
+| One groove on bare ground | 19.2 % | **0.1 %** |
 | One more groove at the test place | 17.4 % | **0.4 %** |
 
 **Bare ground with a low sun,** where each small wave throws a long shadow, 256 times nearer or farther in one second. Blotches at the end:
 
 | | 0.2.2 | **0.2.3** |
 | --- | --- | --- |
-| Zoom in | 13.4 % | **8.1 %** |
-| Zoom out | 3.7 % | **1.2 %** |
+| Zoom in | 13.4 % | **7.5 %** |
+| Zoom out | 3.7 % | **1.3 %** |
 
 **On a hot chip,** at 45 % of its best speed, with 0.2.3:
 
 | One second of | Black | Blotches | ms for a picture | Late |
 | --- | --- | --- | --- | --- |
-| Zoom in, 4 times nearer | 0.0 | 0.2 | 7.6 | 3.3 |
-| Zoom out, 64 times farther | 0.0 | 8.0 | 8.6 | 51.7 |
-| Carve | 0.0 | 3.3 | 6.8 | 4.2 |
-| Zoom in on bare ground, 64 times nearer | 0.0 | 0.1 | 7.2 | 0.0 |
+| Zoom in, 4 times nearer | 0.0 | 0.2 | 7.5 | 3.3 |
+| Zoom out, 64 times farther | 0.0 | 7.5 | 8.5 | 50.8 |
+| Carve | 0.0 | 3.3 | 6.7 | 6.7 |
+| Zoom in on bare ground, 64 times nearer | 0.0 | 0.1 | 7.1 | 0.0 |
 
-**The sky stays clean.** I ran 13 swipes, runs and flicks of [14](14-STONE-AND-SKY.md) again on a hot chip: at most 0.02 % false stone, as in 0.2.2. Nine of them have no late picture, three have one, and one has four. The seven swipes in the usual tests on a cool chip have 0.00 % and no late picture.
+**The sky stays clean.** I ran 13 swipes, runs and flicks of [14](14-STONE-AND-SKY.md) again on a hot chip: at most 0.02 % false stone, as in 0.2.2. Eleven of them have no late picture, one has one, and one has four. The seven swipes in the usual tests on a cool chip have 0.00 % and no late picture.
 
 ## What is still not perfect
 
-- **Zooming in and out very fast, back and forth:** 13.5 % of the picture is still too bright or too dark. In 0.2.2 it was twice as much. It is right shortly after you stop.
-- **Out of a deep groove and 64 times farther in one second:** 6.7 %. On a hot chip about half of these pictures come 0.2 ms too late as well.
-- **While you carve or add,** 3 to 4 % of the picture are a bit too bright or too dark. Light that bounces needs about a second to find its way into the new groove. And when you add stone, 9 of 100 pictures come too late. My own limit is 8, so that test still says WRONG, and so does the one with the fast zoom back and forth.
+- **Zooming in and out very fast, back and forth:** 13.4 % of the picture is still too bright or too dark. In 0.2.2 it was twice as much. It is right shortly after you stop. My own limit is 5, so this test still says WRONG.
+- **Out of a deep groove and 64 times farther in one second:** 6.3 %. On a hot chip about half of these pictures come 0.2 ms too late as well.
+- **While you carve or add,** 3 to 5 % of the picture are a bit too bright or too dark. Light that bounces needs about a second to find its way into the new groove. And when you add stone, about 7 of 100 pictures come too late.
+- **On a hot chip, while you carve among many strokes,** about 5 % of the sunny side of the grooves is dark for a moment, because there is less time for light rays. At 75 % speed it is 0.1 %.
 - **On a hot phone the picture stays small:** 224 pixels wide in the test. It is clean, but not as sharp as it could be. Bare ground gets a larger one.
 - **Your phone may count otherwise.** I know what it needs for a ray on bare ground. What many strokes cost there, I only know from the test chip.
 - **Single white dots** in deep shade while you carve or zoom. There a light ray met stone that is not ready yet. They were there before, and go away when you stop.
-- **Right after a fast zoom, or after a kosmos opens,** there can be single dark dots for a moment, until each pixel has its own light. On the test phone, with its 7 pictures a second, I saw them for some seconds. At the speed of your phone I did not see them.
+- **Right after a fast zoom, or after a kosmos opens,** there are single light dots in the shade, until each pixel has its own light. The test phone makes only 7 pictures a second. There they were nearly gone after some seconds, that is about 40 pictures. Your phone needs less than half a second for so many.
 - **Only your eyes can say if it is gone.**
 
 ## How to test it
