@@ -15,7 +15,7 @@ vec3 ray_from; float dot_least;
 #define RAY_FROM ray_from
 #define DOT_LEAST dot_least
 #include "kosmos/ground.glsl"
-#define SUN_ROUNDS 4            // so often a light ray may go on behind stone that it only came near to
+#define SUN_ROUNDS 5            // so often a light ray may go on behind stone that it only came near to
 #define SUN_FAR 2000.0          // farther away than so many pixels a cell may stand for its stone
 #define OFF_GROUND 4.0          // a light ray begins so many pixels above its stone
 
@@ -23,23 +23,22 @@ vec3 ray_from; float dot_least;
 // one and some did not, and so there were black specks all over the lit side. Now the rule itself leads a light ray away from its own stone. Farther on, where it meets a cell, it asks the rule if stone is
 // really there, as a ray from the eye does, and when it is not, it goes on behind it. The rule knows that also where the stone is not ready yet: no guess is needed there.
 Found light_ray(vec3 at, vec3 n, vec3 sun, float size, float wide) {
-    float unit = 1.0, off;
-    int f = 0, go = 0;
-    for (; f < 7 && max(widest(at) * unit, size * unit) > END; f++) unit *= 1.0 / 65536.0;
-    ray_from = (at + n * (OFF_GROUND * size + 3.0)) * unit;
-    dot_least = 2.0 * size * unit;
-    float a = 0.0, way = 64.0 * size * unit;
-    on_ground(f, sun, a, 0.0, way, way, 0.002, 12, true, 8.0 * size * unit, off);
-    Found r = Found(a, 0u, false, 0, 0, 0, f);
-    if (off > ON_IT) for (r = walk_to_sun(at, n, sun, size, wide, OFF_GROUND, a / unit); go < SUN_ROUNDS && whole_way(r) < SUN_FAR * size; go++) {
-        float cell = float(1u << min(r.shift, 30));
+    float unit = 1.0, start = 0.0;
+    int f = 0;
+    for (; f < 7 && max(widest(at), size) * unit > END; f++) unit *= 1.0 / 65536.0;
+    Found r = Found(0.0, 0u, false, 0, 0, 0, f);
+    for (int go = 0; go <= SUN_ROUNDS; go++) {                                  // the first round is the way off its own stone
+        if (go > 0) {
+            r = walk_to_sun(at, n, sun, size, wide, OFF_GROUND, start);
+            if (go == SUN_ROUNDS || whole_way(r) > SUN_FAR * size) break;
+        }
         unit = exp2(-16.0 * float(r.f));
+        float cell = go > 0 ? float(1u << min(r.shift, 30)) : 4.0 * size * unit, way = max(32.0 * cell, 64.0 * size * unit), a = r.t, off;
         ray_from = (at + n * (OFF_GROUND * size + 3.0)) * unit;
         dot_least = 2.0 * size * unit;
-        a = r.t; way = 32.0 * cell;
         on_ground(r.f, sun, a, a, a + way, way, 0.002, 12, true, 2.0 * cell, off);
-        if (off <= ON_IT) { r.missing = false; break; }                          // true stone, also where the tree is not ready yet
-        r = walk_to_sun(at, n, sun, size, wide, OFF_GROUND, max(a, r.t + 0.5 * cell) / unit);
+        if (off <= ON_IT) { r.t = a; r.missing = false; break; }                 // true stone, also where the tree is not ready yet
+        start = (go > 0 ? max(a, r.t + 0.5 * cell) : a) / unit;
     }
     return r;
 }

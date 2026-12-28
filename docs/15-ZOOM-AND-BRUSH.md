@@ -112,4 +112,6 @@ For the dark specks, one groove is carved, and every third pixel in it is asked:
 
 The price of a ray and of a cell at such a place was measured on the test chip, for both versions: 19 and 25 times that of bare ground in 0.2.2, 3 and 2.5 times now. A light ray takes 1.4 times as long as before, because it asks the rule. That is counted, too. The size of the picture is that of your phone.
 
+**Two drivers must agree.** My first light ray for 0.2.3 was right with one driver of the test chip, and wrong with the newer one: 24 of 100 pixels in a groove had wrong light right after a zoom. I wrote it in another way, and now both say the same. So the usual tests ran with both drivers.
+
 `python3 tests/run.py kosmos 2001 2006 2012` runs three of the 16: zoom, carve, and dark specks. Add `0.45` for a hot chip. These three are in the usual choice now, so smear and black pixels cannot come back unseen.
