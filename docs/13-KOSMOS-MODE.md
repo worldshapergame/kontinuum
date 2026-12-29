@@ -1,6 +1,6 @@
 # Your kosmos
 
-New in version 0.2.0. This is Stage 1: one bare planet of stone with a sun, and no end inwards or outwards. **Versions 0.2.1 and 0.2.2 repair the stone that smeared over the sky** when you turned fast: [what was wrong](14-STONE-AND-SKY.md). **Version 0.2.3 repairs the smear in the zoom and the black pixels while you carve:** [what was wrong](15-ZOOM-AND-BRUSH.md). **Version 0.2.4 repairs the zoom between ridges,** and the check on your phone now looks while you zoom: [what was wrong](16-SKY-WHILE-ZOOMING.md). **Version 0.2.5 repairs the start,** which got stuck on your phone: [what I found](17-THE-START.md). **Version 0.2.6 repairs the far zoom,** where the graphics chip stopped: [what I found](18-FAR-ZOOM.md). **Version 0.2.7 repairs the start deep in a corner:** [your report, line by line](19-THE-CORNER.md).
+New in version 0.2.0. This is Stage 1: one bare planet of stone with a sun, and no end inwards or outwards. **Versions 0.2.1 and 0.2.2 repair the stone that smeared over the sky** when you turned fast: [what was wrong](14-STONE-AND-SKY.md). **Version 0.2.3 repairs the smear in the zoom and the black pixels while you carve:** [what was wrong](15-ZOOM-AND-BRUSH.md). **Version 0.2.4 repairs the zoom between ridges,** and the check on your phone now looks while you zoom: [what was wrong](16-SKY-WHILE-ZOOMING.md). **Version 0.2.5 repairs the start,** which got stuck on your phone: [what I found](17-THE-START.md). **Version 0.2.6 repairs the far zoom,** where the graphics chip stopped: [what I found](18-FAR-ZOOM.md). **Version 0.2.7 repairs the black blotches and the lag** when you keep zooming into a corner: [what I found](19-THE-CORNER.md).
 
 **If the graphics chip stops,** the app opens it again by itself, reads your file, and goes on where you were. That takes some seconds. If it stops again at once, the app goes a little farther out first.
 
@@ -53,6 +53,8 @@ At the highest speed of the + key you need about 11 minutes to the end inwards. 
 **New places are never copied.** When you turn, every fourth new pixel in both directions gets a ray at once. The pixels between them ask the rule. Where stone and sky meet, each pixel gets its own ray, still in the same picture. ([14](14-STONE-AND-SKY.md), `shaders/settle.comp`, `shaders/fill.comp`, `shaders/ray.comp`)
 
 **A ray ends at the true ground, not at a cell.** It goes to the front of a cell as large as a pixel, and from there the rule itself says where the stone is. New pixels that open between two old ones while you walk or zoom ask the rule, too, without a ray. This is what keeps the ground clean while you move. Walk mode has it since [0.1.8](11-PHONE-MEASUREMENTS.md#version-018-blotches-while-walking). Here it also works for grooves of the brush and at every size. (`shaders/kosmos/ground.glsl`)
+
+**In a hard corner the picture is made new all the time.** Where many strokes meet, there is no time to ask for each new pixel while you zoom. So places of 16 x 16 pixels get fresh rays in turn, and the picture gets smaller. When you stop, it gets sharp again. ([19](19-THE-CORNER.md))
 
 **The hand draws on the stone as it was.** While you carve, the finger follows the ground from before the stroke. Else it would dig deeper and deeper.
 

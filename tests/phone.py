@@ -8,6 +8,8 @@
   phone.py start [folder]     does a kosmos with 131 strokes start? Two times, then the graphics chip is lost while the kosmos runs, and once more in the first view: does the app go on by itself? Then a start that hangs on purpose:
                               does the app start itself again, in the careful way? It needs the file from
                               `tests/run.py kosmos 3000`
+  phone.py corner [folder]    adds and carves a few strokes, and zooms into an edge between them with two fingers, six times; then once more while the picture turns. Saves a picture in the middle of each zoom
+                              and one three seconds later: do dark blotches grow (docs/19-THE-CORNER.md)?
   phone.py walk [folder]      walk mode: stands, swipes fast in all directions, walks and sprints with the stick, turns while it walks, goes up and down, leaves the app and comes back
   phone.py leave              starts the check, goes to the home screen in the middle, comes back, and starts it again
   phone.py off                ends the phone and deletes everything about it
@@ -20,6 +22,7 @@ import re
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -403,6 +406,79 @@ def kosmos(folder):
     phone.shell(f'am force-stop {APP}')
 
 
+def corner(folder):
+    """What the owner did with 0.2.6 (docs/19-THE-CORNER.md)."""
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+    phone.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
+    phone.shell(f'pm clear {APP}; logcat -c')
+    fingers = Fingers(phone)
+    wide, high = fingers.screen
+
+    def key(name):
+        x, y = wide - (12 + 23) * wide / 360, high - (KEYS[name] + 23) * wide / 360
+        phone.shell(f'input swipe {x:.0f} {y:.0f} {x:.0f} {y:.0f} 150')
+
+    def edge(x, y, far):
+        """The place near x, y where light and dark lie side by side: an edge or a crease."""
+        raw = phone.adb('exec-out', 'screencap', raw=True)
+        w, h = struct.unpack_from('<II', raw)
+        first, r = len(raw) - w * h * 4, 14
+
+        def light(a, b):
+            return sum(raw[first + ((b + v) * w + a + u) * 4 + 1] for v in (-6, 0, 6) for u in (-6, 0, 6)) / 9
+        best = 0, x, y
+        for i in range(-8, 9):
+            for j in range(-8, 9):
+                a, b = int(min(max(x + i / 8 * far, 0.25), 0.62) * w), int(min(max(y + j / 8 * far * w / h, 0.3), 0.55) * h)        # not on the keys
+                much = max(abs(light(a - r, b) - light(a + r, b)), abs(light(a, b - r) - light(a, b + r))) * (1 - 0.3 * (abs(i) + abs(j)) / 16)
+                best = max(best, (much, a / w, b / h))
+        return best[1:]
+
+    def picture(name):
+        phone.shot(folder / f'{name}.png')
+        said = phone.log()
+        if re.search(r'Fatal signal.*kontinuum\)|FATAL EXCEPTION[\s\S]{0,300}kontinuum', said):        # not when only the Bluetooth of the virtual phone crashes
+            raise RuntimeError(said[-6000:])
+
+    def words():
+        phone.shell('uiautomator dump /sdcard/ui.xml')
+        found = re.search(r'text="((?:This view is|The kosmos could not)[^"]*)"', phone.shell('cat /sdcard/ui.xml'))
+        return found.group(1).replace('&#10;', ', ') if found else 'no words'
+
+    phone.shell(f'am start -W -n {APP}/.CheckActivity')
+    time.sleep(1)
+    phone.tap('Open your kosmos')
+    time.sleep(6)
+    for name, *way in (('Add', (0.2, 0.42), (0.5, 0.5), (0.8, 0.44)), ('Add', (0.3, 0.56), (0.55, 0.48), (0.75, 0.38)), ('Carve', (0.25, 0.47), (0.5, 0.52), (0.8, 0.5))):
+        key(name)
+        fingers.play(way, steps=14, wait=0.05)
+        time.sleep(3)
+    key('Look')
+    time.sleep(3)
+    picture('00-strokes')
+    x, y = edge(0.5, 0.48, 0.25)
+    for turn in (0.0, 0.16):
+        for i in range(6 if not turn else 4):
+            x, y = edge(x, y, 0.08)
+            side = turn * (1 if i % 2 else -1)
+            ways = [[(x - 0.02, y - 0.02), (x + side - 0.2, y - 0.13)], [(x + 0.02, y + 0.02), (x + side + 0.2, y + 0.13)]]
+            fingers.play(*ways, steps=14, wait=0.03, lift=False)
+            picture(f'{"turn" if turn else "zoom"}-{i}-a')
+            fingers.lift(2)
+            x += side
+            time.sleep(3)
+            picture(f'{"turn" if turn else "zoom"}-{i}-b')
+        print(words(), flush=True)
+    time.sleep(15)                                                              # the check in the app works through its pictures
+    phone.tap('Menu')
+    time.sleep(1)
+    phone.tap('Copy report')
+    time.sleep(3)
+    print('\n'.join(x.split('report: ', 1)[1] for x in phone.log().splitlines() if 'report: ' in x))
+    phone.shell(f'am force-stop {APP}')
+
+
 def begin(folder):
     """The start itself (docs/17-THE-START.md)."""
     phone = device()
@@ -581,6 +657,8 @@ if __name__ == '__main__':
         check(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
     elif args[:1] == ['kosmos']:
         kosmos(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
+    elif args[:1] == ['corner']:
+        corner(Path(args[1] if len(args) > 1 else build.BUILD / 'corner'))
     elif args[:1] == ['start']:
         begin(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
     elif args == ['leave']:

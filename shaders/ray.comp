@@ -94,7 +94,7 @@ void main() {
         bool careful = false, unsure = false, rough = false, solid = dot(d, intBitsToFloat(c.eye.xyz)) < intBitsToFloat(c.eye.w);       // solid: the planet is behind it, so it ends at stone
         if (second) purse = uint(max(pc.lead_x - int(min(control.lates, uint(pc.lead_y))) * 84, 0));      // one ray each is certain, and four steps before it pays for the first time
         if (LATE) purse = 0u;
-        float off = 0.0;
+        float off = 0.0, hint = goes_on ? 0.0 : start;                         // it begins there because of what old pixels say
         int go = 0, parts = 0;
         bool again = false;                                                     // too long: the next piece of work goes on with it
         if (goes_on) {
@@ -125,6 +125,9 @@ void main() {
                 if (slow && cut_short && off > ON_IT) continue;
                 if (!slow || part > 2 || (off <= ON_IT ? at < AGREES * from : at < to || off * 2.0 * size * at > 16.0 * cell)) break;
             }
+            // Did it begin inside the stone? Then the old pixels are behind the stone, and it has to begin at the eye. Up to 0.2.6 such a ray said: stone, right here. So each check found the wrong place right, and
+            // each doubling of a zoom put it twice as far behind the stone, until most of the picture was the dark inside of it (docs/19).
+            if (off <= ON_IT && hint > 0.0 && (at <= hint * exp2(-16.0 * float(min(f.f, 7))) * 1.0002 || dot(direction(look), d) > 0.1)) { hint = start = 0.0; careful = rough = false; parts = 0; go = -1; continue; }
             if (off <= ON_IT) { f.t = at; f.look = look; rough = false; break; }
             if (slow) { f.t = at; f.look = look; }
             careful = true;

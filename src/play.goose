@@ -104,6 +104,7 @@ fn move(dt: f64) {
     let press = asked(3) - asked(2);         // - and +
     held = if press != 0 { held + dt } else { 0.0 };
     if press != 0 { by = press * min(SLOW_ZOOM + 2 * held, FAST_ZOOM) * dt; glide = 0; at_x = 0.5; at_y = 0.5; }
+    by = kosmos::in_steps(by);
     zooming = by / dt;
     if by != 0 {
         let small = kosmos::you.low <= kosmos::SMALLEST && by < 0 && kosmos::you.near < 4096; let large = kosmos::reach() > kosmos::LARGEST && by > 0;
@@ -242,7 +243,7 @@ fn played(version: const u8[:]) -> i32 {
     phone::note("reading", "the file");
     if !open_file() { return 1; }
     for i in FARTHER[away] { kosmos::zoom(0.5, 0.5, 1); kosmos::keep_out(); }
-    held = 0; glide = 0; quick = log(walk::SLOWEST); more = 0; right = 0; ahead = 0;
+    held = 0; glide = 0; kosmos::to_go = 0; quick = log(walk::SLOWEST); more = 0; right = 0; ahead = 0;
     minutes.clear(); minutes.push(Minute { .. }); shown = 0; second = 0; second_from = phone::now(); minute_from = second_from; rate = 0;
     witness::forget();
     var h = hold::Hold { .. };

@@ -134,12 +134,21 @@ vec3 along(Camera c, vec2 pixel) {            // one unit deep
 vec3 look_along(Camera c, vec2 pixel) { return normalize(along(c, pixel)); }
 
 // Direction (octahedral, 11 bits each) and shade (3 bits) of a node. What a pixel sees has marks above them.
+#ifdef KOSMOS
+// The two neighbours of a wide gap (settle.comp, fill.comp): 0, 1: across a corner. 2 to 7: along a row or a column, one or both of them two pixels away.
+const ivec4 GAPS[8] = ivec4[8](ivec4(-1, -1, 1, 1), ivec4(-1, 1, 1, -1), ivec4(-2, 0, 1, 0), ivec4(-1, 0, 2, 0), ivec4(0, -2, 0, 1), ivec4(0, -1, 0, 2), ivec4(-2, 0, 2, 0), ivec4(0, -2, 0, 2));
+#define GAP_ONE(k) GAPS[k].xy
+#define GAP_TWO(k) GAPS[k].zw
+#endif
 #define LENT (1u << 25)         // its light comes from a new pixel beside it: ask the sun when there is time
 #define LIT (1u << 26)          // the sun reaches it
 #define UNLIT (1u << 27)        // nobody asked the sun yet
 #define POOR (1u << 28)         // only nearly right: a filled crack, or detail that was still missing. To be looked at again soon
 #define GUESS (1u << 29)        // no ray was here yet: copied from beside it, so that the picture is never empty
 #define EMPTY (1u << 30)        // sees the sky
+#ifdef KOSMOS
+#define SHOWN (1u << 31)        // only shown here: it is the point of the pixel beside it, and does not go on to the next picture (settle.comp)
+#endif
 uint pack_look(vec3 n, uint shade) {
     n /= abs(n.x) + abs(n.y) + abs(n.z);
     vec2 e = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);

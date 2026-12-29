@@ -11,11 +11,6 @@
 #ifdef KOSMOS
 #define LIST_W
 #endif
-#ifdef SIMPLE
-#define OR_DOUBT || doubt
-#else
-#define OR_DOUBT
-#endif
 #ifdef KOSMOS
 #ifndef SIMPLE
 #define LONGEST 1400            // only to look for the strokes near it takes up to 1,300 where there are many. docs/18
@@ -45,18 +40,25 @@ Found light_ray(vec3 at, vec3 n, vec3 sun, float size, float wide, inout float s
     int f = 0;
     for (; f < 7 && max(widest(at), size) * unit > END; f++) unit *= 1.0 / 65536.0;
     Found r = Found(start * unit, 0u, false, 0, 0, 0, f);
+    float high = OFF_GROUND;
     for (; go <= SUN_ROUNDS; go++) {                                            // the first round is the way off its own stone
         if (spent > LONGEST) { too_long = true; break; }
         if (go > 0) {
-            r = walk_to_sun(at, n, sun, size, wide, OFF_GROUND, start);
+            r = walk_to_sun(at, n, sun, size, wide, high, start);
             if (stopped_short) { start = whole_way(r); too_long = true; break; }
             if (go == SUN_ROUNDS || whole_way(r) > SUN_FAR * size) break;
         }
         unit = exp2(-16.0 * float(r.f));
         float cell = go > 0 ? float(1u << min(r.shift, 30)) : 4.0 * size * unit, way = max(32.0 * cell, 64.0 * size * unit), a = r.t, off;
-        ray_from = (at + n * (OFF_GROUND * size + 3.0)) * unit;
+        ray_from = (at + n * (high * size + 3.0)) * unit;
         dot_least = 2.0 * size * unit;
         on_ground(r.f, sun, a, a, a + way, way, 0.002, 12, true, 2.0 * cell, off);
+        // It is in the stone before it has gone anywhere: its own point is not on the ground but below it. While you zoom, most points are only drawn between two others and may be some pixels off. Up to 0.2.6
+        // that was a shadow, and the next doublings of the zoom made a black blotch of it (docs/19). Now the ray begins higher up, and if that does not help, nobody knows the light there.
+        if (off <= ON_IT && go == 0 && start == 0.0 && a <= r.t) {
+            if (high < 60.0) { high *= 4.0; go--; continue; }
+            r.missing = true; r.t = SKY; break;
+        }
         if (off <= ON_IT) { r.t = a; r.missing = false; break; }                 // true stone, also where the tree is not ready yet
         if (spent > LONGEST) { start = a / unit; too_long = true; break; }       // the same round goes on from here in the next piece of work
         start = (go > 0 ? max(a, r.t + 0.5 * cell) : a) / unit;
@@ -106,7 +108,14 @@ void main() {
     bool late = control.steps > uint(pc.check) + (uint(pc.check) >> 1);                            // the picture has taken all that it may (docs/19): the light stays a guess, and the next picture asks again
 #ifdef SIMPLE                   // the careful way to start: as in 0.2.2 (docs/17-THE-START.md)
     Found f = Found(SKY, 0u, true, 0, 0, 0, 0);
-    if (!late) f = walk_to_sun(at, n, sun, size, wide, 11.0, 0.0);
+    if (!late) for (float high = 11.0; high < 200.0; high *= 4.0) {              // Stone right beside its start may be a false shadow: the box of a coarse cell, or its own point is below the ground, as most new
+        Found g = walk_to_sun(at, n, sun, size, wide, high, 0.0);               // points are while you zoom. Then once more from higher up. Up to 0.2.6 black blotches grew from that (docs/19)
+        float way = whole_way(g);
+        if (high < 12.0) f = g;
+        else if (g.missing || g.t > 1e29) f.missing = true;                     // Free from there: that is no proof either, a wall may stand between the two. The light stays what it was, or there are white specks in the shade
+        if (g.missing || way > 4.0 * high * size) break;
+        if (high > 100.0 && way < 8.0 * size) f.missing = true;                 // still in the stone: nobody knows
+    }
 #else
     float start = 0.0;
     int go = 0;
@@ -135,14 +144,6 @@ void main() {
     }
 #endif
     bool grid = (e >> 25 & 1u) != 0u;                                           // one ray for 4 x 4 new pixels
-#ifdef SIMPLE
-    bool doubt = false;
-    if (grid && !f.missing && whole_way(f) < 48.0 * size) {                     // the box of coarse stone right beside it may be a false shadow: once more from higher up
-        Found g = walk_to_sun(at, n, sun, size, wide, 30.0, 0.0);
-        atomicAdd(control.again, 47u);
-        if (!g.missing && g.t > 1e29) { f = g; doubt = true; }
-    }
-#endif
 #else
     Found f = walk(from, sun, 0.0, 4.0 * size, wide, common_with(eye, from));
 #endif
@@ -151,21 +152,19 @@ void main() {
 #endif
     uint lit = f.missing ? s.y & LIT : f.t > 1e29 ? LIT : 0u;                   // detail was missing: as before, and ask again
 #ifdef KOSMOS
-    if (f.missing && (grid || (s.y & LENT) != 0u)) lit = control.dusk == 0u ? LIT : 0u;      // and nobody knew its light before: as sunny as the edge of the picture (settle.comp)
+    // Nobody knew the light of a place that a turn brings into view: as sunny as the edge of the picture (settle.comp). All others keep what they had. Up to 0.2.6 they were guessed, too: white specks in the shade.
+    if (f.missing && (e >> 23 & 1u) != 0u && (e >> 27 & 1u) == 0u) lit = control.dusk == 0u ? LIT : 0u;
 #endif
     if (f.missing) atomicAdd(control.missing, 1u);
     seen[i].y = s.y & ~(LIT | UNLIT | LENT) | lit | (f.missing ? UNLIT : 0u);
 #ifdef KOSMOS
-#ifdef SIMPLE
-    if (doubt) seen[i].y |= UNLIT;
-#endif
     if (grid) {                                                 // a new place: the pixels between the rays of the grid have the light of the nearest one
         for (int k = 0; k < 16; k++) {
             ivec2 p = pixel + ivec2(k & 3, k >> 2) - 2;
             if (p == pixel || any(lessThan(p, ivec2(0))) || p.x >= pc.width || p.y >= pc.height) continue;
             int j = pc.at_now + place(p);
             uint w = seen[j].y;
-            if ((w & (UNLIT | GUESS | EMPTY)) == UNLIT) seen[j].y = w & ~(LIT | UNLIT) | lit | LENT | (f.missing OR_DOUBT ? UNLIT : 0u);
+            if ((w & (UNLIT | GUESS | EMPTY)) == UNLIT) seen[j].y = w & ~(LIT | UNLIT) | lit | LENT | (f.missing ? UNLIT : 0u);
         }
         return;
     }

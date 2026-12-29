@@ -251,6 +251,8 @@ fn watched(clock: f64) -> i32 {
     witness::tell(text); print(text, i, " pictures, and ", more, " more for the rest. The longest that the processor had to do in one of them, ms: takes a picture over ", longest[0] * 1000, ", makes the list ", longest[1] * 1000, ", sets its anchor ", longest[2] * 1000, ", asks ", longest[3] * 1000, " (in 95 of 100 pictures while it zooms no more than ", if asks.len > 0 { numbers::at_share(asks, 0.95) * 1000 } else { 0 }, ")");
     var places = 0.0; var stone = 0.0; var sky = 0.0;
     for i in 4..8 { let s = witness::seen[i]; if s.pictures < 2 { print("WRONG: it did not look at each kind of zoom"); return 1; } places += s.places; stone += s.stone; sky += s.sky; }
+    var where = 0.0; var off = 0.0; for s in witness::seen { where += s.asked; off += s.off; }
+    if where < 100 || off > 0.02 * where { print("WRONG: is the stone where it should be? ", off, " of ", where, " places are not"); return 1; }
     if 100 * stone / places > 0.02 || 100 * sky / places > 0.2 { print("WRONG: it says that the picture is not right"); return 1; }
     return 0;
 }

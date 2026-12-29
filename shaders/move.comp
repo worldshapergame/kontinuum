@@ -9,6 +9,9 @@ void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     if (pixel.x >= pc.was_width || pixel.y >= pc.was_height) return;
     uvec2 s = seen[pc.at_before + place_in(pixel, pc.was_width)];
+#ifdef KOSMOS
+    if ((s.y & SHOWN) != 0u) return;
+#endif
     if ((s.y & (EMPTY | GUESS)) != 0u) return;
     vec3 p = carry(cameras[pc.now], pixel, s.x);
     if (p.z < 2.0) return;

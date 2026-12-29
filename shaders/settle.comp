@@ -60,6 +60,12 @@ bool at_sky(ivec2 p) {                                                          
 }
 #endif
 
+#ifdef KOSMOS
+// While you zoom in, one pixel fills the whole picture after seven doublings. So what the rays knew has to be asked again about once in each doubling, or all of it is copies of copies. Where many strokes meet,
+// there is no time to ask for each new pixel. Up to 0.2.6 up to 90 % of the picture there was far off the stone. Now places of 16 x 16 pixels are forgotten in turn and get a new grid of rays (docs/19).
+bool anew(ivec2 p) { return pc.lead_x > 0 && all(greaterThanEqual(p, ivec2(0))) && (uint((p.y >> 4) * (pc.width + 15 >> 4) + (p.x >> 4)) * 40503u + uint(pc.lead_y) & 0xffffu) < uint(pc.lead_x); }      // 40503: the golden ratio. As many in each picture, and far from each other
+#endif
+
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     uint me = gl_LocalInvocationIndex;
@@ -76,11 +82,25 @@ void main() {
 #endif
     bool hole = (pc.flags & 16) != 0, crack = false, fill = false;
 #ifdef KOSMOS
+    bool shown = false;
+#endif
+#ifdef KOSMOS
     bool spread = false;                                                        // a new place. Up to 0.2.0 it showed the nearest pixel at the edge of the old picture until a ray had time for it,
                                                                                 // and the next picture copied the copy: in a quick turn the edge was pulled over the screen, stone over the sky, too
 #endif
     uint across = 0u;                                                           // 1: it lies between the pixels above and below, not left and right
     ivec2 from = ivec2(-9);                                                     // the old pixel that this one comes from
+#ifdef KOSMOS
+    bool rim = false;                                                           // the grid of such a place needs the pixels beside it, too
+    bool forgets = !hole && anew(pixel);
+    if (forgets) {                                                              // only where the stone is. Its light stays what it was until the sun answers
+        uint w = blocks[place(pixel)], light = control.dusk == 0u ? LIT : 0u;
+        for (int k = 0; k < 9 && w == NOBODY; k++) w = claim((pixel & ~3) + ivec2(k % 3, k / 3));
+        if (w != NOBODY) light = seen[pc.at_before + place_in(clamp(source(pixel, w), ivec2(0), ivec2(pc.was_width, pc.was_height) - 1), pc.was_width)].y & LIT;
+        hole = spread = true; s = uvec2(0u, EMPTY | GUESS | UNLIT | light);
+    }
+    else if (!hole && pc.lead_x > 0 && on_grid(pixel) && any(equal(pixel & 15, ivec2(0)))) rim = anew(pixel - ivec2(1, 0)) || anew(pixel - ivec2(0, 1)) || anew(pixel - ivec2(1));
+#endif
     if (!hole) {
         uint w = blocks[place(pixel)];
         vec3 p;
@@ -93,14 +113,43 @@ void main() {
             bool row = l != NOBODY && r != NOBODY, column = u != NOBODY && d != NOBODY;
             crack = row || column;
             across = row ? 0u : 1u;
+#ifdef KOSMOS
+            // While you zoom in, a new row and a new column cross, or two points in a row are missing. Up to 0.2.6 such a gap in the middle of the ground was a new place, as if a turn had brought it into view: a
+            // grid of rays, and then a second round of rays. In a corner of many strokes that was more than half of all work (docs/19). Now it is a crack like the others, only with neighbours farther away.
+            ivec2 one = across == 0u ? ivec2(-1, 0) : ivec2(0, -1), two = -one;
+            if (!crack) for (int k = 0; k < 8 && !crack; k++) {
+                one = GAP_ONE(k); two = GAP_TWO(k);
+                uint w1 = claim(pixel + one), w2 = claim(pixel + two);
+                crack = w1 != NOBODY && w2 != NOBODY && abs(int(w1 >> 16) - int(w2 >> 16)) < 784;       // 1.7 times as far: one hill behind the other. That is a new place
+                if (crack) across = uint(k + 1) << 2;
+            }
+#endif
             // Two points on one pixel leave the pixel beside it empty: the one that lost belongs here.
             uvec2 lost = uvec2(0u);
             if (row) lost = lost_between(pixel, source(pixel - ivec2(1, 0), l), source(pixel + ivec2(1, 0), r));
             if (lost.y == 0u && column) lost = lost_between(pixel, source(pixel - ivec2(0, 1), u), source(pixel + ivec2(0, 1), d));
+#ifdef KOSMOS
+            // The gap between two points is narrow: the nearer one covers this pixel well enough. Up to 0.2.6 a new point came into each gap, however narrow. It was so near to the others that one of them was lost
+            // again soon, and so a zoom made more than twice as many new points as it opened pixels. This one is only shown, and the next picture looks again how wide the gap is.
+            if (lost.y == 0u && (row || column)) {
+                vec3 p1, p2;
+                uint w1 = claim(pixel + one), w2 = claim(pixel + two);
+                uvec2 s1 = old_of(pixel + one, w1, p1), s2 = old_of(pixel + two, w2, p2);
+                vec2 a = vec2(pixel) - p1.xy / p1.z, b = p2.xy / p2.z - vec2(pixel) - 1.0;
+                float to_1 = row ? a.x : a.y, to_2 = row ? b.x : b.y;
+                shown = to_1 + to_2 < 0.5 && max(p1.z, p2.z) < 1.2 * min(p1.z, p2.z);
+                if (shown) { lost = to_1 < to_2 ? uvec2(pack_where(p1.z, vec2(0.5)), s1.y) : uvec2(pack_where(p2.z, vec2(0.5)), s2.y); }
+            }
+#endif
             if (lost.y != 0u) { s = lost; crack = false; }
             else if (crack) {                                                        // the farther of the two: what comes into sight was behind
+#ifdef KOSMOS
+                uint w1 = claim(pixel + one), w2 = claim(pixel + two);
+                s = old_of(pixel + (w1 > w2 ? one : two), max(w1, w2), p);
+#else
                 ivec2 beside = row ? ivec2(l > r ? -1 : 1, 0) : ivec2(0, u > d ? -1 : 1);
                 s = old_of(pixel + beside, row ? max(l, r) : max(u, d), p);
+#endif
                 s = uvec2(pack_where(p.z, vec2(0.5)), s.y | POOR | LENT);       // only if fill.comp finds no ground between the two
                 fill = true;
             } else {
@@ -166,11 +215,16 @@ void main() {
     uint h = mixed(uvec3(pixel, pc.turn)), dice = h & 0xffffu;
     bool not_yet = !hole && (s.y & (POOR | UNLIT)) != 0u, ray = false;
     uint how = 0u;
+#ifdef KOSMOS
+    if (rim && !hole) mine_must[atomicAdd(must, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | 11u << 22 | 1u << 27;
+    else if (shown && !hole) s.y |= SHOWN;                                           // it is looked after in the pixel beside it
+    else
+#endif
     if (fill) mine_fill[atomicAdd(fills, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | across << 21;
 #ifdef KOSMOS
     else if (spread) {                                                          // the grid gets its rays whatever else there is to do, the pixels between are filled from it
         atomicAdd(holes, 1u);
-        if (on_grid(pixel)) mine_must[atomicAdd(must, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | 11u << 22;
+        if (on_grid(pixel)) mine_must[atomicAdd(must, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | 11u << 22 | (forgets ? 1u << 27 : 0u);
         else mine_fill[atomicAdd(fills, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | 1u << 22;
     }
 #endif
@@ -190,7 +244,7 @@ void main() {
         // It waits only for its light: the light ray alone is enough, and stone that is turned away from the sun needs none.
         if ((s.y & (POOR | EMPTY)) == 0u) {
             if (dot(direction(s.y), vec3(pc.a, pc.b, pc.c)) <= 0.0) s.y &= ~(LIT | UNLIT | LENT);
-            else if (ray) mine_sun[atomicAdd(suns, 1u)] = uint(pixel.x) | uint(pixel.y) << 10;
+            else if (ray) mine_sun[atomicAdd(suns, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | 1u << 25;      // what it says counts for those around that do not know their light
             ray = false;
         }
 #endif

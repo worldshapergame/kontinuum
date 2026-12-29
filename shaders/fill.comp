@@ -107,7 +107,14 @@ void main() {
         uint e = list[AT_SUN - 1u - job];
         ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u), side = (e >> 21 & 1u) != 0u ? ivec2(0, 1) : ivec2(1, 0);
         int i = pc.at_now + place(pixel);
+#ifdef KOSMOS
+        ivec2 to_a = -side, to_b = side;
+        uint wide = e >> 23 & 15u;                                              // a gap between neighbours that are farther away
+        if (wide != 0u) { to_a = GAP_ONE(wide - 1u); to_b = GAP_TWO(wide - 1u); side = abs(to_b.x) > 0 ? ivec2(1, 0) : ivec2(0, 1); }
+        uvec2 a = seen[pc.at_now + place(pixel + to_a)], b = seen[pc.at_now + place(pixel + to_b)];
+#else
         uvec2 a = seen[pc.at_now + place(pixel - side)], b = seen[pc.at_now + place(pixel + side)];
+#endif
         uint one = a.y | b.y, both = a.y & b.y;
         if ((both & EMPTY) != 0u && (one & GUESS) == 0u) seen[i] = uvec2(0u, EMPTY);
         else if ((one & GUESS) == 0u) {
@@ -121,6 +128,9 @@ void main() {
                 vec3 d = along(c, vec2(pixel) + 0.5);
                 float len = length(d), t = 2.0 * len / (1.0 / near + 1.0 / far), off;
                 d /= len;
+#ifdef KOSMOS
+                if (wide != 0u) { float to = length(vec2(to_a)), on = length(vec2(to_b)); t = len * (to + on) / (on / near + to / far); }        // near: the depth of a
+#endif
 #ifdef KOSMOS
                 int f = 0;
                 for (int go = 0; go < 8 && t > 536870912.0; go++) { t *= 1.0 / 65536.0; f++; }                       // in the frame that a ray would use there (walk.glsl)
@@ -154,13 +164,25 @@ void main() {
                     }
 #endif
                     if (dot(n, sun) <= 0.0) light = one & POOR;
+#ifdef KOSMOS
+                    // Nobody knows the light of the two beside it. Up to 0.2.6 this one did not know it either, looked like them, and waited, too. So where rays were few, a whole picture was only guessed after some
+                    // doublings, and a dark guess grew to a black blotch. Now some of them ask the sun, and what it says counts for all around that do not know (sun.comp).
+                    else if ((light & UNLIT) != 0u && !LATE && (mixed(uvec3(pixel, pc.turn + 5)) & 15u) == 0u) mine[atomicAdd(many, 1u)] = e & 0x1fffffu | 1u << 25;
+#endif
                     else if ((away_a && away_b || !away_a && !away_b && ((a.y ^ b.y) & LIT) != 0u) && (one & UNLIT) == 0u) { light = UNLIT | one & POOR; mine[atomicAdd(many, 1u)] = e & 0x1fffffu; }     // one is in the light, the other is not
                     seen[i] = uvec2(pack_where(t / len, vec2(0.5)), look | light | (abs(off) > 0.25 ? POOR : 0u));      // half a pixel off: a ray has to look
                 }
             }
             if (!found) {                                                       // the farther of the two: what comes into sight was behind. And a ray has to look
                 uvec2 s = (a.y & EMPTY) != 0u || ((b.y & EMPTY) == 0u && far > near) ? b : a;
+#ifdef KOSMOS
+                // At once, in this picture: these are the edges of the stone, few pixels in each picture. Up to 0.2.6 they waited for a ray, for ever when there was little time. The next doubling of the zoom made two
+                // of each, and so black grew into the bright stone from every edge and from every shadow behind it (docs/19).
+                seen[i] = uvec2(pack_where(deep_of(s.x), vec2(0.5)), s.y & ~SHOWN | POOR | LENT | GUESS);
+                mine_late[atomicAdd(lates, 1u)] = uint(pixel.x) | uint(pixel.y) << 10 | 3u << 22 | ((one & EMPTY) != 0u ? 1u << 26 : 0u);
+#else
                 seen[i] = uvec2(pack_where(deep_of(s.x), vec2(0.5)), s.y | POOR | LENT);
+#endif
             }
         }
     }

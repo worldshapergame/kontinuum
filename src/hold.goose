@@ -18,6 +18,8 @@ fn goal_now(h: Hold&) -> f64 {
     return if h.slow > 0 && h.slow < 240 { goal * WAKING } else { goal };         // for 2 seconds at most, and 10 seconds later again
 }
 var coming: f64 = 0; var came: f64 = 0;     // so much of the next picture is new because the eye turns, and so much of the one that `learned` is told about was
+var opening: f64 = 0;                       // so much of the next picture will be cracks, because you zoom in
+var renewing: f64 = 0;                      // and so much of it gets a new grid of rays, because what is there is only copied (settle.comp)
 var between: f64 = 1;                       // of the picture that `learned` is told about: so much of the ground between the rays asked the rule
 var cracks: f64 = 1; var steps: f64 = 0; var fill_steps: f64 = 0;     // and of the cracks. Steps of all rays, and of those pixels
 var lights: f64 = 0;                        // light rays for the bounced light of the next picture
@@ -51,7 +53,7 @@ struct Hold {
     colour: f64 = 0, best: f64 = 0,         // ms to colour a pixel, now and at best: the work is always the same, so this shows the clock of the chip
     fine: f64 = 1,                          // the largest voxel, in pixels
     calm: i64 = 0,                          // pictures in a row for which a larger one would have fitted
-    behind: i64 = 0,                        // and pictures in a row that were too late, in a kosmos
+    behind: i64 = 0,                        // and so many more were too late than in time, in a kosmos
     since: i64 = 0, wait: i64 = 240,        // pictures since the last attempt with a larger picture, and how long to wait for the next one
     trial: i64 = 0,                         // pictures left of such an attempt
     took: f64 = 0,                          // what the second round took, for each pixel of the picture
@@ -65,6 +67,8 @@ struct Hold {
 fn step_size() -> i32 { rays::world.most_width / 16 }
 fn usual_size() -> i32 { rays::world.most_width / 4 * 3 }               // 384 of 512
 var smallest: i32 = 12;                     // of 16 steps. 12: never smaller than the usual size, however slow the chip is. In a kosmos 8, that is 256: on a hot phone 120 pictures a second come first
+let ANEW = 0.6;                              // each place about once while the picture grows to three times its size. With 0.36 up to 89 % of an edge was not where the stone is (kosmos 3120)
+let LOWEST: i32 = 5;                         // of 16: 160 of 512. Only when the clock says that the pictures are late: deep in a corner of many strokes. Half as many pixels, but right ones, are better than copies of copies
 fn least_size() -> i32 { rays::world.most_width / 16 * smallest }
 fn too_much(h: const Hold&, width: i32, goal: f64) -> bool { return least_ms(h, width) > (if width > usual_size() { goal } else { goal * 1.07 }); }     // below the usual size only when there is no other way
 fn pixels_of(width: i32) -> f64 { let exact = width as f64 * rays::world.most_height / rays::world.most_width; return width * ceil(exact / 8) * 8; }
@@ -88,7 +92,7 @@ fn learned(h: Hold&, ms: const f64[:], c: rays::Count, pixels: f64, room: f64) {
             let rule = if one < 2 * RULE { RULE } else { min(one, 40 * RULE) };
             // Only the clock counts: as long as the pictures are in time, the plan is right, whatever the steps say.
             if ms_of(ms) > 1.1 * goal { h.rule += (max(rule, h.rule) - h.rule) * 0.5; } else if ms_of(ms) < 0.9 * goal { h.rule += (RULE - h.rule) * 0.03; }
-        } else { h.rule += (RULE - h.rule) * 0.03; }
+        }                                    // nothing was asked: the price stays as it was
     }
     let work = c.load + (if endless { shared(h.rule, PLAIN, cracks) * c.cracks + shared(h.rule, PLAIN, between) * (c.fills - c.cracks) } else { FILL * c.fills }) + 0.001 * pixels;
     // Up to 0.2.0 everything that rays and light took was divided by the rays. Some of it is always there. So when a turn left time for few rays, each seemed to cost far more, the next picture
@@ -99,7 +103,7 @@ fn learned(h: Hold&, ms: const f64[:], c: rays::Count, pixels: f64, room: f64) {
     var sum = 0.0;
     for x in ms { sum += x; }
     let up = if sum > goal * 1.1 { 0.7 } else { 0.3 };                           // too late already: believe it at once
-    h.behind = if endless && sum > 1.17 * goal { h.behind + 1 } else { 0 };
+    h.behind = if endless && sum > 1.17 * goal { h.behind + 1 } else { max(h.behind - 1, 0) };
     if !h.known { h.pixel = pixel; h.ray = ray; h.last = ms[6]; h.colour = colour; h.best = colour; h.known = true; }
     let trust = if endless { clamp(work / (0.12 * pixels), 0.1, 1) } else { 1.0 };         // from a few rays one learns little about their price
     learn(h.pixel, pixel, up); if endless && ray < h.ray { h.ray += (ray - h.ray) * 0.15 * trust; } else { learn(h.ray, ray, if sum > goal * 1.1 { up } else { up * trust }); } learn(h.last, ms[6], up); learn(h.colour, colour, up);
@@ -139,7 +143,7 @@ fn limit(h: const Hold&) -> f64 {
 
 // Work for rays that a good picture needs at least, for each pixel. The picture has to be right even on a chip that is too slow for it.
 fn price(h: const Hold&) -> f64 { return RAY * (1 + h.longer) + 0.7; }            // of a ray of the second round. More than half of them ask the sun, too
-fn least_work(h: const Hold&) -> f64 { if smallest < 12 { (GRID + 0.94 * RULE) * (h.holes + coming) + max(h.took, price(h) * h.second * coming) + (if h.rule < 1.5 * RULE { RULE } else { shared(h.rule, PLAIN, 0.3) }) * h.fills + 0.25 * min(h.poor, 0.08) + AGAIN } else { 2.2 * h.holes + FILL * h.fills + 0.25 * min(h.poor, 0.08) + AGAIN } }
+fn least_work(h: const Hold&) -> f64 { if smallest < 12 { (GRID + 0.94 * RULE) * (h.holes + coming + renewing) + max(h.took, price(h) * h.second * coming) + (if h.rule < 1.5 * RULE { RULE } else { shared(h.rule, PLAIN, 0.3) }) * h.fills + 0.25 * min(h.poor, 0.08) + AGAIN } else { 2.2 * h.holes + FILL * h.fills + 0.25 * min(h.poor, 0.08) + AGAIN } }
 // ms for a picture of this width with that.
 fn least_ms(h: const Hold&, width: i32) -> f64 {
     let n = pixels_of(width);
@@ -154,11 +158,12 @@ fn finer(fine: f64, asked: f64, nodes: f64) -> f64 { return if asked > nodes { m
 let TEAR = 0.15 * RULE + 0.08 * (GRID + 0.94 * RULE) + 0.02;                    // what a picture of a new size needs more than usual, for each pixel
 let SECOND_LEAST = 0.15; let LONGER_LEAST = 1.5;
 fn share_out(h: Hold&, n: f64, nodes: f64, can: f64, most: f64) -> rays::Share {
-    let holes = h.holes + coming;
+    let holes = h.holes + coming + renewing;
     var least = 0.5;                         // so many of the cracks ask the rule at least. Where it is dear, fewer: the others are drawn between their neighbours
     if h.rule > 1.5 * RULE { least = clamp((0.4 * (can + most) - n * ((GRID + PLAIN) * holes + PLAIN * h.fills)) / max(n * h.fills * (h.rule - PLAIN), 1), 0.1, 0.5); }
+    if renewing > 0 { least = 0.1; }         // the new rays see to it that the stone is right, and they have to fit in, too
     let grid = n * ((GRID + PLAIN) * holes + shared(h.rule, PLAIN, least) * h.fills);
-    let late = clamp(0.85 * (most - grid) / max(price(h), RAY * 3.5 + 0.7), 0.01 * n, 0.25 * n);   // when hills far away come into view, the ways are suddenly three times as long
+    let late = clamp(0.85 * (most - grid) / max(price(h), RAY * 3.5 + 0.7), 0.004 * n, 0.25 * n);   // when hills far away come into view, the ways are suddenly three times as long
     // When a swipe begins, or hills come into view, more rays than usual need the second round, and longer ways. The numbers of the last pictures do not know that yet. So some time is kept for them: the
     // ground between the rays is drawn a little smoother instead. Up to 0.2.1 the list or the purse was too small in the first pictures, and a line of stone stood above the hills for a moment.
     // That is for places that a turn brings into view. When you zoom in, every seventh pixel is new, too, but in the middle of the ground, and hardly any of those needs a ray of its own. Up to 0.2.2 the
@@ -174,12 +179,12 @@ fn share_out(h: Hold&, n: f64, nodes: f64, can: f64, most: f64) -> rays::Share {
     left = max(left - 100 * scouts, 0.007 * n);
     let one = RAY + 0.3;
     let waiting = (max(h.poor, 0.3 * h.holes) + 0.3 * coming) * n;               // what is new now, and only nearly right, waits for the next picture
-    let poor = clamp(0.7 * left / max(waiting * one, 1), 0, 1);
+    let poor = if renewing > 0 && between <= 0 { 0.0 } else { clamp(0.7 * left / max(waiting * one, 1), 0, 1) };      // where all places get new rays in turn, single ones are wasted
     left = max(left - poor * waiting * one, 0);
     let again = clamp(left / n / one / (1 + 4 * h.lent), (if between < 1 { 0.1 } else { 0.5 }) * AGAIN, MOST_AGAIN);
     let room = max(1.2 * (max(can, 0.0) - must), 0.02 * n);
     let purse = 64 * max(most - 0.03 * hold::goal / h.ray - grid - between * rule - always - 0.13 * second, 0.02 * n) / RAY;
-    return rays::Share { holes: (clamp(between, 0.1, 1) * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: room as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32,
+    return rays::Share { anew: (renewing * 65536) as! i32, holes: (clamp(between, 0.1, 1) * 65536) as! i32, poor: (poor * 65536) as! i32, check: (again * 65536) as! i32, room: room as! i32, wishes: nodes as! i32, fine: h.fine, scouts: scouts as! i32,
                          between: (between * 65536) as! i32, late: max(late, min(0.9 * purse / 84, 0.25 * n)) as! i32, purse: purse as! i32, most: if h.step > 0 { fence(max(most * h.ray, 0.4 * hold::goal) / h.step) } else { most_steps() },
                          cracks: least + (1 - least) * between, .. };       // 84: what ray.comp keeps for the first step of each of them
 }
@@ -206,6 +211,8 @@ fn choose(h: Hold&) -> rays::Share {
     if !h.known { return rays::Share { check: 512, wishes: rays::world.room / 280, .. }; }
     let step = step_size();
     let goal = goal_now(h);
+    renewing = if smallest < 12 && h.rule > 1.5 * RULE && opening > 0.01 { min(ANEW * opening, renewing + 0.005) } else { 0.0 };      // the first pictures of a zoom have enough to do
+    h.fills = max(h.fills, opening);         // Up to 0.2.6 the control learned of that three pictures later, and the first three of each zoom came at a quarter of the speed
     let most = rays::world.most_width;
     h.since += 1; h.changed += 1;
     // What a new size really takes is known four pictures later. Until then there is only the guess below, for one torn picture, and that is no reason to shrink again. In Stage 0 it still
@@ -221,7 +228,7 @@ fn choose(h: Hold&) -> rays::Share {
         if smallest < 12 && width == least_size() && least_ms(h, width) > LATE * hold::goal { width -= step; }      // one step more, and only when it would be late for certain
         h.calm = 0;
         if h.since < 120 { h.wait = min(h.wait * 2, 7680); }                   // the last attempt was one too many: wait longer next time
-    } else if h.behind > 2 && !guessed && width > least_size() {                // by the guess it fits, but by the clock it does not, only just. Without this a whole second was late
+    } else if h.behind > 2 && !guessed && width > (if smallest < 12 { LOWEST * step } else { least_size() }) {                // by the guess it fits, but by the clock it does not, only just. Without this a whole second was late
         width -= step; h.calm = -120; h.behind = 0;
     } else if h.trial == 0 && !guessed && width < most {
         // Each new size tears the picture for a moment. So while you move it only grows when there is time to mend that, and for the brush. Up to 0.2.2 it grew while you carved, was too slow, and shrank again.

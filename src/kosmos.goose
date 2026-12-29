@@ -161,8 +161,10 @@ fn look_through(x: f64, y: f64) -> rays::Vec {
 fn pixel() -> f64 { return 2 * tan(25.0 * PI / 180) / rays::world.most_height; }
 
 // Goes closer to what is at this place of the screen (`by` below 0) or away from it. by: a logarithm, -1 is half the way.
+var nearer: f64 = 0;                         // doublings since the last plan
 fn zoom(x: f64, y: f64, by: f64) {
     if by == 0 { return; }
+    nearer += max(-by, 0);
     measure();
     let old_up, high = from_planet(EYE);
     let was = you.near;
@@ -217,6 +219,19 @@ fn zoom(x: f64, y: f64, by: f64) {
             square();
         }
     }
+}
+
+// A late picture made the next step of the zoom larger, so more of the next picture was new, and it came later still. In a corner of many strokes that ended at 2 to 13 pictures a second, and most pixels
+// were copies of copies: black grains grew with each doubling (docs/19). So one picture never goes farther than this, and what is left of the movement of the fingers follows in the next ones.
+let ONE_STEP = 0.07;                        // doublings, on a chip that makes 120 pictures a second: 8.4 in a second
+var to_go: f64 = 0;
+fn in_steps(by: f64) -> f64 {
+    let most = ONE_STEP * max(hold::goal / 7, 1);
+    if by * to_go < 0 { to_go = 0; }         // the other way: at once
+    to_go = clamp(to_go + by, -1.5, 1.5);
+    let now = clamp(to_go, -most, most);
+    to_go -= now;
+    return now;
 }
 
 // ── The picture ─────────────────────────────────────────────────────────────────────────
@@ -370,14 +385,18 @@ fn learned(h: hold::Hold&, ms: const f64[:], turn: i32, pixels: f64, room: f64) 
 // How much the next picture may do. To be asked when the eye has moved already: how much of the picture a turn makes new is known before it is drawn, and then the rays for that are in the plan.
 // Up to 0.2.0 the control learned of a turn three pictures later.
 var came: f64[8]; var asked_rule: f64[8]; var asked_cracks: f64[8]; var light_sent: f64[8]; var hurry: f64 = 1;
+var anew_at: i32 = 0;
 fn plan(h: hold::Hold&) -> rays::Share {
     let e = eyes[rays::world.eye];
     let deep = max(rays::dot(e.ahead, you.ahead), 0.1);
     let x = abs(rays::dot(e.right, you.ahead)) / deep / max(e.size * e.width, 1e-9); let y = abs(rays::dot(e.up, you.ahead)) / deep / max(e.size * e.height, 1e-9);
     hold::coming = 1 - (1 - min(x, 1)) * (1 - min(y, 1));
     if !(hold::coming > 0.001) { hold::coming = 0; }
+    hold::opening = 1 - two(-2 * min(nearer, 1)); nearer = 0;                      // how much of it a zoom tears open, as well
     came[(rays::world.turn & 7) as i64] = hold::coming;
+    if !h.known && far::strokes() > 3 { h.rule = 6 * hold::RULE; }                // where strokes are, the first pictures of the first zoom must not learn that from being late
     let s = hold::choose(h);
+    came[(rays::world.turn & 7) as i64] += s.anew / 65536.0;
     asked_rule[(rays::world.turn & 7) as i64] = s.between / 65536.0; asked_cracks[(rays::world.turn & 7) as i64] = s.cracks;
     hurry = if s.between < 65536 { 0.25 } else { 1.0 };                           // the bounced light can wait while the eye turns fast
     return s;
@@ -556,7 +575,9 @@ fn picture(share: rays::Share, fresh: bool) {
     phone::run_counted(q.sweep, p, phone::LARGE, 16);
     phone::then(); phone::stamp();
     if !part("plan") { return; }
-    rays::all(q.settle, p);
+    var some = p;
+    some.lead_x = share.anew; some.lead_y = anew_at; anew_at = (anew_at + share.anew) & 65535;
+    rays::all(q.settle, some);
     phone::run_counted(q.drop, p, phone::LARGE, 32);
     phone::then();
     if !part("settle") { return; }

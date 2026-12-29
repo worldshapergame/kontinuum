@@ -142,6 +142,7 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
             if (wantsReport && !report().isEmpty()) {
                 wantsReport = false;
                 ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Kontinuum report", report()));
+                for (String line : report().split("\n")) android.util.Log.i("kontinuum", "report: " + line);       // tests/phone.py corner reads it there
                 say("The report is copied. Now paste it in the chat.");
             }
             if (!failed) clock.postDelayed(this, 100);

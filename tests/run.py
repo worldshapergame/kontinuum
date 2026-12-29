@@ -28,12 +28,16 @@ Stage 1, the endless stone. `newer`, `swift` and `checked` go with `kosmos`, too
                       3100 to 3109: zooming far in on corners, and while turning. Does one ray, or one picture, take the chip so long that the phone takes it for stuck (src/corner_pc.goose, docs/18-FAR-ZOOM.md)?
                       3110 to 3113: a kosmos that is opened deep in a corner, at five sizes: how long is the longest piece of work of the first view, and what do the first pictures cost? 3110 the usual way,
                       3111 the careful way; 3112 and 3113 the same, and then it zooms on (docs/19-THE-CORNER.md)
-                      Without N: a choice of them that takes about ten minutes
+                      3120 to 3125: a finger zooms into an edge (3122 and 3123: a crease) of something that was placed, at the prices of the phone. Do dark blotches grow, is the stone where it should be, is it
+                      late (src/blotch_pc.goose, tests/dark.py)? 3121 and 3123: the careful way. 3124 and 3125: the head turns while you zoom
+                      Without N: a choice of them that takes about twelve minutes
   run.py kosmos replay [N ...]    as `replay` above, for the endless stone. N: 100 looking around, 200 turning fast, 300 zooming in from standing, 400 zooming out, 500 zooming in at 10^-60 m,
                       600 walking, 700 zooming in from space, 800 zooming in and turning, 900 carving while turning, 1000 and 1100 zooming in and out as fast as the keys
                       go, 1200 as fast as fingers can, 1300 a sprint, 1400 a jog, 1500 a slow walk, plus tenths of a second
 """
 import concurrent.futures
+import contextlib
+import io
 import os
 import struct
 import subprocess
@@ -43,6 +47,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'scripts'))
 import build
+import dark
 
 
 def png(file, width, height, rgba):
@@ -80,7 +85,7 @@ def main():
     cores = os.cpu_count() or 2
     kosmos = 'kosmos' in args
     if kosmos:
-        jobs = [10000 + n for n in only or (103, 303, 903, 1003)] if replay else only or [1, 2, 4, 5, 7, 8, 11, 50, 52, 54, 55, 57, 59, 60, 62, 81, 84, 86, 96, 26, 31, 43, 46, 2001, 2006, 2012, 2111, 2123, 2129, 2130, 2131, 3000, 3001, 3002, 3003, 3004, 3005, 3006, 3007, 3101, 3102, 3104, 3105, 3107, 3108, 3109, 3110, 3111, 3112, 3113]
+        jobs = [10000 + n for n in only or (103, 303, 903, 1003)] if replay else only or [1, 2, 4, 5, 7, 8, 11, 50, 52, 54, 55, 57, 59, 60, 62, 81, 84, 86, 96, 26, 31, 43, 46, 2001, 2006, 2012, 2111, 2123, 2129, 2130, 2131, 3000, 3001, 3002, 3003, 3004, 3005, 3006, 3007, 3101, 3102, 3104, 3105, 3107, 3108, 3109, 3110, 3111, 3112, 3113, 3120, 3121, 3122, 3123, 3124, 3125]
         together = 1 if replay else cores
     else:
         jobs, together = only or ([120, 210, 315] if replay else list(range(4 if large else 8))), cores if replay else 2 if large else cores
@@ -100,9 +105,14 @@ def main():
 
     def one(job):
         how = ['kosmos', str(job), *([clock] if clock != '0' else [])] if kosmos else ['large' if large else 'small', str(job), *([clock] if replay else [])]
-        place = out / str(job) if kosmos and 3000 <= job < 3100 else out                     # the start leaves files, and two at once must not take them from each other
+        place = out / str(job) if kosmos and (3000 <= job < 3100 or 3120 <= job < 3130) else out       # these leave files, and two at once must not take them from each other
         place.mkdir(exist_ok=True)
         done = subprocess.run([program, *how], cwd=place, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+        if kosmos and 3120 <= job < 3130:
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                good = dark.right(place, (job & 2) != 0)
+            return done.returncode or not good, done.stdout + said.getvalue()
         return done.returncode, done.stdout
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(together) as pool:

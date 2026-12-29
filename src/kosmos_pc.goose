@@ -11,6 +11,7 @@ import hand;
 import kept;
 import start_pc;
 import corner_pc;
+import blotch_pc;
 import walk_pc;
 import busy_pc;
 import zoom_pc;
@@ -671,7 +672,7 @@ export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
     var text: u8[>..] = [];
     if only >= 3000 && only < 3100 { return start_pc::test(only - 3000); }
     if only >= 2000 { kosmos::times = if only < 3000 { 4 } else { 2 }; }
-    kosmos::telling = only >= 3100; kosmos::careful = only == 3111 || only == 3113;
+    kosmos::telling = only >= 3100; kosmos::careful = only == 3111 || only == 3113 || only >= 3120 && (only & 1) != 0;
     if only >= 20 && only < 50 || only >= 70 && only < 100 { kosmos::times = 2; }   // in very small pictures one group of rays makes some late
     if only >= 43 && only < 50 || only == 2130 { walk_pc::window(); }
     if !phone::gpu_open() || !kosmos::open(software) { phone::trouble(text); print(text); return 1; }
@@ -679,6 +680,7 @@ export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
     var wrong: i32 = 0;
     if only >= 80 && only < 100 { wrong = skyline(only - 80, if clock == 0 { 1.0 } else { clock }); text.clear(); phone::trouble(text); if text.len > 0 { print("WRONG: ", text); wrong += 1; } return wrong; }
     if only >= 20 && only < 50 { return walk_pc::test(only - 20, if clock == 0 { 1.0 } else { clock }); }
+    if only >= 3120 { return blotch_pc::test(only - 3120); }
     if only >= 3110 { return corner_pc::first_views(only - 3110); }
     if only >= 3100 { return corner_pc::test(only - 3100, if clock == 0 { 1.0 } else { clock }); }
     if only == 2131 { return zoom_pc::steps(); }

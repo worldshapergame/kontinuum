@@ -1,6 +1,6 @@
 # The far zoom
 
-**You tried 0.2.6, and your report shows what was still wrong:** [the corner](19-THE-CORNER.md). The zoom itself did not stop the chip any more, but the first view did.
+**You tried 0.2.6:** no black screen any more, but black blotches grew while you kept zooming into a corner, and the game lagged. [What was wrong](19-THE-CORNER.md).
 
 You said about version 0.2.5: *"after zooming a lot on the corner of something i placed and or zooming while moving the camera it went black and said this"*. The screen said: *"giving work to the graphics chip: Vulkan says -4"*. This page says what that means, what I found, and what version 0.2.6 does.
 

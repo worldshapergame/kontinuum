@@ -22,12 +22,14 @@ let NAMES: const u8[:][8] = ["your kosmos, quiet", "your kosmos, turning fast", 
 let ROUND: i32 = 12; let ROUNDS: i32 = 250; // a ray goes so many steps, then it looks at the clock. After so many rounds nobody knows
 let BESIDE_X: f64[5] = [0, 1, -1, 0, 0]; let BESIDE_Y: f64[5] = [0, 0, 0, 1, -1];
 let SLOW = 2.5;                             // doublings a second. More is fast
-struct Seen { pictures: f64 = 0, bad: f64 = 0, places: f64 = 0, stone: f64 = 0, sky: f64 = 0, unsure: f64 = 0, worst: f64 = 0, worst_sky: f64 = 0 }
+struct Seen { pictures: f64 = 0, bad: f64 = 0, places: f64 = 0, stone: f64 = 0, sky: f64 = 0, unsure: f64 = 0, worst: f64 = 0, worst_sky: f64 = 0, asked: f64 = 0, off: f64 = 0, worst_off: f64 = 0 }
 var seen: Seen[8];
 
 struct Shot { eye: kosmos::Eye, spot: i32, kind: i64 }
 var shots: Shot[>..]; var first: i64 = 0;   // the pictures that wait. `first`: the one that it is busy with
 var what: bool[>..];                        // of all of them, one after the other: does this pixel see the sky?
+var deep: f64[>..];                         // and how far away is what it sees? Up to 0.2.6 nobody asked that: black blotches of stone that was in the wrong place grew, and the report said 0.10 % (docs/19)
+let OFF = 1.5;                              // so many times too far or too near is the wrong place
 var from: i64 = 0;                          // where the first one begins there
 var asked: bool = false; var wait: i32 = 0; // the chip hands one over: so many pictures until it is there
 var copied: i64 = 0;                        // so many lines of it are here
@@ -44,7 +46,7 @@ fn across(e: const kosmos::Eye&) -> i32 { return e.width / STEP; }
 fn down(e: const kosmos::Eye&) -> i32 { return e.height / STEP; }
 fn forget() {                               // the stone has changed since: what the chip handed over does not count
     lost += shots.len - first + (if asked { 1 } else { 0 });
-    shots.clear(); first = 0; what.clear(); from = 0; asked = false; copied = 0; listed = false; placed = false; pause = 0;
+    shots.clear(); first = 0; what.clear(); deep.clear(); from = 0; asked = false; copied = 0; listed = false; placed = false; pause = 0;
 }
 // Right after kosmos::picture. coming: how much of it was new because the eye turned. zoom: doublings a second, below 0: in.
 fn look(walking: bool, coming: f64, zoom: f64) {
@@ -58,7 +60,7 @@ fn look(walking: bool, coming: f64, zoom: f64) {
     for i in first..shots.len { if shots[i].kind == kind { same += 1; } }
     if same >= EACH || shots.len - first >= MOST { return; }                      // a long slow zoom leaves places for a fast one
     let spot = (SPOTS + free) as! i32; free = (free + 1) % MOST;
-    if shots.len == first { shots.clear(); first = 0; what.clear(); from = 0; copied = 0; }
+    if shots.len == first { shots.clear(); first = 0; what.clear(); deep.clear(); from = 0; copied = 0; }
     shots.push(Shot { kosmos::eyes[w.eye], spot, kind }); far::copy_spot(spot, kosmos::DRAWN);
     var p = rays::push(w.eye, w.eye);
     p.at_now = w.places[1 - w.slot]; p.lead_x = STEP;
@@ -74,7 +76,7 @@ fn think(moving: bool) {
             let e = &shots[shots.len - 1].eye; let row = (e.width + STEP - 1) / STEP; let high = down(e) as i64;
             while copied < high {
                 if phone::now() - begun > longest { return; }
-                for x in across(e) { what.push((phone::word(phone::TOLD, 1024 + 2 * (copied * row + x) + 1) >> 30 & 1) != 0); }
+                for x in across(e) { what.push((phone::word(phone::TOLD, 1024 + 2 * (copied * row + x) + 1) >> 30 & 1) != 0); deep.push(rays::float_of(phone::word(phone::TOLD, 1024 + 2 * (copied * row + x)))); }
                 copied += 1;
             }
             asked = false; copied = 0;
@@ -108,14 +110,16 @@ fn ask() -> bool {
         let s = &seen[shot.kind];
         s.pictures += 1; s.places += many; s.stone += now.stone; s.sky += now.sky; s.unsure += now.unsure; if now.stone > 0 { s.bad += 1; }
         s.worst = max(s.worst, 100 * now.stone / max(many, 1)); s.worst_sky = max(s.worst_sky, 100 * now.sky / max(many, 1));
+        s.asked += now.asked; s.off += now.off; if now.asked > 9 { s.worst_off = max(s.worst_off, 100 * now.off / now.asked); }
         from += many; first += 1; listed = false; placed = false;
         return false;
     }
     let i = queue[next] as i64; let x = i % wide; let y = i / wide; let empty = what[from + i];
     let px = x * STEP + STEP / 2 + 0.5 + BESIDE_X[ray]; let py = y * STEP + STEP / 2 + 0.5 + BESIDE_Y[ray];
-    let d = far::list(rays::unit(e.ahead + e.right * ((px - e.width / 2.0) * e.size) - e.up * ((py - e.height / 2.0) * e.size)));
+    let way = e.ahead + e.right * ((px - e.width / 2.0) * e.size) - e.up * ((py - e.height / 2.0) * e.size);
+    let d = far::list(rays::unit(way));
     far::trace_on(begin_at);
-    let sky = far::trace(shot.spot, d, e.size, 1e30, 2147483647) < 0;
+    let t = far::trace(shot.spot, d, e.size, 1e30, 2147483647) / sqrt(rays::dot(way, way)); let sky = t < 0;
     if sky && far::hit() == -1 {            // it did not get far enough yet
         rounds += 1; begin_at = far::trace_gave_up();
         if rounds < ROUNDS { return true; }
@@ -123,6 +127,15 @@ fn ask() -> bool {
         return true;
     }
     rounds = 0; begin_at = 0;
+    if !sky && !empty && ray == 0 && far::hit() != 1 && (x * 5 + y * 3) % 37 == 0 { 
+        now.asked += 1;
+        let there = deep[from + i];
+        if there > OFF * t || there * OFF < t {                                   // seen flat, the stone is soon much farther: so how high above it, or how deep in it, is that point?
+            far::copy_spot(kosmos::SPARE, shot.spot); far::move(kosmos::SPARE, way * there, e.low);
+            var n: f64[3] = [0; 3];
+            if abs(far::field(kosmos::SPARE, n)) > 4 * e.size * there { now.off += 1; }
+        }
+    }
     if sky == empty { ray = 0; next += 1; return true; }                          // right, or a pixel beside it is: a picture may be off by a pixel at an edge
     if ray < 4 { ray += 1; return true; }
     ray = 0; next += 1;
@@ -137,6 +150,7 @@ fn tell(out: u8[>..]&) {
         out.append(str(NAMES[i], ": ")); numbers::put(out, 100 * s.stone / s.places, 2); out.append(" %, worst picture "); numbers::put(out, s.worst, 2);
         out.append(str(" %, in ", s.bad as i64, " of ", s.pictures as i64, " pictures. Sky in the stone ")); numbers::put(out, 100 * s.sky / s.places, 2); out.append(" %, worst "); numbers::put(out, s.worst_sky, 2); out.append(" %");
         if s.unsure > 0 { out.append(", nobody knows "); numbers::put(out, 100 * s.unsure / s.places, 2); out.append(" %"); }
+        if s.asked > 0 { out.append(". Stone in the wrong place "); numbers::put(out, 100 * s.off / s.asked, 1); out.append(" %, worst "); numbers::put(out, s.worst_off, 1); out.append(" %"); }
         out.push('\n');
     }
     if lost > 0 { out.append(str(lost as i64, " pictures not looked at, because the stone changed too soon\n")); }
