@@ -29,8 +29,9 @@ static char *report;
 static int state;                                                  // 0: nothing yet, 1: running, 2: finished, 3: something did not work, 4: the person left
 static double numbers[16];
 static int wanted;                                                 // which wish the shell should fulfil
+static bool hangs(void) { return start_quiet() > (k_gpu_software() ? 60 : 12); }      // so many seconds without a sign of life in a start
 
-void step(const char *what, const char *name);
+void k_sleep(double seconds);
 bool walk_wanted(void);                                           // native/walk.c
 bool kosmos_wanted(void);                                         // native/kosmos.c
 bool k_stopped(void) { return atomic_load(&stop_now); }
@@ -91,6 +92,15 @@ static void open_notes(void) {
 void step(const char *what, const char *name) {
     if (notes) snprintf(notes, REPORT_AT, "%s %s", what, name);
     __android_log_print(ANDROID_LOG_INFO, "kontinuum", "%s %s", what, name);
+    start_at(what, name);
+    char stop[PROP_VALUE_MAX] = "";                                 // a test, for a computer that holds the phone: `setprop debug.kontinuum.stop` and the name of a step. There the usual way hangs
+    if (!start_way() && __system_property_get("debug.kontinuum.stop", stop) > 0 && !strcmp(stop, what)) for (;;) k_sleep(1);
+}
+void k_note(Bytes what, Bytes name) {                               // the same for Goose
+    char a[100], b[100];
+    snprintf(a, sizeof a, "%.*s", (int)what.len, (const char *)what.data);
+    snprintf(b, sizeof b, "%.*s", (int)name.len, (const char *)name.data);
+    step(a, b);
 }
 void k_keep(Bytes text) {
     if (!notes) return;
@@ -109,6 +119,7 @@ static void *work(void *nothing) {
     if (notes) memset(notes, 0, NOTE);
     step("getting", "ready");
     int how = kosmos_wanted() ? be_in_kosmos() : walk_wanted() ? walk_about() : check();
+    if (how == 1 && gpu_stuck()) start_failed();
     if (notes) memset(notes, 0, NOTE);
     gs_i64 n = 0;
     const uint8_t *text = check_report(&n);
@@ -148,6 +159,7 @@ JAVA(void, begin)(JNIEnv *env, jclass c, jobject surface, jstring programs, jstr
     snprintf(make_programs, sizeof make_programs, "%s", p);
     snprintf(make_files, sizeof make_files, "%s", f);
     snprintf(gpu_kept, sizeof gpu_kept, "%s/shaders.bin", f);
+    snprintf(start_folder, sizeof start_folder, "%s", f);
     (*env)->ReleaseStringUTFChars(env, programs, p);
     (*env)->ReleaseStringUTFChars(env, files, f);
     pthread_mutex_lock(&lock);
@@ -174,9 +186,26 @@ JAVA(void, stop)(JNIEnv *env, jclass c) {
     (void)env; (void)c;
     atomic_store(&stop_now, true);
     pthread_mutex_lock(&lock);
-    while (started && asked != done) pthread_cond_wait(&wake, &lock);
+    while (started && asked != done) {
+        struct timespec until;
+        clock_gettime(CLOCK_REALTIME, &until);
+        until.tv_sec++;
+        pthread_cond_timedwait(&wake, &lock, &until);
+        if (hangs()) break;                     // a start that hangs never comes back: do not hang, too
+    }
     pthread_mutex_unlock(&lock);
 }
+// The start of a kosmos or of walk mode, for the shell. 0: all is well. 1: it hangs. 2: it hangs, and the careful way was tried already.
+JAVA(jint, hangs)(JNIEnv *env, jclass c) {
+    (void)env; (void)c;
+    pthread_mutex_lock(&lock);
+    bool ended = state == 3, busy = started && asked != done;
+    pthread_mutex_unlock(&lock);
+    if (!(ended && gpu_stuck()) && !(busy && hangs())) return 0;
+    return start_way() ? 2 : 1;
+}
+JAVA(jboolean, busy)(JNIEnv *env, jclass c) { (void)env; (void)c; pthread_mutex_lock(&lock); bool b = started && asked != done; pthread_mutex_unlock(&lock); return b; }
+JAVA(jstring, place)(JNIEnv *env, jclass c) { (void)c; char at[200]; start_place(at, sizeof at); return (*env)->NewStringUTF(env, at); }
 JAVA(jint, state)(JNIEnv *env, jclass c) { (void)env; (void)c; pthread_mutex_lock(&lock); int s = state; pthread_mutex_unlock(&lock); return s; }
 JAVA(jint, wanted)(JNIEnv *env, jclass c) { (void)env; (void)c; pthread_mutex_lock(&lock); int w = wanted; pthread_mutex_unlock(&lock); return w; }
 JAVA(jstring, text)(JNIEnv *env, jclass c, jint which) {             // 0: title, 1: words, 2: report

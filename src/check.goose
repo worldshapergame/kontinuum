@@ -11,7 +11,7 @@ import trial;
 import walk;
 import play;
 
-let VERSION = "0.2.4";
+let VERSION = "0.2.5";
 let IN_TIME = 0.0125;                       // seconds: later than this after the one before, a picture missed its 120th of a second
 let BUDGET = 8.333;
 let CLEAN = 10.0;                           // per cent of the picture in blotches (rays::Match): so few are hard to see while it moves
@@ -506,7 +506,7 @@ export fn check() -> i32 {
 fn warmth(v: f64) -> u8[>..] { if v < 0 { return str("unknown"); } return num(v, 2); }
 // Walk mode (src/walk.goose). The numbers it gives back are those of `check`.
 export fn walk_about() -> i32 {
-    let how = walk::run();
+    let how = walk::run(VERSION);
     if how == 1 { var why: u8[>..] = []; phone::trouble(why); phone::say("Walk", why); }
     phone::gpu_close();
     return how;

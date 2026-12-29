@@ -291,6 +291,10 @@ fn light_from(way: rays::Vec) {
     along = true; sunward = way; rays::world.sun = way;
 }
 
+// The careful way to start: five shaders as they were in 0.2.2, which ran on the phone of the owner. native/start.c says when, docs/17-THE-START.md why.
+var careful: bool = false;
+fn usual_or(name: const u8[:]) -> i32 { if careful { let other = str(name, "_simple"); return phone::pipe(other[..]); } return phone::pipe(name); }
+
 var times: i32 = 1;                         // a test on software may ask for pictures that are so many times as wide and high
 fn open(software: bool) -> bool {
     let morning = rays::unit(rays::unit(rays::Vec { 0.3, 0.8, 0.52 }) * 0.32 + rays::unit(rays::Vec { 0.8, -0.2, -0.3 }) * 0.8);
@@ -318,8 +322,8 @@ fn open(software: bool) -> bool {
         && phone::buffer(phone::TOLD, 16777216, true) && phone::buffer(phone::CAMERAS, 64 * 160, true)
         && phone::pictures(w.most_width, w.most_height, if software { 240 * times } else { 960 }, if software { 520 * times } else { 2080 });
     guard fine else { return false; }
-    pipes = Pipes { move: phone::pipe("k_move"), settle: phone::pipe("k_settle"), fill: phone::pipe("k_fill"), thick: phone::pipe("k_thick"), ray: phone::pipe("k_ray"), sun: phone::pipe("k_sun"), scout: phone::pipe("k_scout"),
-        plan: phone::pipe("k_plan"), make: phone::pipe("k_make"), redo: phone::pipe("k_redo"), sweep: phone::pipe("k_sweep"), drop: phone::pipe("k_drop"), beyond: phone::pipe("k_beyond"), light: phone::pipe("k_light"), bounce: phone::pipe("k_bounce"), shade: phone::pipe("k_shade"),
+    pipes = Pipes { move: phone::pipe("k_move"), settle: phone::pipe("k_settle"), fill: usual_or("k_fill"), thick: phone::pipe("k_thick"), ray: usual_or("k_ray"), sun: usual_or("k_sun"), scout: phone::pipe("k_scout"),
+        plan: phone::pipe("k_plan"), make: usual_or("k_make"), redo: usual_or("k_redo"), sweep: phone::pipe("k_sweep"), drop: phone::pipe("k_drop"), beyond: phone::pipe("k_beyond"), light: phone::pipe("k_light"), bounce: phone::pipe("k_bounce"), shade: phone::pipe("k_shade"),
         compare: phone::pipe("k_compare"), peek: phone::pipe("k_peek") };
     let p = pipes;
     guard min(min(min(p.move, min(p.settle, p.fill)), min(p.thick, p.ray)), min(min(min(p.sun, p.scout), min(p.plan, p.make)), min(min(min(p.redo, p.beyond), min(p.sweep, min(p.light, p.bounce))), min(min(p.drop, p.shade), min(p.compare, p.peek))))) >= 0 else { return false; }
@@ -450,6 +454,18 @@ fn aim() {
     show_dot(1, PLANET, RADIUS_LOG, 0.25 + 0.75 * sunny);
 }
 
+// The first view gives its work to the chip in short pieces, one after the other, and writes down which one is next. No piece can be so long that the phone takes it for a hanging chip, and when one hangs
+// all the same, the next start knows which. Up to 0.2.4 a whole first picture was one piece.
+var by_parts: bool = false; var broken: bool = false; var which: i32 = 0;
+fn part(name: const u8[:]) -> bool {        // everything since the last one. false: it did not work
+    if !by_parts { return true; }
+    let where = str(which, ", ", name);
+    phone::note("first view", where[..]);
+    if phone::end() && phone::begin() { return true; }
+    broken = true;
+    return false;
+}
+
 // One picture from here, from the one before. `fresh`: there is none before. Between phone::begin and phone::end, or phone::frame and phone::show.
 fn picture(share: rays::Share, fresh: bool) {
     let w = &rays::world;
@@ -479,13 +495,15 @@ fn picture(share: rays::Share, fresh: bool) {
     if !fresh { phone::run(q.move, p, (p.was_width + 7) / 8, (p.was_height + 7) / 8); }
     phone::run_counted(q.sweep, p, phone::LARGE, 16);
     phone::then(); phone::stamp();
+    if !part("plan") { return; }
     rays::all(q.settle, p);
     phone::run_counted(q.drop, p, phone::LARGE, 32);
     phone::then();
+    if !part("settle") { return; }
     if changes > 0 {                        // the brush: the stone that it touches is worked out again, from the largest cells to the smallest
         var r = p;
         r.lead_y = rounds; r.wishes = if rounds == MOST_ROUNDS { 24000 } else { at_most as i64 as! i32 };    // so many nodes in each round. What is too much is forgotten, and rays ask for it where it is seen
-        for i: i32 in 0..rounds { r.lead_x = i; phone::run_counted(q.redo, r, phone::LARGE, 48 + 16 * i as i64); phone::then(); }
+        for i: i32 in 0..rounds { r.lead_x = i; phone::run_counted(q.redo, r, phone::LARGE, 48 + 16 * i as i64); phone::then(); if (i & 7) == 7 && !part("stone around the eye") { return; } }
         r.flags = 128;
         phone::run(q.plan, r, 1, 1); phone::then();
     }
@@ -499,53 +517,74 @@ fn picture(share: rays::Share, fresh: bool) {
     }
     phone::run(q.beyond, p, 1, 1);
     phone::run_counted(q.thick, p, phone::CONTROL, 160); phone::then();
+    if !part("scout") { return; }
     phone::run_counted(q.ray, p, phone::CONTROL, 32); phone::then();
+    if !part("rays") { return; }
     var b = p;
     b.lead_x = share.between; b.lead_y = min(share.late, w.room / 4);            // more would reach into the list of light rays
     phone::run_counted(q.fill, b, phone::CONTROL, rays::FILL_AT); phone::then();
+    if !part("fill") { return; }
     b.lead_x = share.purse; b.flags += 512; // and the rays of the second round: where stone and sky meet in a new place
     phone::run_counted(q.ray, b, phone::CONTROL, LATE_AT); phone::then(); phone::stamp();
+    if !part("late rays") { return; }
     phone::run_counted(q.sun, p, phone::CONTROL, 48); phone::then();
+    if !part("sun") { return; }
     var l = p;
     l.reach = (light_share * hurry) as f32; light_sent[(w.turn & 7) as i64] = light_share * hurry;
     phone::run(q.light, l, (w.width / 8 + 7) / 8, (w.height / 8 + 7) / 8); phone::then();
     phone::run_counted(q.bounce, l, phone::LARGE, LIGHT_AT); phone::then(); phone::stamp();
+    if !part("light") { return; }
     var m = p;
     m.flags = 4;
     phone::run(q.plan, m, 1, 1); phone::then();
     phone::run_counted(q.make, m, phone::CONTROL, 16); phone::then(); phone::stamp();
+    if !part("make") { return; }
     rays::all(q.shade, p); phone::then();
     phone::stamp();
     w.check_at = (w.check_at + share.check) & 65535;
     rays::next();
+    if by_parts { let where = str(which, ", colour"); phone::note("first view", where[..]); }
     forget_all = false; changes = 0; rounds = ROUNDS;
 }
 
 // The first view of a kosmos. A few tiny pictures with coarse rays make the stone, from the whole planet down to a pixel; they cost next to nothing. Then come the first two real ones,
 // traced from nothing. Without this the first pictures would show the shadows of stone that is not finished yet, and these would go away only one pixel after the other.
 // seconds: when it has to be there, finished or not. Gives back how many pictures it took, 0 when something did not work.
+let LONG = 0.4;                             // seconds that a real one may take. If the small ones say that it would take longer, it is made smaller, and grows in the next pictures (hold.goose)
+var slow: f64 = 0;                          // a test: the chip takes so many seconds for a pixel
 fn first_view(seconds: f64) -> i32 {
+    by_parts = true; broken = false; which = 0;
+    phone::patience(8);
+    let many = first_pictures(seconds);
+    by_parts = false;
+    phone::patience(20);
+    return many;
+}
+fn first_picture(share: rays::Share, fresh: bool) -> bool {
+    which += 1;
+    aim();
+    if !phone::begin() { return false; }
+    picture(share, fresh);
+    return !broken && phone::end();
+}
+fn first_pictures(seconds: f64) -> i32 {
     let w = &rays::world;
     let begun = phone::now();
     let width = w.width; let small = w.most_width / 4;
-    var many: i32 = 0;
+    var took = 0.0;
     loop {
         rays::set_size(small);
-        aim();
-        if !phone::begin() { return 0; }
-        picture(rays::Share { fine: small as f64 / width, .. }, true);
-        if !phone::end() { return 0; }
-        many += 1;
+        let from = phone::now();
+        if !first_picture(rays::Share { fine: small as f64 / width, .. }, true) { return 0; }
+        took = phone::now() - from;
         let c = rays::count_of(w.turn - 1);
-        if many > 2 && c.missing <= 4 || phone::now() - begun > seconds || many >= 24 { break; }
+        if which > 2 && c.missing <= 4 || phone::now() - begun > seconds || which >= 24 { break; }
     }
-    rays::set_size(width);
-    for i in 2 {
-        aim();
-        if !phone::begin() { return 0; }
-        picture(rays::Share { .. }, i == 0);
-        if !phone::end() { return 0; }
-        many += 1;
-    }
-    return many;
+    if slow > 0 { took = slow * small * small; }
+    let whole = took * width * width / (small * small);
+    var fits = width;
+    if (slow > 0 || !phone::gpu_software()) && whole > LONG { fits = clamp(width * sqrt(LONG / whole) / 32, max(small / 32, 1), max(width / 32, 1)) as i64 as! i32 * 32; }
+    rays::set_size(fits);
+    for i in 2 { if !first_picture(rays::Share { .. }, i == 0) { return 0; } }
+    return which;
 }

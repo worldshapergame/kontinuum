@@ -79,6 +79,7 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
         if (width != 960 || visible) return;                     // it also comes once before the size is right
+        if (CheckActivity.busy()) { CheckActivity.startAgain(this, "walk"); return; }                    // the last start still hangs
         visible = true;
         want();
         CheckActivity.begin(holder.getSurface(), getApplicationInfo().nativeLibraryDir, getFilesDir().getPath());
@@ -97,6 +98,12 @@ public class WalkActivity extends Activity implements SurfaceHolder.Callback {
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
+            int hangs = CheckActivity.hangs();
+            if (hangs > 0) {                                     // the start hangs: once more, in the careful way. If that hangs, too, it only says where
+                words.setText(hangs == 1 ? "The start got stuck. Once more, in a more careful way" : "It could not start. It stops at: " + CheckActivity.place());
+                if (hangs == 1) clock.postDelayed(() -> CheckActivity.startAgain(WalkActivity.this, "walk"), 1500);
+                return;
+            }
             String said = CheckActivity.text(1);
             boolean failed = CheckActivity.state() == FAILED;
             String now = failed ? "Walk mode did not work. " + said : said.isEmpty() ? speedWords(speed()) : said;

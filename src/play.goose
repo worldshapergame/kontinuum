@@ -159,12 +159,12 @@ fn seen_at(t: f64, start: f64) {
 }
 fn tell_shell(h: const hold::Hold&) {
     tell(0, kosmos::reach() - kosmos::METRE + kosmos::log2_(2 * tan(25.0 * PI / 180) * rays::world.most_width / rays::world.most_height));     // how wide the view is, in metres, a logarithm
-    tell(1, bytes); tell(2, hand::whole()); tell(3, rate); tell(4, rays::world.width); tell(5, h.fine); tell(6, hold::used()); tell(7, if hand::busy { 1 } else { 0 }); tell(8, if kept::bad(path[..]) { 1 } else { 0 });
+    tell(1, bytes); tell(2, hand::whole()); tell(3, rate); tell(4, rays::world.width); tell(5, h.fine); tell(6, hold::used()); tell(7, if hand::busy { 1 } else { 0 }); tell(8, if kept::bad(path[..]) { 1 } else { 0 }); tell(9, if kosmos::careful { 1 } else { 0 });
 }
 fn put_report(version: const u8[:], h: const hold::Hold&, parts: const f64[:]) {
     var out: u8[>..] = [];
     out.append(str("KONTINUUM KOSMOS ", version, ", stage 1\n"));
-    phone::about(out); phone::gpu_about(out);
+    phone::about(out); phone::gpu_about(out); out.push('\n'); phone::start_about(out);
     out.append("\n\nMINUTES: pictures a second, in time for 120, longest wait, ms for a picture, picture width, largest voxel, speed of the chip, warmth\n");
     for m, i in minutes {
         if m.pictures < 30 { continue; }
@@ -191,6 +191,8 @@ var minute_from: f64 = 0;
 
 // ── The loop ────────────────────────────────────────────────────────────────────────────
 
+let FIRST = 8;                              // so many pictures belong to the start
+let WELL = "the kosmos runs";               // CheckActivity.java knows these words: the app was closed while all was well
 fn show() -> bool {
     var p = rays::push(rays::world.eye, rays::world.eye);
     p.reach = rays::world.exact as f32;
@@ -199,17 +201,21 @@ fn show() -> bool {
 // 1: something did not work, `phone::trouble` says what. 2: the person left.
 fn run(version: const u8[:]) -> i32 {
     let how = played(version);
+    phone::start_left();                    // when it did not come to its first pictures, and did not hang either
     hold::smallest = 12; hold::extra = 0; hold::coming = 0;    // as the check and walk mode want it
     return how;
 }
 fn played(version: const u8[:]) -> i32 {
+    kosmos::careful = phone::start_begin(version) > 0;
     phone::say("Kosmos", "");
     if !phone::gpu_open() { return 1; }
     let software = phone::gpu_software();
     if !kosmos::open(software) || !phone::screen_open() { return 1; }
     if software { hold::goal = 250; }
+    phone::note("keeping", "the shaders");
     phone::gpu_remember();
     phone::wish(2);
+    phone::note("reading", "the file");
     if !open_file() { return 1; }
     held = 0; glide = 0; quick = log(walk::SLOWEST); more = 0; right = 0; ahead = 0;
     minutes.clear(); minutes.push(Minute { .. }); shown = 0; second = 0; second_from = phone::now(); minute_from = second_from; rate = 0;
@@ -225,7 +231,9 @@ fn played(version: const u8[:]) -> i32 {
     var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];                    // of the last eight pictures
     var parts: f64[7] = [0; 7];
     while !phone::stopped() {
+        if k < FIRST { let where = str(k + 1); phone::note("picture", where[..]); }
         if !phone::frame() { if phone::stopped() { break; } leave(); return 1; }
+        if k == FIRST { phone::start_well(); phone::note(WELL, ""); }             // some whole pictures are finished: the start went well
         if k >= 3 {                          // the picture three before this one is finished now
             let turn = rays::world.turn - 3;
             let i = (turn & 7) as i64;

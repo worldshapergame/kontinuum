@@ -2,6 +2,8 @@
 
 You said: *"the stone was on the sky when zooming so measuring isn't working properly"*. You were right. My check said 0.00 % because it never looked during a zoom. This page says what was wrong with the check, what was wrong with the picture, what version 0.2.4 does now, and what I measured.
 
+**0.2.4 did not start on your phone.** [0.2.5 has my best repair for that](17-THE-START.md) and keeps everything on this page.
+
 **All numbers on this page come from the test chip here, not from a phone.** Your own phone gives you its numbers with **Copy report**.
 
 ## Why the check missed it

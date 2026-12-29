@@ -23,6 +23,8 @@ Stage 1, the endless stone. `newer`, `swift` and `checked` go with `kosmos`, too
                       carve and add (2006 to 2009)? 2010 and 2011: carve and zoom on bare ground. 2012 and 2013: one groove: are there dark specks on its sunny side? 2014 and 2015: zoom 256 times nearer and farther where the sun stands low. 0.45 for a hot chip.
                       2100 to 2129: is stone in the sky, or black in the stone, WHILE you zoom? In and out, slow and fast, on bare ground, between strokes, among ridges, and with a turn (src/zoom_pc.goose).
                       2130: does the check on the phone itself (src/witness.goose) look at each kind of zoom? 2131: does zooming out ever bring the eye nearer to the stone?
+                      3000 to 3003: does a kosmos start? The real code of the app opens a file with 131 strokes. 3000: as the app does it, two times. 3001: the chip hangs. 3002: the chip is far too slow.
+                      3003: when does a start count as stuck (src/start_pc.goose, docs/17-THE-START.md)?
                       Without N: a choice of them that takes about five minutes
   run.py kosmos replay [N ...]    as `replay` above, for the endless stone. N: 100 looking around, 200 turning fast, 300 zooming in from standing, 400 zooming out, 500 zooming in at 10^-60 m,
                       600 walking, 700 zooming in from space, 800 zooming in and turning, 900 carving while turning, 1000 and 1100 zooming in and out as fast as the keys
@@ -75,7 +77,7 @@ def main():
     cores = os.cpu_count() or 2
     kosmos = 'kosmos' in args
     if kosmos:
-        jobs = [10000 + n for n in only or (103, 303, 903, 1003)] if replay else only or [1, 2, 4, 5, 7, 8, 11, 50, 52, 54, 55, 57, 59, 60, 62, 81, 84, 86, 96, 26, 31, 43, 46, 2001, 2006, 2012, 2111, 2123, 2129, 2130, 2131]
+        jobs = [10000 + n for n in only or (103, 303, 903, 1003)] if replay else only or [1, 2, 4, 5, 7, 8, 11, 50, 52, 54, 55, 57, 59, 60, 62, 81, 84, 86, 96, 26, 31, 43, 46, 2001, 2006, 2012, 2111, 2123, 2129, 2130, 2131, 3000, 3001, 3002, 3003]
         together = 1 if replay else cores
     else:
         jobs, together = only or ([120, 210, 315] if replay else list(range(4 if large else 8))), cores if replay else 2 if large else cores

@@ -6,6 +6,7 @@ import android.app.ActivityManager;
 import android.app.ApplicationExitInfo;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -47,6 +48,10 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
     private static native int wanted();
     static native String text(int which);
     static native void numbers(double[] values);
+    // The start of a kosmos or of walk mode (native/start.c). hangs: 0 all is well, 1 it hangs, 2 it hangs although it went the careful way. busy: the last one never came back. place: where it is.
+    static native int hangs();
+    static native boolean busy();
+    static native String place();
 
     private static final int RUNNING = 1, FINISHED = 2, FAILED = 3;
     private final Handler clock = new Handler(Looper.getMainLooper());
@@ -67,12 +72,24 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         setContentView(root);
         SharedPreferences last = getPreferences(MODE_PRIVATE);
         report = last.getString("report", "");
+        String wanted = getIntent().getStringExtra("open");       // the app started itself again, because a start hung: go on there at once
+        getIntent().removeExtra("open");
         String crash = crashed();
         if (!crash.isEmpty()) {
             report = crash;
             last.edit().putString("report", report).apply();
         }
         if (report.isEmpty()) showStart("Kontinuum", "Your kosmos: one planet of stone that never ends, inwards and outwards. The check of the phone takes about three minutes and has to run in one go. In walk mode you only look around.", "Start the check"); else showReport(true);
+        if (saved == null && wanted != null) startActivity(new Intent(this, wanted.equals("walk") ? WalkActivity.class : KosmosActivity.class));
+    }
+
+    // A start that hangs never gives its thread back, and the graphics chip keeps its work. Only a new process helps. What the start had to say is in start.txt, and the next one goes the careful way.
+    static void startAgain(Activity from, String open) {
+        new File(from.getFilesDir(), "last.txt").delete();       // this is no crash
+        Intent again = Intent.makeRestartActivityTask(new ComponentName(from, CheckActivity.class));
+        again.putExtra("open", open);
+        from.startActivity(again);
+        android.os.Process.killProcess(android.os.Process.myPid());
     }
 
     // Did the last check end in a crash? The C layer keeps its last step and the report so far in a small file, and empties it when all went well.
@@ -86,13 +103,23 @@ public class CheckActivity extends Activity implements SurfaceHolder.Callback, C
         } catch (IOException e) {
             return "";
         }
+        long when = file.lastModified();
         file.delete();
         if (step.isEmpty()) return "";
+        try {
+            if (when < getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime) return "";            // that was an older version, before this one was installed
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) { /* this app is there */ }
         StringBuilder why = new StringBuilder();
+        boolean crash = true;
         if (Build.VERSION.SDK_INT >= 30) {
             List<ApplicationExitInfo> ends = ((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).getHistoricalProcessExitReasons(null, 0, 1);
-            if (!ends.isEmpty()) why.append(ends.get(0));
+            if (!ends.isEmpty()) {
+                why.append(ends.get(0));
+                int reason = ends.get(0).getReason();
+                crash = reason == ApplicationExitInfo.REASON_CRASH || reason == ApplicationExitInfo.REASON_CRASH_NATIVE || reason == ApplicationExitInfo.REASON_ANR || reason == ApplicationExitInfo.REASON_LOW_MEMORY;
+            }
         }
+        if (!crash && step.contains(" runs")) return "";         // the kosmos ran, and somebody swiped the app away: nothing is wrong
         return "KONTINUUM CHECK\nTHE APP ENDED IN THE MIDDLE, at: " + step + "\n" + why + "\n\nSo far:\n" + part;
     }
 

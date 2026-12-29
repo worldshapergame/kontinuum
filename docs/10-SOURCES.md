@@ -16,6 +16,7 @@
 | --- | --- | --- |
 | [Goose](https://github.com/aardappel/goose), Apache-2.0 | The language, version 2026.6 | Read |
 | [Mesa driver data](https://gitlab.freedesktop.org/mesa/mesa/-/blob/main/src/freedreno/common/freedreno_devices.py) | Adreno 810 has no ray tracing hardware | Read |
+| [Mesa 26.3.3, the open compiler for Adreno chips](https://archive.mesa3d.org/) | How many slow moves my shaders need on an Adreno 810: [the start](17-THE-START.md) | Ran it here on 29 December 2026. It is not the compiler of the phone |
 | [NanoReview](https://nanoreview.net/en/soc/qualcomm-snapdragon-7s-gen-4) | About 589 GFLOPS | Summary |
 | [Flutter issue 160952](https://github.com/flutter/flutter/issues/160952), [Hyper120](https://github.com/Rohan-Reyes/Hyper120) | Xiaomi's 60 Hz limit for games | Summary |
 | [Android thermal API](https://developer.android.com/games/optimize/adpf/thermal) | How to see heat coming | Summary |

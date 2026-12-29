@@ -9,6 +9,7 @@ import numbers;
 import kosmos;
 import hand;
 import kept;
+import start_pc;
 import walk_pc;
 import busy_pc;
 import zoom_pc;
@@ -667,6 +668,7 @@ fn light_in_grooves() -> i32 {
 // Pictures at many sizes, from the ground to space and into the deep, each traced from nothing and compared with the exact rule.
 export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
     var text: u8[>..] = [];
+    if only >= 3000 { return start_pc::test(only - 3000); }
     if only >= 2000 { kosmos::times = 4; }
     if only >= 20 && only < 50 || only >= 70 && only < 100 { kosmos::times = 2; }   // in very small pictures one group of rays would make some of them late
     if only >= 43 && only < 50 || only == 2130 { walk_pc::window(); }

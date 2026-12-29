@@ -111,6 +111,7 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
     public void surfaceDestroyed(SurfaceHolder holder) { end(); }
 
     private void begin() {
+        if (CheckActivity.busy()) { CheckActivity.startAgain(this, "kosmos"); return; }                  // the last start still hangs
         visible = true;
         begunAt = System.nanoTime();
         words.setText("");
@@ -132,6 +133,8 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
         @Override
         public void run() {
             boolean failed = CheckActivity.state() == FAILED;
+            int hangs = CheckActivity.hangs();
+            if (hangs > 0) { hung(hangs); return; }
             numbers(now);
             look();
             String text = failed ? "The kosmos could not be shown. " + CheckActivity.text(1) + "\nYour file is safe: " + file.getName() : now[0] == 0 && now[1] == 0 ? waiting() : about();
@@ -144,6 +147,27 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
             if (!failed) clock.postDelayed(this, 100);
         }
     };
+
+    // The start hangs. The first time the app starts itself again and goes the careful way (docs/17-THE-START.md). If that hangs, too, the person says what to do.
+    private void hung(int how) {
+        String place = CheckActivity.place();
+        if (how == 1) {
+            words.setText("The start got stuck. The app starts again now,\nin a more careful way.");
+            clock.postDelayed(() -> CheckActivity.startAgain(this, "kosmos"), 1500);
+            return;
+        }
+        words.setText("The kosmos could not start.");
+        String report = "KONTINUUM KOSMOS\nTHE START HANGS, also in the careful way, at: " + place + "\n" + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE + ", file " + file.getName() + ", " + size(file.length());
+        new AlertDialog.Builder(this).setTitle("The kosmos could not start").setCancelable(false)
+            .setMessage("It stops at: " + place + "\n\nYour file is safe. Please copy the report and paste it in the chat. Then try again, or begin a new kosmos: the old one stays in the list.")
+            .setPositiveButton("Try again", (d, i) -> CheckActivity.startAgain(this, "kosmos"))
+            .setNegativeButton("New kosmos", (d, i) -> { memory().edit().putString("last", nextFile().getName()).commit(); CheckActivity.startAgain(this, "kosmos"); })
+            .setNeutralButton("Copy report", (d, i) -> {
+                ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Kontinuum report", report));
+                say("The report is copied. Now paste it in the chat.");
+                clock.postDelayed(() -> hung(how), 300);
+            }).show();
+    }
 
     private void look() {                                        // how warm the phone is, for the report. Android answers this only once a second
         long time = System.nanoTime();
@@ -162,12 +186,15 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
     // ── Words ───────────────────────────────────────────────────────────────────────────
 
     // Only after the app was installed or the phone updated: then the driver translates the shaders for this chip, once.
-    private String waiting() { return System.nanoTime() - begunAt < 1000000000L ? "" : "One moment. The first time, your phone\nprepares itself for your kosmos."; }
+    private String waiting() {
+        double s = (System.nanoTime() - begunAt) * 1e-9;
+        return s < 1 ? "" : "One moment. The first time, your phone\nprepares itself for your kosmos." + (s < 5 ? "" : "\n" + CheckActivity.place());       // after some seconds it says where it is
+    }
 
     private String about() {
         int strokes = (int) now[2];
         return "This view is " + length(now[0]) + " wide\n" + size((long) now[1]) + " · " + strokes + (strokes == 1 ? " stroke · " : " strokes · ") + Math.round(now[3]) + " pictures a second"
-            + (now[8] > 0 ? "\nNOT STORED. Is the phone full? It tries again every 5 seconds" : "");
+            + (now[9] > 0 ? "\nCareful way, because a start got stuck. Please send the report" : "") + (now[8] > 0 ? "\nNOT STORED. Is the phone full? It tries again every 5 seconds" : "");
     }
 
     private static String size(long bytes) { return bytes < 10000 ? bytes + " bytes" : String.format(Locale.ROOT, "%.1f KB", bytes / 1000.0); }
@@ -212,16 +239,18 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
     private File lastFile() {
         String name = memory().getString("last", "");
         File last = new File(folder(), name);
-        if (!name.isEmpty() && last.isFile()) return last;
+        if (!name.isEmpty() && (last.isFile() || last.equals(nextFile()))) return last;         // or a new one that was wished for: play.goose makes it
         List<File> all = files();
         return all.isEmpty() ? newFile() : all.get(0);
     }
 
-    private File newFile() {
+    private File nextFile() {
         int n = 1;
         while (new File(folder(), "Kosmos " + n + ENDING).exists()) n++;
-        return remember(new File(folder(), "Kosmos " + n + ENDING));
+        return new File(folder(), "Kosmos " + n + ENDING);
     }
+
+    private File newFile() { return remember(nextFile()); }
 
     private File remember(File f) {
         memory().edit().putString("last", f.getName()).apply();

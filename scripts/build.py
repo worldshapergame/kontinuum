@@ -33,6 +33,9 @@ SHADERS = {                                    # name in the app: file and switc
     **{f'speed_{k}': ('speed.comp', f'KIND={k}') for k in range(5)},
     **{f'k_{n}': (f'{n}.comp', 'KOSMOS', *how) for n, how in (('move', ()), ('settle', ()), ('fill', ()), ('thick', ()), ('ray', ('ASKS',)), ('sun', ('ASKS',)), ('scout', ('ASKS',)), ('shade', ()), ('compare', ()))},
     **{f'k_{n}': (f'kosmos/{n}.comp', 'KOSMOS') for n in ('plan', 'make', 'sweep', 'drop', 'beyond', 'light', 'bounce', 'peek')}, 'k_redo': ('kosmos/make.comp', 'KOSMOS', 'REDO'),
+    # the careful way to start, with the code of 0.2.2: src/kosmos.goose, docs/17-THE-START.md
+    **{f'k_{n}_simple': (f'{n}.comp', 'KOSMOS', 'SIMPLE', *how) for n, how in (('fill', ()), ('ray', ('ASKS',)), ('sun', ('ASKS',)))},
+    'k_make_simple': ('kosmos/simple_make.comp', 'KOSMOS'), 'k_redo_simple': ('kosmos/simple_make.comp', 'KOSMOS', 'REDO'),
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
 }
 
@@ -104,7 +107,7 @@ def pc():
     out.mkdir(parents=True, exist_ok=True)
     include = ['-I', BUILD / 'gen', '-I', part('vulkan-headers') / 'include', '-I', ROOT / 'native']
     place = compiled(out / 'place.o', ['c++', '-c', *PLACE, ROOT / 'native/place.cpp'], [ROOT / 'native' / f for f in ('place.cpp', 'place.h', 'gpu.h')])
-    run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', ROOT / 'native/keep.c', code, place, '-ldl', '-lm', '-lpthread'], 'the ray tests')
+    run(['cc', '-std=gnu11', '-O2', '-w', *include, '-o', out / 'check', ROOT / 'native/pc.c', ROOT / 'native/gpu.c', ROOT / 'native/keep.c', ROOT / 'native/start.c', code, place, '-ldl', '-lm', '-lpthread'], 'the ray tests')
     return out / 'check'
 
 
@@ -144,7 +147,7 @@ def libraries(abi):
     tcc, maker = source / 'third_party/tinycc', maker_parts()
     aim = [f'--target={CPU[abi]}-linux-android{LEAST}', '-fPIC', '-O2']
     pages = ['-Wl,-z,max-page-size=16384', '-Wl,--no-undefined', '-Wl,--build-id=none', '-s']
-    code = [native / f for f in ('phone.c', 'walk.c', 'kosmos.c', 'keep.c', 'hurry.c', 'gpu.c', 'make.c')]
+    code = [native / f for f in ('phone.c', 'walk.c', 'kosmos.c', 'keep.c', 'start.c', 'hurry.c', 'gpu.c', 'make.c')]
     place = compiled(out / 'place.o', [tools / 'clang++', *aim, *PLACE, '-fvisibility=hidden', '-c', native / 'place.cpp'], [native / f for f in ('place.cpp', 'place.h', 'gpu.h')])
     of_goose = [f for f in files_in(source / 'src') if f.suffix in ('.h', '.c')]
     return dict(zip(('libkontinuum.so', 'libmaker.so', 'libgoosec.so'), many([

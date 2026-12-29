@@ -24,7 +24,7 @@ void trouble(const char *how, ...) {
 }
 void k_trouble(Out out) { out_text(out, trouble_text); trouble_text[0] = 0; }
 
-// ── The functions of Vulkan ─────────────────────────────────────────────────────────────
+// ── The functions of Vulkan ──────────
 
 #define OF_INSTANCE(F) F(DestroyInstance) F(EnumeratePhysicalDevices) F(GetPhysicalDeviceProperties) F(GetPhysicalDeviceProperties2) F(GetPhysicalDeviceMemoryProperties) \
     F(GetPhysicalDeviceQueueFamilyProperties) F(GetPhysicalDeviceFeatures) F(EnumerateDeviceExtensionProperties) F(CreateDevice) F(GetDeviceProcAddr) F(GetPhysicalDeviceFormatProperties)
@@ -103,7 +103,7 @@ static bool ok(VkResult r, const char *what) {
 double k_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
 void k_sleep(double s) { struct timespec t = { (time_t)s, (long)((s - (double)(time_t)s) * 1e9) }; nanosleep(&t, NULL); }
 
-// ── Start ───────────────────────────────────────────────────────────────────────────────
+// ── Start ──────────
 
 static bool has(const VkExtensionProperties *list, uint32_t n, const char *name) {
     for (uint32_t i = 0; i < n; i++) if (!strcmp(list[i].extensionName, name)) return true;
@@ -116,8 +116,19 @@ static uint32_t memory_kind(uint32_t bits, VkMemoryPropertyFlags want) {
     return UINT32_MAX;
 }
 
+// Seconds that one piece of work may take. More: the chip hangs. The driver never comes back then, not even to close it, so nothing of it is touched any more.
+static double patience = 20;
+static bool stuck;
+bool gpu_stuck(void) { return stuck; }
+void k_patience(double seconds) { patience = seconds; }
+#ifndef __ANDROID__
+static int until_stuck;                                             // a test: this piece of work from now on never comes back
+void k_test_stuck(int32_t after) { until_stuck = after; }
+#endif
+
 bool k_gpu_open(void) {
     step("opening", "Vulkan");
+    stuck = false; patience = 20;
 #ifdef __ANDROID__
     g.library = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
 #else
@@ -261,7 +272,7 @@ void k_gpu_about(Out out) {
 bool k_gpu_software(void) { return g.about.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU; }
 bool k_gpu_clock(void) { return g.stamp_bits != 0 && g.stamp_step > 0; }
 
-// ── Memory and pictures ─────────────────────────────────────────────────────────────────
+// ── Memory and pictures ──────────
 
 bool k_buffer(int32_t at, int64_t bytes, bool shared) {              // shared: the processor reads and writes it, too
     VkBufferUsageFlags use = at == CAMERAS ? VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT : VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
@@ -411,14 +422,16 @@ int32_t k_pipe(Bytes name) {
     if (!code) return -1;
     VkComputePipelineCreateInfo info = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, .layout = g.layout,
         .stage = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = code, .pName = "main" } };
+    double begun = k_now();
     bool fine = ok(vkCreateComputePipelines(g.device, g.cache, 1, &info, NULL, &g.pipes[i].pipe), text);
     vkDestroyShaderModule(g.device, code, NULL);
+    if (fine && k_now() - begun > 0.5) k_gpu_remember();           // it took long: keep it at once, so that it is not lost when somebody closes the app now
     if (!fine) return -1;
     strcpy(g.pipes[i].name, text);
     return i;
 }
 
-// ── Work ────────────────────────────────────────────────────────────────────────────────
+// ── Work ──────────
 
 static void collect(int i) {                                       // reads the clock of a slot whose work is done
     uint64_t t[STAMPS];
@@ -432,7 +445,11 @@ static void collect(int i) {                                       // reads the 
 }
 static bool finish(int i) {
     if (!g.slot[i].busy) return true;
-    if (!ok(vkWaitForFences(g.device, 1, &g.slot[i].done, VK_TRUE, 20000000000ull), "waiting for the graphics chip")) return false;
+    VkResult r = vkWaitForFences(g.device, 1, &g.slot[i].done, VK_TRUE, (uint64_t)((k_gpu_software() ? 120 : patience) * 1e9));         // a chip made of software translates its shaders only now
+#ifndef __ANDROID__
+    if (until_stuck && --until_stuck == 0) r = VK_TIMEOUT;
+#endif
+    if (r != VK_SUCCESS) { stuck = true; trouble("the graphics chip did not finish its work: Vulkan says %d", (int)r); return false; }
     vkResetFences(g.device, 1, &g.slot[i].done);
     g.slot[i].busy = false;
     collect(i);
@@ -541,7 +558,7 @@ void k_save(int32_t from, int64_t bytes, Bytes path) {
     fclose(f);
 }
 
-// ── The screen ──────────────────────────────────────────────────────────────────────────
+// ── The screen ──────────
 
 int32_t k_screen_width(void) { return (int32_t)g.screen_width; }
 int32_t k_screen_height(void) { return (int32_t)g.screen_height; }
@@ -633,11 +650,12 @@ int64_t k_next_shown(void) { return g.shown_read == g.shown_count ? 0 : g.shown[
 void k_forget_shown(void) { g.shown_read = g.shown_count; g.shown_from = g.shown_id; }          // the phone tells about a picture some pictures later: old ones would arrive now
 void k_idle(void) { for (int i = 0; i < SLOTS; i++) finish(i); }
 
-// ── End ─────────────────────────────────────────────────────────────────────────────────
+// ── End ──────────
 
 static void drop_image(struct Image *i) { vkDestroyImageView(g.device, i->view, NULL); vkDestroyImage(g.device, i->image, NULL); vkFreeMemory(g.device, i->memory, NULL); }
 void k_gpu_close(void) {
     hurry_end();
+    if (stuck) { memset(&g, 0, sizeof g); return; }                // to wait for it would be forever. The app starts anew, and Android takes everything back
     if (g.device) {
         vkDeviceWaitIdle(g.device);
         for (int i = 0; i < PIPES; i++) vkDestroyPipeline(g.device, g.pipes[i].pipe, NULL);

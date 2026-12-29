@@ -5,6 +5,8 @@
   phone.py check [folder]     installs build/kontinuum-check-emulator.apk, runs the whole check, takes pictures on the way and saves the report
   phone.py kosmos [folder]    Stage 1: opens a new kosmos, zooms in and out with + and - and with two fingers, carves, adds, takes back, leaves the app, comes back, and looks if the file
                               holds everything. Saves pictures on the way
+  phone.py start [folder]     does a kosmos with 131 strokes start? Two times, then with a start that hangs on purpose: does the app start itself again, in the careful way? It needs the file from
+                              `tests/run.py kosmos 3000`
   phone.py walk [folder]      walk mode: stands, swipes fast in all directions, walks and sprints with the stick, turns while it walks, goes up and down, leaves the app and comes back
   phone.py leave              starts the check, goes to the home screen in the middle, comes back, and starts it again
   phone.py off                ends the phone and deletes everything about it
@@ -400,6 +402,77 @@ def kosmos(folder):
     phone.shell(f'am force-stop {APP}')
 
 
+def begin(folder):
+    """The start itself (docs/17-THE-START.md)."""
+    phone = device()
+    folder.mkdir(parents=True, exist_ok=True)
+    made = sorted((build.BUILD / 'test').rglob('start.kosmos'), key=lambda f: f.stat().st_mtime)
+    if not made:
+        sys.exit('no file with many strokes yet: tests/run.py kosmos 3000 makes one')
+    phone.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
+    phone.adb('root', check=False)                                                          # to put a file into the folder of the app
+    phone.adb('wait-for-device')
+    phone.shell(f'pm clear {APP}; logcat -c; setprop debug.kontinuum.stop ""')
+    home = f'/data/data/{APP}/files'
+    phone.adb('push', made[-1], '/data/local/tmp/start.kosmos')
+    phone.shell(f'mkdir -p {home}/kosmos && cp /data/local/tmp/start.kosmos "{home}/kosmos/Kosmos 1.kosmos" && chown -R $(stat -c %u:%g /data/data/{APP}) {home} && restorecon -R {home}')
+
+    def ended(time_of_it):                                                                  # a message about an end in the middle, as the app leaves it
+        phone.shell(f'(printf "shader pattern.frag"; head -c 4000 /dev/zero) > {home}/last.txt; touch {time_of_it} {home}/last.txt; chown $(stat -c %u:%g /data/data/{APP}) {home}/last.txt; restorecon {home}/last.txt')
+
+    ended('-d 2026-01-01T00:00:00')                                                         # from an older version: nobody wants to read that after an update
+    bad = 0
+
+    def texts():
+        phone.shell('uiautomator dump /sdcard/ui.xml', check=False)
+        return [t.replace('&#10;', ', ') for t in re.findall(r'text="([^"]+)"', phone.shell('cat /sdcard/ui.xml', check=False))]
+
+    def start(name, most, careful):
+        """Opens the app, taps on the button, and waits for a picture."""
+        nonlocal bad
+        phone.shell(f'am start -W -n {APP}/.CheckActivity')
+        time.sleep(1)
+        first = texts()
+        if any('ENDED IN THE MIDDLE' in t for t in first):
+            print(f'{name}: WRONG, the app shows a crash page: {first}')
+            bad += 1
+        phone.tap('Open your kosmos')
+        begun, said, seen = time.time(), '', []
+        while time.time() - begun < most:
+            said = next((t for t in texts() if re.match('This view is|The kosmos could not|One moment|The start got stuck|It ', t)), '')
+            if said and said not in seen and not said.startswith('This'):
+                seen.append(said)
+            if said.startswith(('This view is', 'The kosmos could not')):
+                break
+            time.sleep(0.5)
+        time.sleep(3)
+        phone.shot(folder / f'{name}.png')
+        right = said.startswith('This view is') and '131 strokes' in said and ('Careful way' in said) == careful
+        bad += not right
+        print(f'{name}: {"right" if right else "WRONG"}, after {time.time() - begun - 3:.0f} s: {said}; before that: {seen}; start.txt: {phone.shell(f"cat {home}/start.txt", check=False).strip(chr(0)).splitlines()[:4]}', flush=True)
+        problem = phone.log()
+        if 'FATAL' in problem or 'Fatal signal' in problem:
+            raise RuntimeError(problem[-6000:])
+
+    start('start-1', 100, False)
+    phone.shell(f'am force-stop {APP}')                                                     # as when somebody swipes the app away while all is well
+    start('start-2', 60, False)
+    phone.shell(f'am force-stop {APP}; setprop debug.kontinuum.stop "first view"')
+    start('start-3-hangs', 170, True)                                                        # 60 seconds of silence, because this chip is made of software. On a real phone it is 12
+    phone.shell(f'am force-stop {APP}; setprop debug.kontinuum.stop ""')
+    start('start-4-after-that', 60, True)
+    phone.shell(f'am force-stop {APP}')
+    ended('')                                                                               # a new one has to be shown
+    phone.shell(f'am start -W -n {APP}/.CheckActivity')
+    time.sleep(1)
+    shown = any('ENDED IN THE MIDDLE' in t for t in texts())
+    bad += not shown
+    print('a new end in the middle is', 'shown' if shown else 'NOT shown: WRONG')
+    phone.shell(f'am force-stop {APP}')
+    print('the start is right' if not bad else f'{bad} WRONG')
+    sys.exit(bad != 0)
+
+
 def walk(folder):
     phone = device()
     folder.mkdir(parents=True, exist_ok=True)
@@ -492,6 +565,8 @@ if __name__ == '__main__':
         check(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
     elif args[:1] == ['kosmos']:
         kosmos(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
+    elif args[:1] == ['start']:
+        begin(Path(args[1] if len(args) > 1 else build.BUILD / 'phone'))
     elif args == ['leave']:
         leave()
     else:

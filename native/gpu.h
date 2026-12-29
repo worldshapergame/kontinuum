@@ -32,6 +32,15 @@ void hurry_end(void);
 extern char gpu_kept[600];                                          // a file for translated shaders. Empty: none
 void k_file_write(Bytes path, Bytes data);                         // native/keep.c
 void step(const char *what, const char *name);                      // written down, so that a crash can say where it was
+extern char start_folder[512];                                      // native/start.c: how far a start came
+void start_at(const char *what, const char *name);
+double start_quiet(void);
+int start_stops(void), start_way(void);
+void start_failed(void);
+void start_place(char *to, size_t n);
+double k_now(void);
+bool k_gpu_software(void);
+bool gpu_stuck(void);                                               // the chip did not come back from its work: only a new start of the app helps
 void k_write(int32_t at, int64_t offset, Bytes from);               // into a shared memory of the graphics chip
 #ifdef __cplusplus
 }

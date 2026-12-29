@@ -1,11 +1,18 @@
+#ifdef SIMPLE
+#include "simple_ground.glsl"
+#else
 // Stage 1: from the front of a cell to the stone itself. As in ../relief.glsl since 0.1.8 (docs/11): a point at the wrong distance slides over the ground when the eye moves, and that tears
 // the grain of the stone into soft spots. Here the ground has waves without an end, and strokes of the brush in it.
 #define RAY_TRIES 4
 #define PASS_TRIES 24           // for a ray that may go over the stone: so many steps before the tree is asked again
 #define ON_IT 0.3               // so near to the stone, in sizes of two pixels, a ray has met it
 #define FILL_TRIES 2
-#define SORTS 8                 // strokes of one size have the same waves on them. So many sizes may meet at one place
-#define NEAR_MOST 32             // so many pieces of strokes count at one place. If more meet there, the way ends before the farthest one that found no room
+// How long the lists of one ray are. A graphics chip keeps them in 48 places of its own, and what does not fit goes to the slow main memory. The compiler for his chip (docs/17-THE-START.md) says how much that
+// is: with 32 pieces and 8 sizes, as in 0.2.3 and 0.2.4, a ray of the eye had 4,581 such slow moves in its code, a light ray 4,336. In 0.2.2, with 6 pieces, it was 1,288 and none.
+#ifndef NEAR_MOST
+#define SORTS 3                 // strokes of one size have the same waves on them. So many sizes may meet at one place
+#define NEAR_MOST 12            // so many pieces of strokes count at one place. If more meet there, the way ends before the farthest one that found no room
+#endif
 #define HIGHS 40
 #define STEEP 0.4               // the waves on a stroke are nowhere steeper than this
 
@@ -200,3 +207,4 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
     uint shade = uint(chance(corner_below(p, p1, p1, least + 1), least + 1 + base) * 2.49 + 2.5);
     return pack_look(normalize(slope), worked ? WORKED + (shade & 1u) : shade);
 }
+#endif

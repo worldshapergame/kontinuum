@@ -1,0 +1,247 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// The careful way to start (docs/17-THE-START.md): this file as it was in 0.2.2. Each cell looks for its strokes itself, without the shared list of make.comp.
+// Stage 1: works out one node: which of its 64 cells touch the surface of the ground, of a stroke or of the sun?
+//   without REDO  a node that a ray asked for, or one that gets children because the eye came nearer
+//   REDO          the stone was carved or added to: every node that the brush touches is worked out again, from the largest to the smallest, one size with each round. What it knows about
+//                 cells that did not change stays, and so nobody sees more than the change
+#define NODES_W
+#define CONTROL_W
+#define STATE_W
+#define CUTS
+#ifdef REDO
+#define WISH_W
+#endif
+#include "../common.glsl"
+#include "rule.glsl"
+layout(local_size_x = 64) in;
+shared vec4 part[2 * DIRECT], sums[DIRECT + 1], corners[4];
+shared uint mask[2], worked, glows, first, moved;
+shared float field[64];
+shared uvec4 old;
+
+float beside(vec3 p, vec3 middle, vec3 half_size) { vec3 d = max(abs(p - middle) - half_size, vec3(0.0)); return length(d); }
+
+uint take(uint many) {                                                           // a block for so many nodes, all of them empty. 0: the memory is full
+    uint k = block_kind(many);
+    for (uint j = k; j < KINDS; j++) {
+        int n = atomicAdd(state.loose[j], -1);
+        if (n > 0) {
+            uint block = state.heap[state.loose_at[j] + uint(n - 1)];
+            if (j > k) cut_off(block + nodes_in(k) | j - k - 1u);                 // too large: the rest is a block, too
+            return block;
+        }
+        atomicAdd(state.loose[j], 1);
+        if (j == k) {
+            uint a = atomicAdd(state.first_new, nodes_in(k));
+            if (a + nodes_in(k) <= uint(nodes.length())) return a;
+        }
+    }
+    control.nodes_full = 1u;
+    return 0u;
+}
+uint look_of_it(uint many) {                                                     // the plane that fits best to the 64 values of `field`, and which stone it is
+    vec3 sum = vec3(0.0);
+    for (uint j = 0u; j < 16u; j++) sum += part[j].xyz;
+    return stamped(pack_look(dot(sum, sum) > 0.0 ? normalize(sum) : vec3(0.0, 0.0, 1.0), glows * 2u > many ? SUN : worked * 2u > many ? WORKED : 0u));
+}
+
+void main() {
+    uint i = gl_LocalInvocationIndex;
+#ifdef REDO
+    int round = pc.lead_x;                                                       // of pc.lead_y
+    uint job = gl_WorkGroupID.x, most = min(uint(wish.length()) / 4u, uint(pc.wishes)), here_at = (round & 1) != 0 ? uint(wish.length()) / 2u : 0u, next_at = (round & 1) != 0 ? 0u : uint(wish.length()) / 2u;
+    if (job >= most) return;
+    uint at = here_at + 2u * job;
+#else
+    uint job = gl_WorkGroupID.y * 1024u + gl_WorkGroupID.x;
+    if (job >= control.make_count) return;
+    uint at = 2u * (job < control.make_first ? job : WISH_PART + job - control.make_first);
+#endif
+    uvec4 w = wish[at], about = wish[at + 1u];
+    uint node = w.w;
+    int f = int(about.x), size = int(about.y), cell = size - 2;                  // 2^size units of frame f wide, its cells 2^cell
+#ifndef REDO
+    if (job >= control.make_most) { if (i == 0u) nodes[node].z = about.z; return; }     // no time for it now
+    bool known = about.z == LAST;                                                // its cells are known, it only gets children
+#else
+    const bool known = false;
+#endif
+    uvec3 corner = w.xyz >> size << size, middle = corner + (1u << (size - 1));
+    uvec3 corner1 = up(corner, f), middle1 = up(middle, f), middle2 = up(middle1, f + 1);
+    int base = 16 * f, low = EYE.low, waves = RULE.waves;
+    vec3 from_anchor = vec3(ivec3(middle - RULE.at[f].xyz));
+    float c = float(1u << cell), size_of_node = 4.0 * c;
+    // Waves are counted from frame 0. Those below `direct` are worked out here, the others are straight between the anchor and this node.
+    int shortest = base + cell + 1;
+    int direct = clamp(int(ceil(log2(length(from_anchor) + size_of_node))) + 12 + base, shortest + 3, max(waves + 1, shortest + 3));
+    direct = min(direct, shortest + 3 + DIRECT);
+
+    if (i < 2u * uint(DIRECT)) {
+        int n = shortest + 3 + int(i >> 1), k = n - base;                        // half a wave for each thread
+        vec4 v = vec4(0.0);
+        if (n < direct && n <= waves && !known) {
+            uint upper = i & 1u;
+            vec3 q = inside_grid(middle, middle1, k), u = soft(q), du = 6.0 * q * (1.0 - q);
+            vec4 g = four(corner_below(middle, middle1, middle2, k) + uvec3(0, 0, upper), n);
+            vec2 x = mix(g.xz, g.yw, u.x);
+            float here = mix(x.x, x.y, u.y), part_of = upper == 1u ? u.z : 1.0 - u.z, more = upper == 1u ? du.z : -du.z;
+            v = vec4(vec3(du.x * mix(g.y - g.x, g.w - g.z, u.y) * part_of, du.y * (x.y - x.x) * part_of, here * more), here * part_of * exp2(float(k))) * tall(n);
+        }
+        part[i] = v;
+    } else if (i < 2u * uint(DIRECT) + 4u && !known) {
+        uint j = i - 2u * uint(DIRECT);
+        int n = shortest + 1 + int(j >> 1);
+        corners[j] = n <= waves ? four(corner_below(corner, corner1, corner1, n - base) + uvec3(0, 0, j & 1u), n) : vec4(0.0);
+    }
+    if (i == 0u) { mask[0] = mask[1] = worked = glows = first = moved = 0u; old = nodes[node]; }
+    barrier();
+    if (i <= uint(DIRECT)) {
+        vec4 sum = vec4(0.0);
+        for (uint j = 0u; j < i; j++) sum += part[2u * j] + part[2u * j + 1u];
+        sums[i] = sum;
+    }
+    barrier();
+
+    uvec3 which = uvec3(i & 3u, i >> 2 & 3u, i >> 4);
+    vec3 off = (vec3(which) - 1.5) * c, x = from_anchor + off;                   // the middle of the cell, from the middle of the node and from the anchor
+    float few[4];                                                                // the shortest waves here: none, one, two, three of them
+    few[0] = 0.0;
+    float w1 = 0.0, w2 = 0.0, w3 = 0.0;
+    if (shortest <= waves && !known) {
+        uvec3 g = corner_below(corner, corner1, corner1, cell + 1) + (which >> 1);
+        w1 = between(four(g, shortest), four(g + uvec3(0, 0, 1), shortest), soft((vec3(which & 1u) + 0.5) * 0.5)) * tall(shortest) * 2.0 * c;
+    }
+    if (shortest + 1 <= waves) w2 = between(corners[0], corners[1], soft((vec3(which) + 0.5) * 0.25)) * tall(shortest + 1) * 4.0 * c;
+    if (shortest + 2 <= waves) w3 = between(corners[2], corners[3], soft((vec3((corner >> cell & 7u) + which) + 0.5) * 0.125)) * tall(shortest + 2) * 8.0 * c;
+    few[1] = w1; few[2] = w1 + w2; few[3] = few[2] + w3;
+
+    float smallest = power(-base);                                              // from frame 0 to this one
+    float best = 1e30, smooth_best = 1e30;                                       // above 0: air, so far to the next stone
+    uint what = 0u;
+    // A surface: gives its T here, and in `smooth_t` the same without the three shortest waves, for the slope of the node.
+#define SURFACE(s, z_of, y, turn, side, longest, t, smooth_t) { \
+        int to = min(longest + 1, direct); \
+        vec4 long_ones = sums[clamp(to - shortest - 3, 0, DIRECT)]; \
+        float straight = z_of + scaled(RULE.wave[to].w, to - base) - (long_ones.w + dot(long_ones.xyz, off)) - (longest + 1 > to ? dot(RULE.wave[longest + 1].xyz - RULE.wave[to].xyz, x) : 0.0); \
+        vec3 own = s.normal.xyz + y * turn, slope = side * own - (RULE.wave[longest + 1].xyz - RULE.wave[to].xyz) - long_ones.xyz; \
+        float steep = max(length(slope) / max(length(own), 1.0), 1.0);        /* only the waves make it steep. Far from a ball its own slope grows, too, and the last line knows that */ \
+        smooth_t = straight + side * (dot(s.normal.xyz, y) + 0.5 * dot(y, y) * turn); \
+        t = smooth_t - few[clamp(to - shortest, 0, 3)]; \
+        t = 2.0 * t / (1.0 + sqrt(max(1.0 + 2.0 * side * t * turn, 0.0))) / steep; \
+        smooth_t = 2.0 * smooth_t / (1.0 + sqrt(max(1.0 + 2.0 * side * smooth_t * turn, 0.0))) / steep; }
+
+    if (!known) for (int b = 0; b < 2; b++) {
+        Surface s = RULE.bodies[b];
+        float t, smooth_t, turn = scaled(s.ends.z, s.powers.z + low + base), z = scaled(s.normal.w, s.powers.x - low - base);
+        int longest = s.powers.w >> 4;
+        SURFACE(s, z, x, turn, 1.0, longest, t, smooth_t)
+        if (t < best) { best = t; smooth_best = smooth_t; what = b == 1 ? SUN : 0u; }
+    }
+    // The strokes, in the order in which they were made. Eight neighbours in time have a box around them, eight boxes a larger one, and so on: what is far away is skipped at once.
+    if (RULE.strokes > 0 && !known) {
+        int l = RULE.tops - 1, g = 0;
+        float reach = 1.5 * size_of_node + 2.0, small = 0.5 * c;
+        for (int guard = 0; guard < 6000; guard++) {
+            int covers = 8 << (3 * l);
+            if (g * covers >= RULE.strokes) break;
+            Group box = RULE.groups[RULE.level[l].x + g];
+            float unit = power(floatBitsToInt(box.middle.w) - low - base);
+            bool deeper = false;
+            if (beside(from_anchor, box.middle.xyz * unit, box.half_size.xyz * unit) < reach) {
+                float widest = max(box.half_size.x, max(box.half_size.y, box.half_size.z)) * unit;
+                if (widest < small) {                                            // all of it is smaller than a cell: only added stone is seen
+                    if (floatBitsToInt(box.half_size.w) != 0) {
+                        float d = beside(x, box.middle.xyz * unit, box.half_size.xyz * unit);
+                        if (d < best) { best = d; smooth_best = d; what = WORKED; }
+                    }
+                } else if (l > 0) { l--; g <<= 3; deeper = true; }
+                else {
+                    for (int q = g * 8; q < min(g * 8 + 8, RULE.strokes); q++) {
+                        Surface s = RULE.strokes_at[q];
+                        int info = s.powers.w;
+                        if ((info & 4) != 0) continue;
+                        float su = power(s.powers.y - low - base), side = (info & 1) != 0 ? 1.0 : -1.0;
+                        vec3 y = x - s.axis.xyz * clamp(dot(x, s.axis.xyz) + s.axis.w * su, s.ends.x * su, s.ends.y * su);
+                        float t, smooth_t, turn = scaled(s.ends.z, s.powers.z + low + base), z = scaled(s.normal.w, s.powers.x - low - base);
+                        int longest = info >> 4;
+                        SURFACE(s, z, y, turn, side, longest, t, smooth_t)
+                        if (side > 0.0) { if (t < best) { best = t; what = WORKED; } smooth_best = min(smooth_best, smooth_t); }
+                        else { if (t > best) { best = t; what = WORKED; } smooth_best = max(smooth_best, smooth_t); }
+                    }
+                }
+            }
+            if (!deeper) { g++; while ((g & 7) == 0 && l < RULE.tops - 1) { g >>= 3; l++; } }
+        }
+    }
+    // What is left out: shorter waves (each half as high as the next), the way to the corners of the cell, and rounding.
+    int next = min(shortest, waves + 1);
+    float left = exp2(float(next - base)) * tall(next) + (next + low >= 22 ? 0.038 * 4194304.0 * power(-low - base) : 0.0) + 1.2 * c + 0.75 * smallest;
+    if (abs(best) < left && !known) {
+        atomicOr(mask[i >> 5], 1u << (i & 31u));
+        if (what == WORKED) atomicAdd(worked, 1u);
+        if (what == SUN) atomicAdd(glows, 1u);
+    }
+    field[i] = smooth_best;
+    barrier();
+
+    if (i < 16u) {                                                               // how it leans
+        vec4 sum = vec4(0.0);
+        for (uint j = 0u; j < 4u; j++) { uint q = i * 4u + j; sum += vec4((vec3(q & 3u, q >> 2 & 3u, q >> 4) - 1.5) * field[q], field[q]); }
+        part[i] = sum;
+    }
+    barrier();
+    vec3 to_eye = vec3(ivec3(middle - EYE.at[f].xyz));
+    float pixel = EYE.pixel * pc.fine;
+#ifndef REDO
+    if (i == 0u) {
+        uvec4 n = known ? old : uvec4(mask[0], mask[1], LAST, look_of_it(uint(bitCount(mask[0]) + bitCount(mask[1]))));
+        uint many = uint(bitCount(n.x) + bitCount(n.y)), block = 0u;
+        if (many > 0u && cell > 1 && c - 1.0 >= pixel * max(length(to_eye) - size_of_node, 0.0)) block = take(many);
+        nodes[node] = uvec4(n.xy, block != 0u ? block : LAST, n.w);
+        atomicAdd(control.made, 1u);
+    }
+#else
+    // The new cells against the old ones. If they are others, the children move to a new block.
+    if (i == 0u) {
+        uint many = uint(bitCount(mask[0]) + bitCount(mask[1])), block = 0u;
+        bool had = old.z >= FIRST_CHILD, same = old.x == mask[0] && old.y == mask[1];
+        bool wants = cell > 1 && c - 1.0 >= pixel * max(length(to_eye) - size_of_node, 0.0);
+        if (had && same) block = old.z;
+        else if (many > 0u && (had || wants)) block = take(many);
+        if (had && !same) moved = 1u;
+        first = block != 0u ? block : LAST;
+        nodes[node] = uvec4(mask[0], mask[1], first, look_of_it(many));
+        atomicAdd(state.redone, 1u);
+    }
+    barrier();
+    uint word = i >> 5, bit = i & 31u, below = (1u << bit) - 1u;
+    if (first >= FIRST_CHILD && (mask[word] >> bit & 1u) != 0u) {
+        uint is_at = first + (word == 0u ? uint(bitCount(mask[0] & below)) : uint(bitCount(mask[0]) + bitCount(mask[1] & below)));
+        uvec4 n = uvec4(0u);
+        if (old.z >= FIRST_CHILD && ((word == 0u ? old.x : old.y) >> bit & 1u) != 0u) {
+            uint was_at = old.z + (word == 0u ? uint(bitCount(old.x & below)) : uint(bitCount(old.x) + bitCount(old.y & below)));
+            n = nodes[was_at];
+            if (moved != 0u) nodes[was_at].z = NEW;                              // what is left behind has no place any more
+        }
+        vec3 here = to_eye + off;
+        bool touched = false;                                                    // by the brush
+        for (int k = 0; k < EYE.edits && !touched; k++) touched = touches(k, here, c, smallest, 0.25 * pixel * length(here));
+        if (touched) {                                                           // then it is worked out in the next round, if it is larger than a pixel. Else it is forgotten
+            uint q = most;
+            if (round + 1 < pc.lead_y && c - 1.0 >= pixel * max(length(here) - c, 0.0) && state.redo[round + 1].x < most) q = atomicAdd(state.redo[round + 1].x, 1u);
+            if (q < most) {
+                bool finer = cell < 7 && f > 0;                                  // time for the next smaller frame. The corner of a cell has only zeros there
+                uvec3 at_corner = corner + (which << cell);
+                wish[next_at + 2u * q] = uvec4(finer ? at_corner << 16 : at_corner, is_at);
+                wish[next_at + 2u * q + 1u] = finer ? uvec4(uint(f - 1), uint(cell + 16), 0u, 0u) : uvec4(uint(f), uint(cell), 0u, 0u);
+            } else {
+                if (n.z >= FIRST_CHILD) cut_off(n.z | block_kind(uint(bitCount(n.x) + bitCount(n.y))));
+                n = uvec4(0u);
+            }
+        }
+        if (touched || moved != 0u) nodes[is_at] = n;
+    }
+    if (i == 0u && moved != 0u) cut_off(old.z | block_kind(uint(bitCount(old.x) + bitCount(old.y))));
+#endif
+}

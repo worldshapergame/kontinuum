@@ -124,8 +124,10 @@ fn show() -> bool {
 }
 
 // 1: something did not work, `phone::trouble` says what. 2: the person left.
-fn run() -> i32 {
+fn run(version: const u8[:]) -> i32 {
+    kosmos::careful = phone::start_begin(version) > 0;
     let how = walked();
+    phone::start_left();
     hold::smallest = 12; hold::extra = 0; hold::coming = 0;    // as the check wants it
     return how;
 }
@@ -135,6 +137,7 @@ fn walked() -> i32 {
     let software = phone::gpu_software();
     if !kosmos::open(software) || !phone::screen_open() { return 1; }
     if software { hold::goal = 250; }
+    phone::note("keeping", "the shaders");
     phone::gpu_remember();
     phone::wish(2);
     begin(); witness::forget();
@@ -147,7 +150,9 @@ fn walked() -> i32 {
     var k = 0;
     var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];                    // of the last eight pictures
     while !phone::stopped() {
+        if k < 8 { phone::note("picture", "of walk mode"); }
         if !phone::frame() { return if phone::stopped() { 2 } else { 1 }; }
+        if k == 8 { phone::start_well(); phone::note("the walk runs", ""); }
         if k >= 3 {                          // the picture three before this one is finished now
             let turn = rays::world.turn - 3;
             let i = (turn & 7) as i64;

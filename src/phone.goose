@@ -18,6 +18,7 @@ extern fn sleep(seconds: f64) = "k_sleep";
 extern fn say(title: const u8[:], text: const u8[:]) = "k_say"; // what the person reads while it runs
 extern fn keep(report: const u8[:]) = "k_keep";                 // the report so far, in case the app crashes
 extern fn trouble(out: u8[>..]&) = "k_trouble";                 // what went wrong, and forgets it
+extern fn note(what: const u8[:], name: const u8[:]) = "k_note"; // where it is now, in case it stops there
 extern fn stopped() -> bool = "k_stopped";                      // the window is gone: leave at once
 extern fn about(out: u8[>..]&) = "k_about";                     // the phone and its system, some lines
 extern fn ask(what: i32) -> f64 = "k_ask";                      // one number about the phone, below 0: it does not say
@@ -30,6 +31,12 @@ let ASK_BEATS: i32 = 5;         // how often a second the system wakes the app
 let ASK_BEST: i32 = 6;          // the highest speed the screen offers
 extern fn wish(kind: i32) -> bool = "k_wish";                   // 0: none, 1: 120 for the window, 2: also choose the screen's fastest way
 
+// how the start of a kosmos goes (native/start.c). It is remembered for the next one
+extern fn start_begin(version: const u8[:]) -> i32 = "k_start_begin";   // which way to go. 0: the usual one, 1: the careful one, because the last start stopped in the middle
+extern fn start_well() = "k_start_well";                        // the first pictures are there
+extern fn start_left() = "k_start_left";                        // the person left before that
+extern fn start_about(out: u8[>..]&) = "k_start_about";
+
 // a fast chip, please (native/hurry.c)
 extern fn hurry(on: bool) = "k_hurry";                          // on from the start: after each picture Android hears how long it took, and that this was too long
 extern fn hurried(out: u8[>..]&) = "k_hurried";                 // what came of it, in words
@@ -37,6 +44,7 @@ extern fn hurried(out: u8[>..]&) = "k_hurried";                 // what came of 
 // the graphics chip
 extern fn gpu_open() -> bool = "k_gpu_open";
 extern fn gpu_close() = "k_gpu_close";
+extern fn patience(seconds: f64) = "k_patience";                // so long one piece of work may take. After that the chip counts as stuck
 extern fn gpu_remember() = "k_gpu_remember";                    // keeps the translated shaders for the next start
 extern fn gpu_about(out: u8[>..]&) = "k_gpu_about";
 extern fn gpu_software() -> bool = "k_gpu_software";
