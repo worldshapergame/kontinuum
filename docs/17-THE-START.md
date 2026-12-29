@@ -2,6 +2,8 @@
 
 You said about version 0.2.4: *"it wont start a kosmos"*. This page says what I found, what I do not know, and what version 0.2.5 does now.
 
+**You installed 0.2.5, and the kosmos starts.** Then the graphics chip stopped in the far zoom. That is [another mistake, repaired in 0.2.6](18-FAR-ZOOM.md).
+
 ## What I know, and what I do not know
 
 **I could not make it happen here.** No computer here has the graphics chip of your phone. So the cause below is my best explanation, not a proof.
@@ -90,4 +92,4 @@ What came out on 29 December 2026:
 | The same, with a checker that looks for wrong use of the graphics chip | no message |
 | The same on the virtual phone with Android 16 | right, the kosmos was there after 9 to 15 seconds |
 | A start that hangs on purpose, on the virtual phone | right, the app started itself again, all 131 strokes were there |
-| On your phone | **not tested. Only you can do that** |
+| On your phone | **right: "the kosmos now starts"** |

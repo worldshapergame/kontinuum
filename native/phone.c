@@ -118,8 +118,10 @@ static void *work(void *nothing) {
     open_notes();
     if (notes) memset(notes, 0, NOTE);
     step("getting", "ready");
+    char lose[PROP_VALUE_MAX] = "";                                 // a test, as in `step`: `setprop debug.kontinuum.lost` and after how many pictures the graphics chip says that it was started anew
+    k_test_lost(__system_property_get("debug.kontinuum.lost", lose) > 0 ? atoi(lose) : 0, 0);
     int how = kosmos_wanted() ? be_in_kosmos() : walk_wanted() ? walk_about() : check();
-    if (how == 1 && gpu_stuck()) start_failed();
+    if (how == 1 && (gpu_stuck() || k_gpu_lost())) start_failed();
     if (notes) memset(notes, 0, NOTE);
     gs_i64 n = 0;
     const uint8_t *text = check_report(&n);
@@ -201,7 +203,7 @@ JAVA(jint, hangs)(JNIEnv *env, jclass c) {
     pthread_mutex_lock(&lock);
     bool ended = state == 3, busy = started && asked != done;
     pthread_mutex_unlock(&lock);
-    if (!(ended && gpu_stuck()) && !(busy && hangs())) return 0;
+    if (!(ended && (gpu_stuck() || k_gpu_lost())) && !(busy && hangs())) return 0;
     return start_way() ? 2 : 1;
 }
 JAVA(jboolean, busy)(JNIEnv *env, jclass c) { (void)env; (void)c; pthread_mutex_lock(&lock); bool b = started && asked != done; pthread_mutex_unlock(&lock); return b; }

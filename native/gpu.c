@@ -94,8 +94,14 @@ static struct {
 typedef struct { const char *name; const uint32_t *code; size_t size; } Shader;
 #include "shaders.inc"                                             // made by scripts/build.py from shaders/
 
+// The chip stopped, and Android has started it anew. All that was on it is gone, but this app can open it again without a new start (src/play.goose, docs/18-FAR-ZOOM.md).
+static bool lost;
+bool k_gpu_lost(void) { return lost; }
+static int until_lost, lost_again;                                  // a test: after so many pictures it says so, and then again after so many
+void k_test_lost(int32_t after, int32_t again) { until_lost = after; lost_again = again; }
 static bool ok(VkResult r, const char *what) {
     if (r == VK_SUCCESS) return true;
+    if (r == VK_ERROR_DEVICE_LOST) lost = true;
     trouble("%s: Vulkan says %d", what, (int)r);
     return false;
 }
@@ -128,7 +134,7 @@ void k_test_stuck(int32_t after) { until_stuck = after; }
 
 bool k_gpu_open(void) {
     step("opening", "Vulkan");
-    stuck = false; patience = 20;
+    stuck = lost = false; patience = 20;
 #ifdef __ANDROID__
     g.library = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
 #else
@@ -449,6 +455,8 @@ static bool finish(int i) {
 #ifndef __ANDROID__
     if (until_stuck && --until_stuck == 0) r = VK_TIMEOUT;
 #endif
+    if (g.slot[i].shown && until_lost && --until_lost == 0) { r = VK_ERROR_DEVICE_LOST; until_lost = lost_again; }
+    if (r == VK_ERROR_DEVICE_LOST) return ok(r, "waiting for the graphics chip");
     if (r != VK_SUCCESS) { stuck = true; trouble("the graphics chip did not finish its work: Vulkan says %d", (int)r); return false; }
     vkResetFences(g.device, 1, &g.slot[i].done);
     g.slot[i].busy = false;

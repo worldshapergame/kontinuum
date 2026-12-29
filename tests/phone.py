@@ -5,7 +5,8 @@
   phone.py check [folder]     installs build/kontinuum-check-emulator.apk, runs the whole check, takes pictures on the way and saves the report
   phone.py kosmos [folder]    Stage 1: opens a new kosmos, zooms in and out with + and - and with two fingers, carves, adds, takes back, leaves the app, comes back, and looks if the file
                               holds everything. Saves pictures on the way
-  phone.py start [folder]     does a kosmos with 131 strokes start? Two times, then with a start that hangs on purpose: does the app start itself again, in the careful way? It needs the file from
+  phone.py start [folder]     does a kosmos with 131 strokes start? Two times, then the graphics chip is lost while the kosmos runs: does the app go on by itself? Then a start that hangs on purpose:
+                              does the app start itself again, in the careful way? It needs the file from
                               `tests/run.py kosmos 3000`
   phone.py walk [folder]      walk mode: stands, swipes fast in all directions, walks and sprints with the stick, turns while it walks, goes up and down, leaves the app and comes back
   phone.py leave              starts the check, goes to the home screen in the middle, comes back, and starts it again
@@ -412,7 +413,7 @@ def begin(folder):
     phone.adb('install', '-r', build.BUILD / 'kontinuum-check-emulator.apk')
     phone.adb('root', check=False)                                                          # to put a file into the folder of the app
     phone.adb('wait-for-device')
-    phone.shell(f'pm clear {APP}; logcat -c; setprop debug.kontinuum.stop ""')
+    phone.shell(f'pm clear {APP}; logcat -c; setprop debug.kontinuum.stop ""; setprop debug.kontinuum.lost ""')
     home = f'/data/data/{APP}/files'
     phone.adb('push', made[-1], '/data/local/tmp/start.kosmos')
     phone.shell(f'mkdir -p {home}/kosmos && cp /data/local/tmp/start.kosmos "{home}/kosmos/Kosmos 1.kosmos" && chown -R $(stat -c %u:%g /data/data/{APP}) {home} && restorecon -R {home}')
@@ -457,6 +458,19 @@ def begin(folder):
     start('start-1', 100, False)
     phone.shell(f'am force-stop {APP}')                                                     # as when somebody swipes the app away while all is well
     start('start-2', 60, False)
+    phone.shell(f'am force-stop {APP}; setprop debug.kontinuum.lost 40')                    # docs/18-FAR-ZOOM.md: after 40 pictures the graphics chip says that it was started anew. The app has to go on by itself
+    start('lost-1', 60, False)
+    begun, said = time.time(), []
+    while time.time() - begun < 60 and not any('graphics chip stopped' in t for t in said):
+        said = texts()
+    phone.shot(folder / 'lost-2-says-so.png')
+    time.sleep(16)                                                                          # the line stays for 15 seconds
+    after = texts()
+    right = any('graphics chip stopped' in t for t in said) and any(t.startswith('This view is') and '131 strokes' in t for t in after) and not any('could not' in t or 'graphics chip stopped' in t for t in after)
+    bad += not right
+    phone.shot(folder / 'lost-3-goes-on.png')
+    print(f'the graphics chip is lost: {"right, the app goes on by itself" if right else "WRONG"}: {said}; then: {after}', flush=True)
+    phone.shell('setprop debug.kontinuum.lost ""')
     phone.shell(f'am force-stop {APP}; setprop debug.kontinuum.stop "first view"')
     start('start-3-hangs', 170, True)                                                        # 60 seconds of silence, because this chip is made of software. On a real phone it is 12
     phone.shell(f'am force-stop {APP}; setprop debug.kontinuum.stop ""')

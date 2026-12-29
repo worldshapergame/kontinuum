@@ -40,6 +40,8 @@ void start_failed(void);
 void start_place(char *to, size_t n);
 double k_now(void);
 bool k_gpu_software(void);
+bool k_gpu_lost(void);                                              // the chip was started anew: it can be opened again
+void k_test_lost(int32_t after, int32_t again);
 bool gpu_stuck(void);                                               // the chip did not come back from its work: only a new start of the app helps
 void k_write(int32_t at, int64_t offset, Bytes from);               // into a shared memory of the graphics chip
 #ifdef __cplusplus

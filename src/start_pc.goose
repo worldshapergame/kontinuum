@@ -19,6 +19,7 @@ extern fn silent(at: u8[>..]&) -> f64 = "k_test_silent";                        
 extern fn remember(yes: bool) = "k_test_start";                                 // keeps start.txt, and begins without one
 extern fn failed() = "k_test_failed";
 extern fn stuck(after: i32) = "k_test_stuck";                                   // the chip never comes back from this piece of work
+extern fn lose(after: i32, again: i32) = "k_test_lost";                          // the chip says that it was started anew, after so many pictures
 extern fn told(what: i32) -> f64 = "k_test_told";
 
 var strokes: i32 = 0;
@@ -66,7 +67,7 @@ fn test(kind: i64) -> i32 {
     } else if kind == 1 {                   // the chip hangs in the first view: the next start has to go the careful way and work, and the ones after it, too
         stuck(9);
         wrong += start("hangs", 60, false, 1); failed(); phone::gpu_close();
-        wrong += start("careful", 60, true, 2); failed(); phone::gpu_close();
+        wrong += start("careful", 160, true, 2); failed(); phone::gpu_close();         // since 0.2.6 long rays wait for the next picture there, so it needs more of them until it is right
         wrong += start("careful_again", 60, true, 2); failed(); phone::gpu_close();
     } else if kind == 2 {                   // a chip that is far too slow: the first picture is small and there soon, and it grows
         kosmos::slow = 0.00003;
@@ -75,6 +76,20 @@ fn test(kind: i64) -> i32 {
         failed(); phone::gpu_close();
         kosmos::slow = 0;
         wrong += start("not_slow", 60, false, 2); failed(); phone::gpu_close();
+    } else if kind == 4 {                   // the chip stops in the middle of the play, once: the app opens it again by itself and goes on with the same kosmos
+        lose(30, 0);
+        wrong += start("lost_once", 90, false, 2);
+        if play::lost != 1 { print("WRONG: it stopped ", play::lost, " times, and not once"); wrong += 1; }
+        failed(); phone::gpu_close();
+        lose(0, 0);
+        wrong += start("after_that", 40, false, 2); failed(); phone::gpu_close();
+    } else if kind == 5 {                   // it stops again and again: three times it is opened again, a little farther away each time. Then the next start is the careful one
+        lose(12, 12);
+        wrong += start("lost_again", 400, false, 1);
+        if play::lost != 3 { print("WRONG: it was opened again ", play::lost, " times, and not 3"); wrong += 1; }
+        failed(); phone::gpu_close();
+        lose(0, 0);
+        wrong += start("careful", 40, true, 2); failed(); phone::gpu_close();
     } else {                                // closed too early: once does not count, two times in a row does
         let ways: i32[7] = [0, 0, 1, 1, 0, 0, 0];
         for want, i in ways {

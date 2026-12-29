@@ -38,6 +38,8 @@ SHADERS = {                                    # name in the app: file and switc
     'k_make_simple': ('kosmos/simple_make.comp', 'KOSMOS'), 'k_redo_simple': ('kosmos/simple_make.comp', 'KOSMOS', 'REDO'),
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
 }
+# Only for the tests (src/corner_pc.goose), not in the app: they count how much work the longest ray is.
+COUNTING = {**{f'k_{n}_told': (f'{n}.comp', 'KOSMOS', 'TELL', *how) for n, how in (('fill', ()), ('ray', ('ASKS',)), ('sun', ('ASKS',)))}, 'k_bounce_told': ('kosmos/bounce.comp', 'KOSMOS', 'TELL')}
 
 
 # native/place.cpp: long numbers. No library of C++ is needed. The same sums everywhere: a compiler must not melt two steps into one.
@@ -71,20 +73,21 @@ def many(jobs):
 
 # ── Shaders and Goose ───────────────────────────────────────────────────────────────────
 
-def shaders():
+def shaders(also={}):
     """build/gen/shaders.inc: every shader, compiled, as numbers for native/gpu.c."""
     gen, glslc = BUILD / 'gen', part('ndk') / 'shader-tools/linux-x86_64/glslc'
     gen.mkdir(parents=True, exist_ok=True)
 
     def one(name, file, *switches):
         run([glslc, '--target-env=vulkan1.1', '-O', '-Werror', '-I', ROOT / 'shaders', *(f'-D{s}' for s in switches), ROOT / 'shaders' / file, '-o', gen / f'{name}.spv'], f'shader {name}')
-    many([(one, name, *how) for name, how in SHADERS.items()])
+    wanted = {**SHADERS, **also}
+    many([(one, name, *how) for name, how in wanted.items()])
     text = ''
-    for i, name in enumerate(SHADERS):
+    for i, name in enumerate(wanted):
         data = (gen / f'{name}.spv').read_bytes()
         words = [int.from_bytes(data[k:k + 4], 'little') for k in range(0, len(data), 4)]
         text += f'static const uint32_t shader_{i}[] = {{{",".join(f"0x{w:x}" for w in words)}}};\n'
-    text += 'static const Shader SHADERS[] = {' + ', '.join(f'{{ "{n}", shader_{i}, sizeof shader_{i} }}' for i, n in enumerate(SHADERS)) + '};\n'
+    text += 'static const Shader SHADERS[] = {' + ', '.join(f'{{ "{n}", shader_{i}, sizeof shader_{i} }}' for i, n in enumerate(wanted)) + '};\n'
     (gen / 'shaders.inc').write_text(text)
 
 
@@ -101,7 +104,7 @@ def goose(root, name):
 # ── Without a phone ─────────────────────────────────────────────────────────────────────
 
 def pc():
-    shaders()
+    shaders(COUNTING)
     code = goose(ROOT / 'src/pc.goose', 'check_pc')
     out = BUILD / 'pc'
     out.mkdir(parents=True, exist_ok=True)

@@ -6,10 +6,12 @@
 // ray. Where everything is new, at the edge of a turning picture, every second pixel gets a ray and this finds the others.
 #define CONTROL_W
 #define SEEN_W
+#define TOLD_W
 #define LIST_W
 #include "common.glsl"
 #ifdef KOSMOS
 #include "kosmos/rule.glsl"
+#define FILLS
 #include "kosmos/ground.glsl"
 #else
 #include "relief.glsl"
@@ -160,6 +162,9 @@ void main() {
             }
         }
     }
+#ifdef TELL
+    atomicMax(told[72], uint(spent)); atomicAdd(told[73], uint(spent)); atomicAdd(told[112 + clamp(findMSB(spent), 0, 15)], 1u);
+#endif
     barrier();
     if (me == 0u && many > 0u) {
         first = atomicAdd(control.suns, many);

@@ -47,6 +47,7 @@ extern fn gpu_close() = "k_gpu_close";
 extern fn patience(seconds: f64) = "k_patience";                // so long one piece of work may take. After that the chip counts as stuck
 extern fn gpu_remember() = "k_gpu_remember";                    // keeps the translated shaders for the next start
 extern fn gpu_about(out: u8[>..]&) = "k_gpu_about";
+extern fn gpu_lost() -> bool = "k_gpu_lost";                    // the chip stopped and was started anew by Android. It can be opened again
 extern fn gpu_software() -> bool = "k_gpu_software";
 extern fn gpu_clock() -> bool = "k_gpu_clock";
 extern fn buffer(at: i32, bytes: i64, shared: bool) -> bool = "k_buffer";

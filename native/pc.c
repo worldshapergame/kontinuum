@@ -27,7 +27,7 @@ void k_note(Bytes what, Bytes name) {
 }
 double k_test_silent(Out at) { out_text(at, silent_at); double s = silent; silent = said_at = 0; return s; }
 void k_test_start(bool kept) { strcpy(start_folder, kept ? "." : ""); if (kept) remove("start.txt"); }
-void k_test_failed(void) { if (gpu_stuck()) start_failed(); }        // what native/phone.c does after a run
+void k_test_failed(void) { if (gpu_stuck() || k_gpu_lost()) start_failed(); }        // what native/phone.c does after a run
 double k_test_quiet(void) { return start_quiet(); }
 // What the shell of the app gives to src/play.goose: here nobody touches the screen
 double k_kosmos_in(int32_t what) { (void)what; return 0; }

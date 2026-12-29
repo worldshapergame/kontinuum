@@ -160,11 +160,13 @@ fn seen_at(t: f64, start: f64) {
 fn tell_shell(h: const hold::Hold&) {
     tell(0, kosmos::reach() - kosmos::METRE + kosmos::log2_(2 * tan(25.0 * PI / 180) * rays::world.most_width / rays::world.most_height));     // how wide the view is, in metres, a logarithm
     tell(1, bytes); tell(2, hand::whole()); tell(3, rate); tell(4, rays::world.width); tell(5, h.fine); tell(6, hold::used()); tell(7, if hand::busy { 1 } else { 0 }); tell(8, if kept::bad(path[..]) { 1 } else { 0 }); tell(9, if kosmos::careful { 1 } else { 0 });
+    tell(10, if phone::now() - lost_at < 15 { 1 } else { 0 });
 }
 fn put_report(version: const u8[:], h: const hold::Hold&, parts: const f64[:]) {
     var out: u8[>..] = [];
     out.append(str("KONTINUUM KOSMOS ", version, ", stage 1\n"));
     phone::about(out); phone::gpu_about(out); out.push('\n'); phone::start_about(out);
+    if lost > 0 { out.append(str("\nTHE GRAPHICS CHIP STOPPED ", lost, " times and was opened again. The last time: ", lost_why)); }
     out.append("\n\nMINUTES: pictures a second, in time for 120, longest wait, ms for a picture, picture width, largest voxel, speed of the chip, warmth\n");
     for m, i in minutes {
         if m.pictures < 30 { continue; }
@@ -198,15 +200,34 @@ fn show() -> bool {
     p.reach = rays::world.exact as f32;
     return phone::show(false, p);
 }
+var lost: i32 = 0; var lost_at: f64 = -1000; var lost_why: u8[>..];         // how often the graphics chip stopped, when, and what it said
+var went_well: bool = false; var away: i32 = 0;                             // away: start so many times 3 doublings farther out
 // 1: something did not work, `phone::trouble` says what. 2: the person left.
 fn run(version: const u8[:]) -> i32 {
-    let how = played(version);
+    kosmos::careful = phone::start_begin(version) > 0;
+    lost = 0; lost_why.clear();
+    var how = played(version);
+    var in_a_row: i32 = 0;
+    // The graphics chip stopped, and Android started it anew. Everything is in the file already (`leave`), so it is read again, and it goes on where it was. When that happens once more soon, the eye goes a
+    // little away from that place first. After three times in a row it is no accident: the app starts again in the careful way.
+    while how == 1 && phone::gpu_lost() && went_well && !phone::stopped() && !kept::bad(path[..]) {
+        let now = phone::now();
+        in_a_row = if now - lost_at < 30 { in_a_row + 1 } else { 1 };
+        if in_a_row > 3 { break; }
+        lost += 1; lost_at = now;
+        lost_why.clear(); phone::trouble(lost_why);
+        phone::note("the graphics chip stopped,", "once more");
+        phone::gpu_close();
+        away = in_a_row - 1;
+        how = played(version);
+    }
+    away = 0;
     phone::start_left();                    // when it did not come to its first pictures, and did not hang either
     hold::smallest = 12; hold::extra = 0; hold::coming = 0;    // as the check and walk mode want it
     return how;
 }
 fn played(version: const u8[:]) -> i32 {
-    kosmos::careful = phone::start_begin(version) > 0;
+    went_well = false;
     phone::say("Kosmos", "");
     if !phone::gpu_open() { return 1; }
     let software = phone::gpu_software();
@@ -217,6 +238,7 @@ fn played(version: const u8[:]) -> i32 {
     phone::wish(2);
     phone::note("reading", "the file");
     if !open_file() { return 1; }
+    for i in 3 * away { kosmos::zoom(0.5, 0.5, 1); kosmos::keep_out(); }
     held = 0; glide = 0; quick = log(walk::SLOWEST); more = 0; right = 0; ahead = 0;
     minutes.clear(); minutes.push(Minute { .. }); shown = 0; second = 0; second_from = phone::now(); minute_from = second_from; rate = 0;
     witness::forget();
@@ -233,7 +255,7 @@ fn played(version: const u8[:]) -> i32 {
     while !phone::stopped() {
         if k < FIRST { let where = str(k + 1); phone::note("picture", where[..]); }
         if !phone::frame() { if phone::stopped() { break; } leave(); return 1; }
-        if k == FIRST { phone::start_well(); phone::note(WELL, ""); }             // some whole pictures are finished: the start went well
+        if k == FIRST { phone::start_well(); phone::note(WELL, ""); went_well = true; }             // some whole pictures are finished: the start went well
         if k >= 3 {                          // the picture three before this one is finished now
             let turn = rays::world.turn - 3;
             let i = (turn & 7) as i64;
@@ -260,7 +282,7 @@ fn played(version: const u8[:]) -> i32 {
         let i = (rays::world.turn & 7) as i64;
         pixels[i] = rays::world.pixels; rooms[i] = if s.room > 0 { s.room } else { 1e9 };
         kosmos::picture(s, false);
-        if hand::busy || hand::taking > 0 || kosmos::has_work() { witness::forget(); } else { witness::look(false, hold::coming, zooming); }
+        if hand::busy || hand::taking > 0 || kosmos::can_work() { witness::forget(); } else { witness::look(false, hold::coming, zooming); }
         if !show() { if phone::stopped() { break; } leave(); return 1; }
         k += 1;
         let now = phone::now();

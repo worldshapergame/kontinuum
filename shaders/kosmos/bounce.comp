@@ -61,6 +61,9 @@ void main() {
     float size_there = size;
     for (int go = 0; go < 8 && max(widest(start), size_there) > END; go++) { start *= 1.0 / 65536.0; size_there *= 1.0 / 65536.0; f++; }
     Found r = walk(EYE.at[f].xyz + uvec3(ivec3(floor(start))), f, d, 0.0, 4.0 * size_there, 0.1, MAX_LEVEL, 1000);
+#ifdef TELL
+    atomicMax(told[76], uint(spent));
+#endif
     if (r.missing) return;                                                       // stone is still being made there: nobody knows yet if it is dark
     float comes = STARS;                                                         // from the sky
     if (r.t < 1e29) {

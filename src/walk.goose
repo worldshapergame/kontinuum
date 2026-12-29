@@ -126,7 +126,8 @@ fn show() -> bool {
 // 1: something did not work, `phone::trouble` says what. 2: the person left.
 fn run(version: const u8[:]) -> i32 {
     kosmos::careful = phone::start_begin(version) > 0;
-    let how = walked();
+    var how = walked();
+    for i in 2 { if how == 1 && phone::gpu_lost() && !phone::stopped() { phone::gpu_close(); how = walked(); } }        // the graphics chip was started anew: once more from the beginning
     phone::start_left();
     hold::smallest = 12; hold::extra = 0; hold::coming = 0;    // as the check wants it
     return how;

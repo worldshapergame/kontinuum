@@ -8,12 +8,20 @@
 #endif
 #define SEEN_W
 #define TOLD_W
+#ifdef KOSMOS
+#define LIST_W
+#endif
 #ifdef SIMPLE
 #define OR_DOUBT || doubt
 #else
 #define OR_DOUBT
 #endif
 #ifdef KOSMOS
+#ifndef SIMPLE
+#define LONGEST 1400            // only to look for the strokes near it takes up to 1,300 where there are many. docs/18
+#define SPENT_MOST (LONGEST + 200)
+#define ENOUGH (spent > LONGEST)
+#endif
 #include "kosmos/walk.glsl"
 #ifndef SIMPLE
 #include "kosmos/rule.glsl"
@@ -30,14 +38,18 @@ vec3 ray_from; float dot_least;
 // A cell is only a box around its stone, here 4 pixels wide and more. Up to 0.2.2 a light ray that touched such a box was in the shadow. Where the sun just grazes the wall of a groove, some rays touched
 // one and some did not, and so there were black specks all over the lit side. Now the rule itself leads a light ray away from its own stone. Farther on, where it meets a cell, it asks the rule if stone is
 // really there, as a ray from the eye does, and when it is not, it goes on behind it. The rule knows that also where the stone is not ready yet: no guess is needed there.
-Found light_ray(vec3 at, vec3 n, vec3 sun, float size, float wide) {
-    float unit = 1.0, start = 0.0;
+// start: so far it is free, and `go`: in which round it is. too_long: this piece of work is over, and the next one goes on from there.
+Found light_ray(vec3 at, vec3 n, vec3 sun, float size, float wide, inout float start, inout int go, out bool too_long) {
+    float unit = 1.0;
+    too_long = false;
     int f = 0;
     for (; f < 7 && max(widest(at), size) * unit > END; f++) unit *= 1.0 / 65536.0;
-    Found r = Found(0.0, 0u, false, 0, 0, 0, f);
-    for (int go = 0; go <= SUN_ROUNDS; go++) {                                  // the first round is the way off its own stone
+    Found r = Found(start * unit, 0u, false, 0, 0, 0, f);
+    for (; go <= SUN_ROUNDS; go++) {                                            // the first round is the way off its own stone
+        if (spent > LONGEST) { too_long = true; break; }
         if (go > 0) {
             r = walk_to_sun(at, n, sun, size, wide, OFF_GROUND, start);
+            if (stopped_short) { start = whole_way(r); too_long = true; break; }
             if (go == SUN_ROUNDS || whole_way(r) > SUN_FAR * size) break;
         }
         unit = exp2(-16.0 * float(r.f));
@@ -46,6 +58,7 @@ Found light_ray(vec3 at, vec3 n, vec3 sun, float size, float wide) {
         dot_least = 2.0 * size * unit;
         on_ground(r.f, sun, a, a, a + way, way, 0.002, 12, true, 2.0 * cell, off);
         if (off <= ON_IT) { r.t = a; r.missing = false; break; }                 // true stone, also where the tree is not ready yet
+        if (spent > LONGEST) { start = a / unit; too_long = true; break; }       // the same round goes on from here in the next piece of work
         start = (go > 0 ? max(a, r.t + 0.5 * cell) : a) / unit;
     }
     return r;
@@ -57,8 +70,15 @@ Found light_ray(vec3 at, vec3 n, vec3 sun, float size, float wide) {
 layout(local_size_x = 64) in;
 void main() {
     uint job = gl_GlobalInvocationID.x;
+#if defined(KOSMOS) && !defined(SIMPLE)
+    bool goes_on = (pc.flags & 1024) != 0, last = (pc.flags & 2048) != 0;
+    int from_list = pc.scouts_x, to_list = goes_on ? from_list + 1 : from_list;
+    if (job >= (goes_on ? min(control.goes_on[from_list].w, MORE_MOST) : control.suns)) return;
+    uint e = list[goes_on ? AT_MORE(from_list, job) : AT_SUN + job];
+#else
     if (job >= control.suns) return;
     uint e = list[AT_SUN + job];
+#endif
     ivec2 pixel = ivec2(e & 1023u, e >> 10 & 2047u);
     int i = pc.at_now + place(pixel);
     uvec2 s = seen[i];
@@ -82,7 +102,27 @@ void main() {
 #ifdef SIMPLE                   // the careful way to start: as in 0.2.2 (docs/17-THE-START.md)
     Found f = walk_to_sun(at, n, sun, size, wide, 11.0, 0.0);
 #else
-    Found f = light_ray(at, n, sun, size, wide);
+    float start = 0.0;
+    int go = 0;
+    bool too_long;
+    if (goes_on) { start = uintBitsToFloat(list[AT_MORE(from_list, job) + 1u]); go = int(list[AT_MORE(from_list, job) + 2u]); }
+    Found f = light_ray(at, n, sun, size, wide, start, go, too_long);
+    if (too_long) {
+        uint k = last ? MORE_MOST : atomicAdd(control.goes_on[to_list].w, 1u);
+        if (k < MORE_MOST) {
+            uint to = AT_MORE(to_list, k);
+            list[to] = e; list[to + 1u] = floatBitsToUint(start); list[to + 2u] = uint(go);
+            if ((k & 63u) == 0u) atomicAdd(control.goes_on[to_list].x, 1u);
+#ifdef TELL
+            atomicMax(told[68], uint(spent)); atomicAdd(told[70], 1u);
+#endif
+            return;
+        }
+#ifdef TELL
+        atomicAdd(told[71], 1u);
+#endif
+        f.missing = true;                                                       // nobody knows: it stays as it was, and the next picture asks again
+    }
 #endif
     bool grid = (e >> 25 & 1u) != 0u;                                           // one ray for 4 x 4 new pixels
 #ifdef SIMPLE
@@ -95,6 +135,9 @@ void main() {
 #endif
 #else
     Found f = walk(from, sun, 0.0, 4.0 * size, wide, common_with(eye, from));
+#endif
+#if defined(TELL) && defined(KOSMOS)
+    atomicMax(told[68], uint(spent)); atomicAdd(told[69], uint(spent)); atomicAdd(told[96 + clamp(findMSB(spent), 0, 15)], 1u);
 #endif
     uint lit = f.missing ? s.y & LIT : f.t > 1e29 ? LIT : 0u;                   // detail was missing: as before, and ask again
 #ifdef KOSMOS

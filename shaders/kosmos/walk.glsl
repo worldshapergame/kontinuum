@@ -5,6 +5,11 @@
 struct Found { float t; uint look; bool missing; int steps, reads, shift, f; };  // t and the size of the cell, 2^shift, in units of frame f
 #define MAX_LEVEL (EYE.levels * 2 - 2)
 #define END 536870912.0         // 2^29 units: then the next frame
+int spent = 0;                  // the work of this one ray so far: steps through the tree, waves of the ground, strokes
+#ifndef SPENT_MOST              // a ray that gets here stops: the way up to `t` is free, and nobody knows what comes then. docs/18
+#define SPENT_MOST 1000000
+#endif
+bool stopped_short = false;
 
 #ifdef ASKS
 void ask(uint node, uint is, uint then, uvec3 p, int f, int size, bool urgent) { // this detail is missing: put it on the list, once. The node is 2^size units of frame f wide
@@ -60,7 +65,8 @@ Found walk(uvec3 start, int f, vec3 d, float t, float size0, float size1, int to
     int steps = 0, reads = 1;
     bool away = false;
     if (n.z < LAST) return Found(max(t, 1.0), 0u, true, 0, 1, 0, f);            // the tree is new: even its first node is still being made
-    for (int guard = 0; guard < 3072; guard++) {
+    for (int guard = 0; guard < 3072 && spent < SPENT_MOST; guard++) {
+        spent++;
         int shift = level - 16 * f, s = shift;
         uvec3 c = p;
         if (s > 28) { int g = f; for (int go = 0; go < FRAMES && s > 28; go++) { c = up(c, g); g++; s -= 16; } }
@@ -143,7 +149,7 @@ Found walk(uvec3 start, int f, vec3 d, float t, float size0, float size1, int to
 #ifdef GOES_ON
     if (first.missing) { first.steps = steps; first.reads = reads; return first; }
 #endif
-    if (!away) return Found(t, n.w, false, steps, reads, max(level - 16 * f, 0), f);
+    if (!away) { stopped_short = true; return Found(t, n.w, false, steps, reads, max(level - 16 * f, 0), f); }
     return Found(SKY, 0u, false, steps, reads, 0, f);
 }
 

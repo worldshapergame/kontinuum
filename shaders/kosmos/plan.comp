@@ -101,6 +101,7 @@ void main() {
         control.rays = control.suns = control.thicks = control.holes = control.poor = control.cracks = control.checks = control.missing = control.load = control.lent = control.scouts = control.scouts_missing = 0u;
         control.late_x = control.lates = control.again = control.late_most = 0u; control.late_y = control.late_z = 1u;
         control.nodes_full = 0u;
+        for (int k = 0; k < 24; k++) control.goes_on[k] = uvec4(0u, 1u, 1u, 0u);
         if ((pc.flags & 16) != 0) control.dusk = 0u;
         else if (int(control.sunny + control.shady) > (pc.width + pc.height) / 12) control.dusk = 3u * control.sunny > control.shady ? 0u : 3u;       // of a sixth of the edge it is known
         else if (control.dusk > 0u) control.dusk--;

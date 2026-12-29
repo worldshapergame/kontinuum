@@ -10,6 +10,7 @@ import kosmos;
 import hand;
 import kept;
 import start_pc;
+import corner_pc;
 import walk_pc;
 import busy_pc;
 import zoom_pc;
@@ -79,7 +80,7 @@ fn against_rule(step: i32) -> f64, f64 {
     return 100 * wrong / max(many, 1), 100 * sky / max(many, 1);
 }
 
-// Right after `against_rule` with the same step: for those pixels, does the sun shine there? Asked in four places around each pixel, so that the edge of a shadow does not count. Per cent of
+// Right after `against_rule` with the same step: for those pixels, does the sun shine there? Asked in four places around each one: the edge of a shadow does not count. Per cent of
 // the stone where the picture says something else than the exact rule.
 let TOLD_LIT: u32 = 1 << 26;                // LIT in shaders/common.glsl
 fn light_against_rule(step: i32) -> f64 {
@@ -290,7 +291,7 @@ fn sky_at(x: f64, y: f64) -> bool {
     let list = far::list(d);
     return far::trace(kosmos::DRAWN, list, w.size, 1e30, 2147483647) < 0;
 }
-// The newest picture: how many of the pixels it looked at are stone and should be sky, and the other way round, in all of it and in the top eighth. An edge may be off by a pixel.
+// The newest picture: how many pixels are stone and should be sky, and the other way round, in all of it and in the top eighth. An edge may be off by a pixel.
 struct Mixed { many: f64 = 0, stone: f64 = 0, sky: f64 = 0, top: f64 = 0, top_stone: f64 = 0, top_sky: f64 = 0, copied: f64 = 0, poor: f64 = 0, empty: f64 = 0 }
 var map: u8[>..];                           // of the last look, for a person who wants to know where: . sky, # stone, o stone in the sky, X sky in the stone
 fn mixed_up(step: i32) -> Mixed {
@@ -483,7 +484,7 @@ fn works(size: f64, name: i64) -> i32 {
     print("  against a new picture: shape ", m2.far_shape, " % light ", m2.far_light, " %");
     print("  taken back in ", pictures, " pictures; wrong ", bad2, " %, file ", empty, " bytes, strokes left ", far::strokes(), ", nodes ", phone::word(phone::CONTROL, 0));
     if bad2 > 3 || empty > plain + 8 { wrong += 1; print("  WRONG"); }
-    // The app leaves the screen while the finger draws, and what the finger did last was not even seen yet. All of it has to be in the file. "Add" was tapped on the way: the stroke stays a groove.
+    // The app leaves the screen while the finger draws. All of it has to be in the file. "Add" was tapped on the way: the stroke stays a groove.
     hand::wanted = hand::CARVE;
     one_with(true, 0.3, 0.6, false); one_with(true, 0.35, 0.6, false);
     hand::wanted = hand::ADD;
@@ -550,7 +551,7 @@ fn long_run(minutes: i64) -> i32 {
     var pixels: f64[8] = [0; 8]; var rooms: f64[8] = [0; 8];
     var late = 0; var all_late = 0; var width = 0.0; var fine = 0.0; var most_used = 0.0; var wrong: i32 = 0; var worst = 0.0; var second_worst: i64 = 0;
     let dt = 1.0 / 120;
-    // Where a round looks around and carves, as 2^n half millimetres: a step, 100 m, a hand, 30 km, standing, a flea, 2 m, the whole planet. In between it zooms as fast as that takes.
+    // Where a round looks around and carves, as 2^n half millimetres.
     let far_out: f64[8] = [11, 18, 8, 27, 11, 1, 12, 33]; let deep_in: f64[8] = [5, 11, -14, 11, -40, -6, 3, 9];
     for i in minutes * 7200 {
         let t = (i % 2400) / 120.0; let round = i / 2400;                        // one round takes 20 seconds
@@ -605,7 +606,7 @@ fn long_run(minutes: i64) -> i32 {
     return wrong;
 }
 
-// As on the phone, step by step: strokes with few places in each picture, leave, open again, one more stroke. The light in the grooves must be right before and after.
+// As on the phone: strokes, leave, open again, one more stroke. The light in the grooves must be right before and after.
 fn light_in_grooves() -> i32 {
     kept::start = 7; far::start_number(7);
     kosmos::stand(rays::Vec { 0.3, 0.8, 0.52 }, 1.7); kosmos::turn_head(0, -0.22);
@@ -668,8 +669,9 @@ fn light_in_grooves() -> i32 {
 // Pictures at many sizes, from the ground to space and into the deep, each traced from nothing and compared with the exact rule.
 export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
     var text: u8[>..] = [];
-    if only >= 3000 { return start_pc::test(only - 3000); }
-    if only >= 2000 { kosmos::times = 4; }
+    if only >= 3000 && only < 3100 { return start_pc::test(only - 3000); }
+    if only >= 2000 { kosmos::times = if only < 3000 { 4 } else { 2 }; }
+    kosmos::telling = only >= 3100;
     if only >= 20 && only < 50 || only >= 70 && only < 100 { kosmos::times = 2; }   // in very small pictures one group of rays would make some of them late
     if only >= 43 && only < 50 || only == 2130 { walk_pc::window(); }
     if !phone::gpu_open() || !kosmos::open(software) { phone::trouble(text); print(text); return 1; }
@@ -677,6 +679,7 @@ export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
     var wrong: i32 = 0;
     if only >= 80 && only < 100 { wrong = skyline(only - 80, if clock == 0 { 1.0 } else { clock }); text.clear(); phone::trouble(text); if text.len > 0 { print("WRONG: ", text); wrong += 1; } return wrong; }
     if only >= 20 && only < 50 { return walk_pc::test(only - 20, if clock == 0 { 1.0 } else { clock }); }
+    if only >= 3100 { return corner_pc::test(only - 3100, if clock == 0 { 1.0 } else { clock }); }
     if only == 2131 { return zoom_pc::steps(); }
     if only == 2130 { return zoom_pc::watched(if clock == 0 { 1.0 } else { clock }); }
     if only >= 2100 { return zoom_pc::test(only - 2100, if clock == 0 { 1.0 } else { clock }); }

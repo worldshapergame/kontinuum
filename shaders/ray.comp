@@ -11,6 +11,11 @@
 #define LIST_W
 #define TOLD_W
 #ifdef KOSMOS
+// One ray may take so many steps in one piece of work. If it needs more, it is put on a list, and the next piece goes on with it: at most that many times, then the next picture asks again. Where many strokes
+// meet and the tree is not ready, one ray took up to 14,688 steps in 0.2.5, 60 times as many as usual. A graphics chip that sees no end of a group of rays for that long takes itself for hanging. docs/18
+// A ray that is cut keeps its round and its part, so that it ends where it would have ended in one piece. Before it did, up to 0.7 % of a picture was sky in the stone (kosmos 2111).
+#define LONGEST 1600
+#define SPENT_MOST (LONGEST + 200)
 #include "kosmos/walk.glsl"
 #include "kosmos/rule.glsl"
 // All rays of the second round pay from one purse, in 64ths of a ray, counted in waves (docs/14). When hills far away come into view, the ways are suddenly six times as long, and the plan hears of it
@@ -23,7 +28,7 @@ bool pay() {
     paid = work;
     return atomicAdd(control.again, more) + more > purse;
 }
-#define ENOUGH pay()
+#define ENOUGH (spent > LONGEST || pay())
 #include "kosmos/ground.glsl"
 int steps_so_far() { return careful_steps; }
 #define NEAREST nearest_of(near)
@@ -45,9 +50,11 @@ void main() {
     if (me == 0u) many = missing = 0u;
 #ifdef KOSMOS
     bool second = (pc.flags & 512) != 0;                                        // the second round: what fill.comp could not decide
+    bool goes_on = (pc.flags & 1024) != 0, last = (pc.flags & 2048) != 0;       // goes_on: rays that were too long. last: no more pieces after this one
+    int from_list = pc.scouts_x, to_list = goes_on ? from_list + 1 : from_list;
     barrier();
-    if (job < (second ? min(control.lates, uint(pc.lead_y)) : control.rays)) {
-        uint e = list[second ? AT_THICK - 1u - job : job];
+    if (job < (goes_on ? min(control.goes_on[from_list].w, MORE_MOST) : second ? min(control.lates, uint(pc.lead_y)) : control.rays)) {
+        uint e = list[goes_on ? AT_MORE(from_list, job) : second ? AT_THICK - 1u - job : job];
 #else
     barrier();
     if (job < control.rays) {
@@ -58,7 +65,11 @@ void main() {
         vec3 d = along(c, vec2(pixel) + 0.5);
         float size = c.ahead.w, len = length(d), start = 0.0;
         d /= len;
+#ifdef KOSMOS
+        if ((e >> 21 & 1u) == 0u && !goes_on) {
+#else
         if ((e >> 21 & 1u) == 0u) {
+#endif
             uint near = NOBODY;
             int n = 0;
             if ((pc.flags & 16) == 0) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
@@ -71,29 +82,40 @@ void main() {
             else start = uintBitsToFloat(list[AT_START + uint((pixel.y >> 3) * (pc.width >> 3) + (pixel.x >> 3))]);
         }
 #ifdef KOSMOS
-        for (int k = 0; k < EYE.edits; k++) start = min(start, max(to_change(vec3(0.0), k) - 0.1 * EYE.edit[k][0].w, 0.0));        // new stone may stand before what was here
+        if (!goes_on) for (int k = 0; k < EYE.edits; k++) start = min(start, max(to_change(vec3(0.0), k) - 0.1 * EYE.edit[k][0].w, 0.0));        // new stone may stand before what was here
         // The tree says where stone may be, the rule says if it is there. A cell is a box around its stone, and while things are new it is many pixels wide: up to 0.2.0 a ray that only touched
         // the box saw stone, and so stone stood in the sky above every hill, as thick as a cell. Now such a ray goes along inside the box with care, and when there is nothing, on behind it.
         Found f = Found(SKY, 0u, false, 0, 0, 0, 0);
         bool careful = false, unsure = false, rough = false, solid = dot(d, intBitsToFloat(c.eye.xyz)) < intBitsToFloat(c.eye.w);       // solid: the planet is behind it, so it ends at stone
         if (second) purse = uint(max(pc.lead_x - int(min(control.lates, uint(pc.lead_y))) * 84, 0));      // one ray each is certain, and four steps before it pays for the first time
         float off = 0.0;
-        for (int go = 0; go < ROUNDS_MOST && start < 1e29; go++) {
+        int go = 0, parts = 0;
+        bool again = false;                                                     // too long: the next piece of work goes on with it
+        if (goes_on) {
+            uint at = AT_MORE(from_list, job), s = list[at + 2u];
+            start = uintBitsToFloat(list[at + 1u]); go = int(s & 255u); careful = (s >> 8 & 1u) != 0u; parts = int(s >> 9); rough = go > 0 || careful; off = 2.0;
+            ways = uint(go); paid = ways * 27u;
+        }
+        for (; go < ROUNDS_MOST && start < 1e29; go++) {
+            if (spent > LONGEST) { again = true; break; }
             if (go > 0) {
                 if (pay()) { unsure = off > 1.0; break; }
                 ways = uint(go);
             }
             f = walk_from_eye(d, start, size * pc.fine);
+            if (stopped_short) { start = whole_way(f); off = 2.0; parts = 0; again = true; break; }
             if (f.t < 1e29 && (f.look >> 22 & 7u) == SUN && (pc.flags & 16) == 0 && !on_sun(d, 0.5 * size)) f = Found(SKY, 0u, false, 0, 0, 0, 0);
             if (f.t > 1e29 || (f.look >> 22 & 7u) == SUN) break;
             float cell = f.shift > 30 ? 2147483648.0 : float(1u << f.shift), at = f.t;
             bool small = cell < 8.0 * size * f.t, slow = careful || !small;
             uint look;
-            for (int part = 0; part < PARTS_MOST; part++) {
+            for (int part = parts; part < PARTS_MOST; part++) {
+                parts = part;
                 // With care it follows the ground: near the horizon it takes long to see if a ray goes over a hill. But only a part of the way at once. on_ground takes long waves for straight
                 // lines, and at three times the distance that was wrong by up to 9 pixels: the skyline stood too high in the place that had just come into view.
                 float from = at, way = slow ? min(max(128.0 * cell, 2.0 * at), 1e9) : 24.0 * cell, to = at + way;
                 look = on_ground(f.f, d, at, slow ? at : max(at - 2.0 * cell, 1.0), to, way, 2.0 * size, slow ? PASS_TRIES : RAY_TRIES, slow, 16.0 * cell, off);
+                if (spent > LONGEST) break;
                 if (slow && cut_short && off > ON_IT) continue;
                 if (!slow || part > 2 || (off <= ON_IT ? at < AGREES * from : at < to || off * 2.0 * size * at > 16.0 * cell)) break;
             }
@@ -102,9 +124,24 @@ void main() {
             careful = true;
             start = whole_way(f);                                               // the first time this cell once more, but with care. Then on behind it
             rough = true;                                                       // if this was the last round, it is not sure
+            if (spent > LONGEST) { again = true; break; }                       // the same part of the same round goes on in the next piece of work: a ray that is cut has to end where it would have ended in one piece
+            parts = 0;
             if (go == ROUNDS_MOST - 1 && off > 4.0 && !solid) f.t = SKY;
         }
         if (ways * 27u + uint(careful_steps) * STEP_COSTS > paid) pay();
+        bool waits = false;
+        if (again) {
+            uint k = last || control.again > uint(pc.width * pc.height) * 256u ? MORE_MOST : atomicAdd(control.goes_on[to_list].w, 1u);       // a whole picture has an end, too: as many as four rays for each pixel
+            waits = k < MORE_MOST;
+            if (waits) {
+                uint at = AT_MORE(to_list, k);
+                list[at] = e; list[at + 1u] = floatBitsToUint(start); list[at + 2u] = uint(go) | (careful ? 256u : 0u) | uint(parts) << 9;
+                if ((k & 63u) == 0u) atomicAdd(control.goes_on[to_list].x, 1u);
+            } else unsure = off > 1.0;                                          // as when the purse is empty: the next picture asks again
+#ifdef TELL
+            atomicAdd(told[waits ? 67 : 66], 1u);
+#endif
+        }
 #else
         uvec3 eye = uvec3(c.eye.xyz);
         Found f = Found(SKY, 0u, false, 0, 0, 0);
@@ -112,6 +149,9 @@ void main() {
 #endif
         int i = pc.at_now + place(pixel);
         uvec2 was = seen[i], s = uvec2(0u, EMPTY);
+#ifdef KOSMOS
+        if (!waits) {
+#endif
 #ifdef KOSMOS
         if (unsure) f.t = SKY;
 #endif
@@ -154,8 +194,14 @@ void main() {
         if (!unsure || solid || (e >> 26 & 1u) != 0u)
 #endif
         seen[i] = s;
+#ifdef KOSMOS
+        }
+#endif
 #ifdef TELL
         atomicAdd(told[0], uint(f.steps)); atomicAdd(told[1], uint(f.reads)); atomicAdd(told[2], 1u); atomicAdd(told[3], start == 0.0 ? 1u : 0u);
+#ifdef KOSMOS
+        atomicMax(told[64], uint(spent)); atomicAdd(told[65], uint(spent)); atomicAdd(told[80 + clamp(findMSB(spent), 0, 15)], 1u);
+#endif
 #endif
     }
     barrier();

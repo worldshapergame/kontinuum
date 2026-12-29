@@ -27,6 +27,9 @@ vec4 wave_at(uvec3 p, uvec3 p1, uvec3 p2, vec3 more, int k, int f) {
 // finds the way through the empty space faster. off <= ON_IT: here is the stone. More: there is none up to t.
 #define LONGER 3                // and with care waves that are 2^3 times longer still are asked again at each step
 int careful_steps = 0;
+#ifdef FILLS
+int spent = 0;                  // as in ground.glsl: how much work this ray is. docs/18
+#endif
 const bool cut_short = false;    // ray.comp asks for it
 #ifndef ENOUGH
 #define ENOUGH false             // ray.comp: no time left for more steps
@@ -62,6 +65,7 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
     if (RULE.strokes > 0) {
         int l = RULE.tops - 1, g = 0;
         for (int guard = 0; guard < 2000; guard++) {
+            spent++;
             int covers = 8 << (3 * l);
             if (g * covers >= RULE.strokes) break;
             Group box = RULE.groups[RULE.level[l].x + g];
@@ -127,6 +131,7 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
         }
         vec4 sum = vec4(0.0);
         for (int k = 0; k < many; k++) part[k] = vec4(0.0);
+        spent += max(min(base + some, end) - base - least, 0) + 8;
         for (int i = base + least; i < min(base + some, end); i++) {
             for (int k = 0; k < many; k++) if (until[k] == i) part[k] = sum;
             sum += wave_at(p, p1, p2, at - whole, i - base, f);

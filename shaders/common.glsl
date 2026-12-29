@@ -58,6 +58,7 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
     uint late_most;                                                             // so many of them are done at most
     uint sunny, shady, dusk;                                                    // at the edge of the last picture, one pixel in each tile: does the sun shine there for certain, or not? dusk: so many pictures more a new place lies in the shade until its light ray was there, because three quarters of the edge do. 0: in the sun
     uint again;                                                                 // what rays took that had to go on because they had only come near to the stone, in 64ths of a ray
+    uvec4 goes_on[24];                                                          // from byte 256: groups for the rays that were too long for one piece of work (docs/18), and how many they are
 #endif
 } control;
 layout(std430, binding = 3) WISH_W buffer Wishes { uvec4 wish[]; };                  // xyz: a place inside the cell, w: pack_node
@@ -76,6 +77,11 @@ layout(std430, binding = 9) LIST_W buffer List { uint list[]; };                
 #define AT_SUN uint(pc.most)                    // first: pixels that need a ray. Here: pixels that need a light ray
 #define AT_THICK uint(pc.most * 2)              // tiles that need a thick ray
 #define AT_START uint(pc.most * 2 + pc.most / 64)   // for each tile: how far the thick ray found nothing
+#ifdef KOSMOS
+// Rays that were too long for one piece of work. Two lists of three words each: its pixel, how far it is known to be free, and in which round it was. One is read while the other one is written.
+#define MORE_MOST (uint(pc.most) >> 1)
+#define AT_MORE(which, k) (uint(pc.most) * 2u + (uint(pc.most) >> 5) + (uint(which) & 1u) * 3u * MORE_MOST + 3u * (k))
+#endif
 layout(std430, binding = 10) TOLD_W buffer Told { uint told[]; };                    // numbers for the processor
 
 // Stage 1 keeps the binding numbers and reads other things there: kosmos/places.glsl.

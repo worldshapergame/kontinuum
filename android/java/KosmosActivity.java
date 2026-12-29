@@ -194,6 +194,7 @@ public class KosmosActivity extends Activity implements SurfaceHolder.Callback {
     private String about() {
         int strokes = (int) now[2];
         return "This view is " + length(now[0]) + " wide\n" + size((long) now[1]) + " · " + strokes + (strokes == 1 ? " stroke · " : " strokes · ") + Math.round(now[3]) + " pictures a second"
+            + (now[10] > 0 ? "\nThe graphics chip stopped. It works again. Please send the report" : "")
             + (now[9] > 0 ? "\nCareful way, because a start got stuck. Please send the report" : "") + (now[8] > 0 ? "\nNOT STORED. Is the phone full? It tries again every 5 seconds" : "");
     }
 
