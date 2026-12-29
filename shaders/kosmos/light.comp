@@ -8,6 +8,23 @@
 #include "light.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 shared uint bright, places;
+vec4 tile_before(ivec2 pixel, uint where) {                                      // the light that the last picture had here, from the tiles around that see something about as far away. x below 0: it had none
+    if ((pc.flags & 16) != 0) return vec4(-1.0, 0.0, 0.0, 0.0);
+    Camera c = cameras[pc.now];
+    vec3 q = vec3(vec2(pixel) + 0.5, 1.0), o = vec3(dot(c.back[0].xyz, q), dot(c.back[1].xyz, q), dot(c.back[2].xyz, q));
+    ivec2 size = ivec2(pc.was_width, pc.was_height) >> 3, t = clamp(ivec2(floor((o.z > 0.0 ? o.xy / o.z : vec2(pixel)) * 0.125)), ivec2(0), size - 1);
+    vec4 sum = vec4(0.0);
+    float all = 0.0, mine = doublings(float(where >> 14));
+    for (int k = 0; k < 9; k++) {
+        ivec2 p = t + ivec2(k % 3, k / 3) - 1;
+        if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, size))) continue;
+        uvec4 e = tiles[TILES_BEFORE + p.y * size.x + p.x];
+        if (e.w == 0u) continue;
+        float much = uintBitsToFloat(e.x), weight = (k == 4 ? 1.0 : 0.1) / (0.02 + abs(doublings(float(e.z >> 14)) - mine));
+        sum += vec4(much, side_of(e.y) * much) * weight; all += weight;
+    }
+    return all > 0.0 ? sum / all : vec4(-1.0, 0.0, 0.0, 0.0);
+}
 void main() {
     ivec2 tile = ivec2(gl_GlobalInvocationID.xy), size = ivec2(pc.width, pc.height) >> 3;
     if (gl_LocalInvocationIndex == 0u) bright = places = 0u;
@@ -33,6 +50,10 @@ void main() {
             {                                                                    // what larger patches know counts as much as five rays
                 float other;
                 vec4 wide = light_at(at, level + 2, other);
+                // The patches have the size of the zoom: with each doubling all of them are new. Up to 0.2.3 a place without a patch had the same light from all sides, and while you zoomed
+                // half of the picture was a flat grey. Now it keeps the light that the last picture had there, and at the edge that of the nearest place.
+                vec4 before = many < 24.0 ? tile_before(pixel, s.x) : vec4(-1.0, 0.0, 0.0, 0.0);
+                if (before.x >= 0.0) wide = wide.x < 0.0 ? before : mix(before, wide, min(other, 5.0) / 40.0);
                 if (wide.x < 0.0) wide = vec4(2.0 * pow(uintBitsToFloat(state.light.w), -1.1), vec3(0.0));      // nobody knows: about as bright as all the rest
                 l = l.x < 0.0 ? wide : mix(wide, l, many / (many + 5.0));
             }
@@ -58,7 +79,7 @@ void main() {
                 if ((k & 63u) == 0u) atomicAdd(state.light.x, 1u);
             }
         }
-        tiles[t] = out_tile;
+        tiles[TILES_NOW + t] = out_tile;
     }
     barrier();
     if (gl_LocalInvocationIndex == 0u && places > 0u) { atomicAdd(state.bright, bright >> 4); atomicAdd(state.dark, places); }

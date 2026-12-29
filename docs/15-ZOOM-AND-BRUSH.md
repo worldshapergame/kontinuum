@@ -2,6 +2,8 @@
 
 You played version 0.2.2 on your phone and said: *"theres still heavy smearing mostly with zoom and a sort of black smearing of black pixels that appear when i carve"*. This page says what was wrong, what version 0.2.3 does now, and what I measured.
 
+**This page was not the whole truth.** Between ridges the zoom of 0.2.3 still smeared, and my tests did not look there. [0.2.4 repairs that](16-SKY-WHILE-ZOOMING.md).
+
 **The numbers from your phone are yours. All others on this page are not from a phone.** They come from the test chip here, with the time calculated from the costs of your phone.
 
 ## What your report showed

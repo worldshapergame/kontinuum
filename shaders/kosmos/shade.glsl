@@ -10,7 +10,7 @@ vec3 kosmos_colour(ivec2 pixel) {
         vec4 sum = vec4(0.0);
         for (int k = 0; k < 4; k++) {
             ivec2 p = clamp(t + ivec2(k & 1, k >> 1), ivec2(0), size - 1);
-            uvec4 e = tiles[p.y * size.x + p.x];
+            uvec4 e = tiles[TILES_NOW + p.y * size.x + p.x];
             if (e.w == 0u) continue;
             vec2 w = mix(1.0 - inside, inside, vec2(k & 1, k >> 1));
             float much = uintBitsToFloat(e.x), weight = (w.x * w.y + 0.001) / (0.02 + abs(doublings(float(e.z >> 14)) - mine));      // a tile that sees something far behind does not count

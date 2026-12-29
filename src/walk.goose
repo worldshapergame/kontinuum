@@ -155,7 +155,7 @@ fn walked() -> i32 {
             for j in 7 { ms[j] = phone::ms(j as! i32); }
             kosmos::learned(h, ms[..], turn, pixels[i], rooms[i]);
         }
-        witness::think();
+        witness::think(true);
         let dt = clamp(floor((phone::now() - start - t) * 120 + 0.5), 1, 12) / 120;
         t += dt;
         if phone::now() - start - t > 0.2 { t = phone::now() - start; }          // it stood still for a while: do not run after the lost time
@@ -165,7 +165,7 @@ fn walked() -> i32 {
         let i = (rays::world.turn & 7) as i64;
         pixels[i] = rays::world.pixels; rooms[i] = if s.room > 0 { s.room } else { 1e9 };
         kosmos::picture(s, false);
-        witness::look(true, hold::coming);
+        witness::look(true, hold::coming, 0);
         if !show() { return if phone::stopped() { 2 } else { 1 }; }
         k += 1;
     }

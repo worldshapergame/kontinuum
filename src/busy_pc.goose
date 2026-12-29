@@ -16,6 +16,35 @@ namespace busy_pc;
 var dice: u32 = 1;
 fn chance() -> f64 { dice = dice * 1664525 + 1013904223; return (dice >> 8 & 65535) / 65535.0; }
 
+// The way of the eye in a zoom as it was until 0.2.3. The strokes of these tests are laid with it, so that the place stays the same from version to version and the numbers can be compared.
+var as_before: bool = false;
+fn go(by: f64) {
+    if !as_before { kosmos::zoom(0.5, 0.55, by); return; }
+    if by == 0 { return; }
+    let you = &kosmos::you;
+    kosmos::measure();
+    let old_up, high = kosmos::from_planet(kosmos::EYE);
+    let was = you.near;
+    var d = kosmos::look_through(0.5, 0.55);
+    let list = far::list(d);
+    var t = far::trace(kosmos::EYE, list, kosmos::pixel(), 1e30, 2147483647);
+    if t < 0 || far::hit() == 1 { t = was; d = you.out * -1; }
+    far::move(kosmos::EYE, d * (-t * (kosmos::two(by) - 1)), you.low);
+    let wanted = kosmos::two(by) * was; let units = you.low;
+    kosmos::measure();
+    if by > 0 {
+        for go in 6 {
+            let here = you.near * kosmos::two(you.low - units);
+            if here >= 0.8 * wanted { break; }
+            far::move(kosmos::EYE, old_up * (wanted - here), units);
+            kosmos::measure();
+        }
+    }
+    you.size = kosmos::reach();
+    let ground = kosmos::on_ground();
+    kosmos::follow_the_ball(old_up, ground);
+    kosmos::straighten(min(ground, abs(by)));
+}
 // The strokes, without a picture: at five sizes, half of them on the same spot. So up to 30 of them meet at one place.
 fn much_used(strokes: i64) {
     kept::start = 77; far::start_number(77);
@@ -24,7 +53,7 @@ fn much_used(strokes: i64) {
     dice = 5;
     for s in strokes {
         let by = floor(chance() * 5) * 0.8 - 2.4;                                // from 5 times nearer to 2 times farther
-        kosmos::zoom(0.5, 0.55, by);
+        go(by);
         kosmos::keep_out(); kosmos::aim();
         hand::wanted = if chance() < 0.7 { hand::CARVE } else { hand::ADD };
         let x = if s % 2 == 0 { 0.35 + 0.3 * chance() } else { 0.1 + 0.8 * chance() }; let y = if s % 2 == 0 { 0.5 + 0.15 * chance() } else { 0.3 + 0.6 * chance() };
@@ -35,7 +64,7 @@ fn much_used(strokes: i64) {
             for go in 40 { if hand::next >= hand::events.len { break; } kosmos::changes = 0; hand::step(); }
         }
         hand::let_go();
-        kosmos::zoom(0.5, 0.55, -by);
+        go(-by);
     }
     kosmos_pc::start_at(1.7, -0.6);
     kosmos::anchored = false; kosmos::forget_all = true;
@@ -87,7 +116,7 @@ fn look_at(m: Dark&, step: i32, grooves: bool) {                               /
 }
 
 struct Way { name: u8[..44], zoom: f64 = 0, right: f64 = 0, carve: bool = false, add: bool = false, near: f64 = 0, bare: bool = false, once: bool = false, low_sun: f64 = 0 }
-let RAY_DEAR = 3.0; let NODE_DEAR = 2.5;   // where many strokes meet, a ray and a node take so many times as long as on bare ground: measured on the software chip. In 0.2.2 it was 19 and 25. A light ray asks the rule since 0.2.3: 1.37 times the price of before
+let RAY_DEAR = 3.0; let NODE_DEAR = 2.5; let SUN_DEAR = 1.37;   // where many strokes meet, a ray and a node take so many times as long as on bare ground: measured on the software chip. In 0.2.2 it was 19 and 25. A light ray asks the rule since 0.2.3: 1.37 times the price of before (SUN_DEAR)
 fn ways() -> Way[16] {
     [Way { name: "quiet", .. }, Way { name: "zooming in, 2", zoom: -2, .. }, Way { name: "zooming in, 6", zoom: -6, .. }, Way { name: "zooming out, 2", zoom: 2, near: -4, .. }, Way { name: "zooming out, 6", zoom: 6, near: -4, .. },
      Way { name: "zooming in and out", zoom: 99, .. }, Way { name: "carving", carve: true, .. }, Way { name: "adding", add: true, .. }, Way { name: "carving and turning", carve: true, right: 20, .. }, Way { name: "carving, 8 times nearer", carve: true, near: -3, .. },
@@ -99,6 +128,7 @@ let debug = false;                           // true: every picture says what it
 fn test(kind: i64, clock: f64) -> i32 {
     far::trace_steps(3000);
     let list = ways(); let way = list[kind];
+    as_before = true;
     much_used(if way.bare { 0 } else { 118 });
     if way.low_sun != 0 {                                                        // where the sun stands so high above the ground (a sine)
         let s = kosmos::sunward; let q = rays::unit(rays::Vec { -s.y, s.x, 0 });
@@ -144,7 +174,7 @@ fn test(kind: i64, clock: f64) -> i32 {
         let turn = (rays::world.turn - 1) & 7; let n = rays::world.pixels as f64;
         let jobs = phone::word(phone::TOLD, 512 + turn * 16 + 14) as f64; let again = phone::word(phone::TOLD, 512 + turn * 16 + 15) as f64;
         let dear: f64[2] = if way.bare { [1.0, 1.0] } else { [RAY_DEAR, NODE_DEAR] };
-        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 390 * dear[1] * ns, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * dear[0] * ns, 0.03 + (1.37 * c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * dear[1] * ns, 0.9 * n * ns, 0.68 / clock];
+        let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 390 * dear[1] * ns, (c.rays * (137.0 + hold::RAY_NS) + hold::fill_ns(c, s)) * dear[0] * ns, 0.03 + (SUN_DEAR * c.suns + c.scouts + 2 * jobs) * 137.0 * ns + 0.4 * n * ns, 0.02 + min(c.wishes, s.wishes) * 390.0 * dear[1] * ns, 0.9 * n * ns, 0.68 / clock];
         var sum = 0.0;
         for x in ms { sum += x; cost.push(x); }
         pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });

@@ -21,10 +21,14 @@ extern fn bits_of(v: f64) -> u32 = "k_bits_of";                                 
 extern fn set_sun(x: f64, y: f64, z: f64) = "k_rule_sun";                                           // metres from the middle of the planet
 extern fn start_number(n: u32) = "k_rule_start";                                                    // of this kosmos: another number, another ground
 extern fn anchor(spot: i32, low: i32) = "k_anchor";                                                 // works out everything around this place
+extern fn other_anchor() = "k_anchor_other";                                                        // changes to a second anchor and back again: witness.goose
 extern fn anchor_strokes() = "k_anchor_strokes";                                                    // only the newest stroke again
 extern fn field(spot: i32, n: f64[3]&) -> f64 = "k_field";                                          // so far to the next stone, in units of the anchor. Below 0: inside. n: which way is out
 extern fn trace(spot: i32, d: const f64[3]&, pixel: f64, most: f64, skip: i32) -> f64 = "k_trace";     // a ray. Below 0: nothing there. Pieces of strokes from `skip` on do not count
 extern fn trace_steps(most: i32) = "k_trace_steps";                                                 // 400 at first. After so many steps a ray gives up
+extern fn trace_gave_up() -> f64 = "k_trace_gave_up";                                               // so far it came before nobody knew
+extern fn trace_on(from: f64) = "k_trace_on";                                                       // the next ray begins there
+extern fn trace_careful(yes: i32) = "k_trace_careful";                                              // 1: when it only came close to the ground, it says so, and does not guess
 extern fn hit_lean(n: f64[3]&) = "k_hit_lean";                                                       // and which way is out there
 extern fn hit() -> i32 = "k_hit";                                                                   // what it met: 0 the planet, 1 the sun, 2 and more a stroke. -1: it gave up
 

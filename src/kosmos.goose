@@ -9,7 +9,7 @@ import far;
 namespace kosmos;
 
 // Spots: places with thousands of digits (far.goose).
-let EYE: i32 = 0; let DRAWN: i32 = 1; let BEFORE: i32 = 2; let ANCHOR: i32 = 3; let PLANET: i32 = 4; let BASE: i32 = 5; let SPARE: i32 = 6; let SUN: i32 = 7; let WORK: i32 = 11;
+let EYE: i32 = 0; let DRAWN: i32 = 1; let BEFORE: i32 = 2; let ANCHOR: i32 = 3; let PLANET: i32 = 4; let BASE: i32 = 5; let SPARE: i32 = 6; let SUN: i32 = 7; let WORK: i32 = 11; let START: i32 = 12;
 
 let METRE = 11.0;                           // 2^11 units
 let RADIUS = 1945600000.0;                  // units: 950 km
@@ -65,6 +65,7 @@ fn measure() {
         you.low = want;
     }
 }
+fn near_in(units: i32) -> f64 { return you.near * two(you.low - units); }
 fn reach() -> f64 { return log2_(max(you.near, 1)) + you.low; }                 // how far the next stone is, as a logarithm
 
 // The eye must not be inside the stone, and not much nearer to it than it wants to be.
@@ -172,20 +173,35 @@ fn zoom(x: f64, y: f64, by: f64) {
         t = was; d = you.out * -1;
     }
     let share = two(by) - 1;                 // of the way to it
+    if by > 0 {                             // never back through a ridge: what stands in front of the eye then would only show some pictures later. It goes up along it instead
+        let back = far::list(d * -1);
+        let behind = far::trace(EYE, back, pixel(), 2 * t * share, 2147483647);
+        if behind >= 0 && far::hit() != 1 { t = min(t, 0.5 * behind / share); }
+    }
+    far::copy_spot(START, EYE); let out = you.out; let size = you.size;
     far::move(EYE, d * (-t * share), you.low);
-    you.size += by;
     let wanted = two(clamp(by, -60, 60)) * was; let units = you.low;
     measure();
-    if by > 0 {                             // away: the ground has to get farther, too, wherever one looks
+    if by > 0 {                             // away: the ground has to get farther, too, wherever one looks. Never nearer, not even a little: many small steps make a movement
+        let enough = max(0.8 * wanted, 0.999 * was);
         for go in 6 {
             let here = you.near * two(you.low - units);
-            if here >= 0.8 * wanted { break; }
+            if here >= enough { break; }
             far::move(EYE, old_up * (wanted - here), units);
             measure();
         }
+        // There may be stone behind the eye, too. Until 0.2.3 it could end inside of it, and then it was 10^-7 m from the stone in one picture: everything had to be made new, with holes and blur.
+        if near_in(units) < enough {
+            far::copy_spot(EYE, START); far::move(EYE, out * (was * share), units); measure();      // away from the nearest stone. That is not the way of the fingers, but it is a small step
+            var step = wanted; var go = 0;
+            while near_in(units) < enough && go < 40 {                               // it is shut in: up, through the stone, until there is room
+                if go == 0 { far::copy_spot(EYE, START); }
+                far::move(EYE, old_up * step, units); measure();
+                step *= 1.3; go += 1;
+            }
+        }
     }
-    you.size = if by > 0 { max(reach(), you.size) } else { min(max(reach(), you.size - 1), you.size + 1) };
-    you.size = reach();
+    you.size = max(reach(), size + by - 1);  // a ridge that goes by, or stone where the eye should be, does not make it tiny: keep_out moves it away
     let ground = on_ground();
     follow_the_ball(old_up, ground);
     straighten(min(ground, abs(by)));
@@ -297,7 +313,7 @@ fn open(software: bool) -> bool {
     let lists = 272384 + (w.most * 1.36) as i64;                          // see `State` in shaders/kosmos/places.glsl
     let fine = phone::buffer(phone::NODES, w.most * 16, false) && phone::buffer(phone::SEEN, n * 24, false) && phone::buffer(phone::CONTROL, 256, true)
         && phone::buffer(phone::WISHES, 1048576 * 16, false) && phone::buffer(phone::FAR, far::eye_bytes(), true) && phone::buffer(phone::LOOK, far::rule_bytes(), true)
-        && phone::buffer(phone::LIGHT, 65536 * 16 + 9216 * 20, false)
+        && phone::buffer(phone::LIGHT, 65536 * 16 + 9216 * 36, false)
         && phone::buffer(phone::BLOCKS, n * 4, false) && phone::buffer(phone::LARGE, lists + 65536, false) && phone::buffer(phone::LIST, n * 8 + n / 8, false)
         && phone::buffer(phone::TOLD, 16777216, true) && phone::buffer(phone::CAMERAS, 64 * 160, true)
         && phone::pictures(w.most_width, w.most_height, if software { 240 * times } else { 960 }, if software { 520 * times } else { 2080 });

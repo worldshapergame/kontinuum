@@ -105,9 +105,9 @@ void main() {
         else if (int(control.sunny + control.shady) > (pc.width + pc.height) / 12) control.dusk = 3u * control.sunny > control.shady ? 0u : 3u;       // of a sixth of the edge it is known
         else if (control.dusk > 0u) control.dusk--;
         control.sunny = control.shady = 0u;
-        // The eye opens in the dark, slowly.
+        // The eye opens in the dark, slowly, and closes quickly. Up to 0.2.3 it closed slowly, too: when you zoomed out of a dark groove, all ground in the sun was one white glare.
         float light = state.dark > 0u ? float(state.bright) / 64.0 / float(state.dark) : 1.0, wide = uintBitsToFloat(state.light.w), wish_wide = clamp(pow(0.7 / max(light, 0.0005), 0.9), 1.0, 60.0);
-        wide = (pc.flags & 16) != 0 || !(wide >= 1.0) ? wish_wide : wide + (wish_wide - wide) * 0.03;
+        wide = (pc.flags & 16) != 0 || !(wide >= 1.0) ? wish_wide : wide + (wish_wide - wide) * (wish_wide < wide ? 0.15 : 0.04);
         state.light = uvec4(0u, 1u, 1u, floatBitsToUint(wide));
         state.light_jobs = state.bright = state.dark = state.redone = 0u;
         find_path();

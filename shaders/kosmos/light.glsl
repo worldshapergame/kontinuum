@@ -7,9 +7,11 @@
 #define TILES 9216              // of 8 x 8 pixels, for the largest picture
 layout(std430, binding = 7) LIGHT_W buffer Light {
     uvec4 patches[PATCHES];     // x: which one. y: how much light (17 bits, a logarithm), how many rays it knows (6 bits), when it was last used (7 bits). z: from which side
-    uvec4 tiles[TILES];         // for the picture: how much light, from which side, how deep the place is that it counts for
     uint jobs[TILES];           // pixels whose patch gets a new ray
+    uvec4 tiles[2 * TILES];     // for the picture: how much light, from which side, how deep the place is that it counts for. One half is this picture, the other one is the picture before
 };
+#define TILES_NOW (pc.turn & 1) * TILES
+#define TILES_BEFORE (~pc.turn & 1) * TILES
 #define PATCH_SIZE 12.0
 #define STARS 0.012             // a little light from everywhere: without it, the night would be truly black
 

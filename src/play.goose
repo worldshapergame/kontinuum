@@ -31,6 +31,7 @@ var held: f64 = 0;                          // seconds that + or - is held
 var glide: f64 = 0;                         // doublings a second that a pinch left behind
 var at_x: f64 = 0.5; var at_y: f64 = 0.5;   // where the last pinch was
 var quick: f64 = 0; var more: f64 = 0; var right: f64 = 0; var ahead: f64 = 0;  // the stick, as in walk mode
+var zooming: f64 = 0;                       // doublings a second, now. Below 0: in
 var moved: f64 = 0;                         // since the file was written, as a rough sum
 
 fn save() {
@@ -103,6 +104,7 @@ fn move(dt: f64) {
     let press = asked(3) - asked(2);         // - and +
     held = if press != 0 { held + dt } else { 0.0 };
     if press != 0 { by = press * min(SLOW_ZOOM + 2 * held, FAST_ZOOM) * dt; glide = 0; at_x = 0.5; at_y = 0.5; }
+    zooming = by / dt;
     if by != 0 {
         let small = kosmos::you.low <= kosmos::SMALLEST && by < 0 && kosmos::you.near < 4096; let large = kosmos::reach() > kosmos::LARGEST && by > 0;
         if !small && !large { kosmos::zoom(at_x, at_y, by); moved += abs(by); }
@@ -234,7 +236,7 @@ fn played(version: const u8[:]) -> i32 {
             let m = &minutes[minutes.len - 1];
             m.ms += sum; m.width += rays::world.width; m.fine += h.fine; m.clock += h.best / max(h.colour, 0.000000001);
         }
-        witness::think();
+        witness::think(zooming != 0 || hand::busy || hold::coming > 0);
         hand::wanted = if asked(12) > 0 { hand::ADD } else { hand::CARVE };
         let back = asked(13) as i64 as! i32;
         if back > 0 { hand::taking = min(hand::taking + back, far::strokes()); }
@@ -250,7 +252,7 @@ fn played(version: const u8[:]) -> i32 {
         let i = (rays::world.turn & 7) as i64;
         pixels[i] = rays::world.pixels; rooms[i] = if s.room > 0 { s.room } else { 1e9 };
         kosmos::picture(s, false);
-        if hand::busy || hand::taking > 0 || kosmos::has_work() { witness::forget(); } else { witness::look(false, hold::coming); }
+        if hand::busy || hand::taking > 0 || kosmos::has_work() { witness::forget(); } else { witness::look(false, hold::coming, zooming); }
         if !show() { if phone::stopped() { break; } leave(); return 1; }
         k += 1;
         let now = phone::now();

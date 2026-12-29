@@ -11,7 +11,7 @@
 typedef unsigned __int128 u128;
 typedef __int128 i128;
 
-// ── Long numbers ────────────────────────────────────────────────────────────────────────
+// ── Long numbers ──
 
 enum { BELOW = 64, WORDS = BELOW + 8, LOWEST = -64 * BELOW };
 struct Long { uint64_t w[WORDS]; };                                 // two's complement. w[BELOW] holds the whole units
@@ -149,7 +149,7 @@ extern "C" void k_spot_take(int32_t s, int32_t other) { for (int x = 0; x < 3; x
 extern "C" void k_spot_join(int32_t s, int32_t other) { for (int x = 0; x < 3; x++) add(spots[s].at[x], spots[other].at[x]); }
 extern "C" void k_spot_put(int32_t s, int32_t axis, int32_t at, uint32_t w, bool minus) { add_at(spots[s].at[axis], minus ? -(i128)w : (i128)w, at); }
 
-// ── The waves of the ground ─────────────────────────────────────────────────────────────
+// ── The waves of the ground ──
 
 enum { LONGEST = 27, FINE = 20 };                                   // 2^27 units = 64 km
 static uint32_t start_number;                                       // of this kosmos: another number, another ground
@@ -236,7 +236,7 @@ static Wave wave(const Spot &p, int k, int low, Long *sum) {        // `sum`: ge
     return w;
 }
 
-// ── The bodies and the strokes ──────────────────────────────────────────────────────────
+// ── The bodies and the strokes ──
 
 struct Body { int64_t middle[3]; double radius; };
 static const double METRE = 2048;
@@ -323,7 +323,7 @@ extern "C" int32_t k_stroke_about(int32_t i, int32_t what) { const Stroke &s = s
 extern "C" int32_t k_stroke_point_at(int32_t i, int32_t k, int32_t axis) { const Point &p = points[strokes[i].first + k]; return axis == 0 ? p.x : axis == 1 ? p.y : p.z; }
 extern "C" uint32_t k_bits_of(double v) { float f = (float)v; uint32_t w; memcpy(&w, &f, 4); return w; }
 
-// ── The anchor ──────────────────────────────────────────────────────────────────────────
+// ── The anchor ──
 
 struct Piece { double n[3], z, axis[3], u, lo, hi, round; double scale; int e, ez, longest, kind; bool tiny; double middle[3], half[3]; };     // lengths in 2^e units. scale: 2^(e - low). middle, half: its box, seen from the anchor
 static struct {
@@ -545,7 +545,27 @@ extern "C" void k_anchor(int32_t spot, int32_t low) {
 }
 extern "C" void k_anchor_strokes(void) { place_pieces(true); groups_new = true; }
 
-// ── The rule in usual numbers, near the anchor. The same as in rule.glsl ────────────────
+// Two anchors change places. src/witness.goose looks at a picture later, and by then a zoom counts in other units. So it has an anchor of its own. Always call it twice.
+static decltype(a) other_a;
+static struct { Long *running; Piece *near_pieces; int near_room, near_count, first_changed, box_room[6], box_levels; bool groups_new; Box *boxes[6]; } other;
+template <typename T> static void swap_(T &x, T &y) { T t = x; x = y; y = t; }
+extern "C" void k_anchor_other(void) {
+    int most = (a.waves > other_a.waves ? a.waves : other_a.waves) + 2, ring = a.ring;
+    for (int i = 0; i < most; i++) {
+        swap_(a.sum[i], other_a.sum[i]);
+        for (int x = 0; x < 3; x++) { swap_(a.lean[i][x], other_a.lean[i][x]); swap_(a.inside[i][x], other_a.inside[i][x]); swap_(a.corner[i][x], other_a.corner[i][x]); }
+    }
+    swap_(a.at, other_a.at); swap_(a.low, other_a.low); swap_(a.waves, other_a.waves);
+    swap_(a.planet_z, other_a.planet_z); swap_(a.planet_round, other_a.planet_round); swap_(a.sun_z, other_a.sun_z); swap_(a.sun_round, other_a.sun_round);
+    for (int x = 0; x < 3; x++) { swap_(a.planet_n[x], other_a.planet_n[x]); swap_(a.sun_n[x], other_a.sun_n[x]); }
+    swap_(a.planet_e, other_a.planet_e); swap_(a.sun_e, other_a.sun_e);
+    a.ring = ring;
+    swap_(running, other.running); swap_(near_pieces, other.near_pieces); swap_(near_room, other.near_room); swap_(near_count, other.near_count); swap_(first_changed, other.first_changed);
+    swap_(groups_new, other.groups_new); swap_(box_levels, other.box_levels);
+    for (int l = 0; l < 6; l++) { swap_(boxes[l], other.boxes[l]); swap_(box_room[l], other.box_room[l]); }
+}
+
+// ── The rule in usual numbers, near the anchor. The same as in rule.glsl ──
 
 static inline double mix(double x, double y, double u) { return x + (y - x) * u; }
 static double wave_near(int i, const double *x, double *slope) {    // wave i at the anchor + x. Both in 2^low units
@@ -638,11 +658,17 @@ static double hit_n[3];
 extern "C" int32_t k_hit(void) { return hit; }
 extern "C" void k_hit_lean(double *n) { for (int k = 0; k < 3; k++) n[k] = hit_n[k]; }
 static int trace_steps = 400;                                           // enough for a finger. A ray that goes flat over far hills needs more, and the tests want to be right there, too
+static bool careful_trace;                                          // no guess: such a ray goes on later
+extern "C" void k_trace_careful(int32_t yes) { careful_trace = yes; }
 extern "C" void k_trace_steps(int32_t most) { trace_steps = most; }
+static double trace_from, gave_up_at;                                 // it gave up there, and the next one begins there
+extern "C" double k_trace_gave_up(void) { return gave_up_at; }
+extern "C" void k_trace_on(double from) { trace_from = from; }
 extern "C" double k_trace(int32_t spot, const double *d, double pixel, double most, int32_t skip) {
-    double o[3], x[3], *n = hit_n, t = 0;
+    double o[3], x[3], *n = hit_n, t = trace_from;
+    trace_from = 0;
     for (int k = 0; k < 3; k++) { Long e = spots[spot].at[k]; sub(e, a.at.at[k]); o[k] = to_double(e, a.low); }
-    double last = 0, f = 0, wide = 0;
+    double last = t, f = 0, wide = 0;
     for (int go = 0; go < trace_steps; go++) {
         for (int k = 0; k < 3; k++) x[k] = o[k] + d[k] * t;
         wide = t * pixel;
@@ -665,12 +691,13 @@ extern "C" double k_trace(int32_t spot, const double *d, double pixel, double mo
         t += f * 0.6 > 0.5 * wide ? f * 0.6 : 0.5 * wide;
         if (t > most) return -1;
     }
-    if (f < 2 * wide) return t;                                     // it only came close to the ground, and goes on into the sky
+    gave_up_at = t;
+    if (f < 2 * wide && !careful_trace) return t;                   // it only came close to the ground, and goes on into the sky
     hit = -1;                                                       // it gave up: nobody knows
     return -1;
 }
 
-// ── For the graphics chip ───────────────────────────────────────────────────────────────
+// ── For the graphics chip ──
 
 enum { AT_EYE = 4, AT_RULE = 5 };
 #define PUT(at, base, type, field, count) k_write(at, (base) + (int64_t)offsetof(type, field), (Bytes){ (uint8_t *)&u.field, (int64_t)sizeof(u.field[0]) * (count) })

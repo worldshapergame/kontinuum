@@ -33,7 +33,7 @@ A late picture means that the screen shows the old one again. In a turn that loo
 - **More pixels at the skyline get a ray,** as many as fit into the time.
 - **A guess of stone beside the sky goes first.** Its ray comes with the next picture, however little time there is. There are few of them, so it costs next to nothing. (`shaders/settle.comp`)
 - **When a ray runs out of time above a hill, the pixel shows sky,** if one of the four rays around it sees sky. Before, it kept the guess. (`shaders/ray.comp`)
-- **Your phone now checks itself while you play.** About once a second it asks the exact rule about some hundred places of one picture. **Copy report** in your kosmos shows the result under "STONE IN THE SKY", for your kosmos and for walk mode, quiet and turning fast. This is the first number about this fault that comes from your phone and not from here. (`src/witness.goose`)
+- **Your phone now checks itself while you play.** About once a second it asks the exact rule about some hundred places of one picture. **Copy report** in your kosmos shows the result under "STONE IN THE SKY", for your kosmos and for walk mode, quiet and turning fast. This is the first number about this fault that comes from your phone and not from here. (`src/witness.goose`) **It had a hole: it did not look while you zoomed.** [Since 0.2.4 it does](16-SKY-WHILE-ZOOMING.md).
 
 ## Version 0.2.2: the numbers
 

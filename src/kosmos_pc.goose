@@ -11,6 +11,7 @@ import hand;
 import kept;
 import walk_pc;
 import busy_pc;
+import zoom_pc;
 namespace kosmos_pc;
 
 let debug = false;                       // true: every picture says what it did
@@ -62,7 +63,7 @@ fn against_rule(step: i32) -> f64, f64 {
             let list = far::list(d / l);
             let t = far::trace(kosmos::DRAWN, list, w.size, 1e30, 2147483647) / l;
             fits = if t < 0 { empty } else { !empty && abs(t - deep) < 0.03 * deep };
-            if !fits && !empty && t >= 0 && t < deep && k == 0 {    // the exact ray ends half a pixel above the stone. Seen flat, the stone itself is much farther: so how high above it is the point in the picture?
+            if !fits && !empty && t >= 0 && t < deep && k == 0 {    // the exact ray ends half a pixel above the stone. Seen flat, the stone is much farther: so how high above it is the point?
                 far::copy_spot(kosmos::SPARE, kosmos::DRAWN);
                 far::move(kosmos::SPARE, d * deep, kosmos::you.low);
                 var n: f64[3] = [0; 3];
@@ -532,8 +533,8 @@ fn opens(number: i64) -> i32 {
     return if m.far_shape > 20 || m.blotch > 16 { 1 } else { 0 };
 }
 
-// So many minutes of play with the costs of the phone: looking, turning, walking, zooming from the ground into the deep and out to space, carving, adding and taking back. After two minutes the
-// chip gets hot and slower, down to 60 % of its best. Does every picture come in time, does the memory hold, and is the stone still right at the end? Pictures are small (at most 256 x 560), and each
+// So many minutes of play with the costs of the phone: it looks, turns, walks, zooms, carves, adds and takes back. After two minutes the
+// chip gets slower, down to 60 % of its best. Is every picture in time, does the memory hold, is the stone still right at the end? Pictures are small (at most 256 x 560), and each
 // pixel costs 16 times as much for that.
 fn long_run(minutes: i64) -> i32 {
     kept::start = 7; far::start_number(7);
@@ -667,13 +668,16 @@ fn light_in_grooves() -> i32 {
 export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
     var text: u8[>..] = [];
     if only >= 2000 { kosmos::times = 4; }
-    if only >= 20 && only < 50 || only >= 70 && only < 100 { kosmos::times = 2; }                             // in very small pictures one group of rays is a large part of the work, and that would make some of them late
-    if only >= 43 && only < 50 { walk_pc::window(); }
+    if only >= 20 && only < 50 || only >= 70 && only < 100 { kosmos::times = 2; }   // in very small pictures one group of rays would make some of them late
+    if only >= 43 && only < 50 || only == 2130 { walk_pc::window(); }
     if !phone::gpu_open() || !kosmos::open(software) { phone::trouble(text); print(text); return 1; }
     phone::gpu_about(text); print(text);
     var wrong: i32 = 0;
     if only >= 80 && only < 100 { wrong = skyline(only - 80, if clock == 0 { 1.0 } else { clock }); text.clear(); phone::trouble(text); if text.len > 0 { print("WRONG: ", text); wrong += 1; } return wrong; }
     if only >= 20 && only < 50 { return walk_pc::test(only - 20, if clock == 0 { 1.0 } else { clock }); }
+    if only == 2131 { return zoom_pc::steps(); }
+    if only == 2130 { return zoom_pc::watched(if clock == 0 { 1.0 } else { clock }); }
+    if only >= 2100 { return zoom_pc::test(only - 2100, if clock == 0 { 1.0 } else { clock }); }
     if only >= 2000 { return busy_pc::test(only - 2000, if clock == 0 { 1.0 } else { clock }); }
     if only >= 100 { return replay(only / 100 - 1, (only % 100) / 10.0, clock, software); }
     if only >= 70 { return long_run(if only == 70 { 10 } else { only - 70 }); }

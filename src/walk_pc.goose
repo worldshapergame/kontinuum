@@ -56,7 +56,7 @@ fn test(kind: i64, clock: f64) -> i32 {
     for i in many {
         if way.flight {
             if !phone::frame() { print("WRONG: no picture"); return 1; }
-            witness::think();
+            witness::think(true);
             if i >= 3 { let c = rays::count_of(rays::world.turn - 3); for x in prices(c, shares[i - 3], pixels[i - 3], rays::world.turn - 3, ns, clock) { cost.push(x); } }
         }
         if i >= 4 { let n = i - 3; kosmos::learned(h, cost[n * 7..n * 7 + 7], rays::world.turn - 3, pixels[n], rooms[n]); }
@@ -69,7 +69,7 @@ fn test(kind: i64, clock: f64) -> i32 {
         if way.zoom != 0 { kosmos::turn_head(walk::finger(4), walk::finger(5)); if k >= 0 { kosmos::zoom(0.5, 0.5, way.zoom / 120); } kosmos::keep_out(); } else { walk::move(steps / 120.0); }
         gone += kosmos::length(walk::zenith - was) * walk::radius / rays::UNIT;
         let s = kosmos::plan(h);
-        if way.flight { kosmos::aim(); kosmos::picture(s, false); witness::look(true, hold::coming); if !walk::show() { print("WRONG: not shown"); return 1; } } else { kosmos_pc::one(s, false); }
+        if way.flight { kosmos::aim(); kosmos::picture(s, false); witness::look(true, hold::coming, 0); if !walk::show() { print("WRONG: not shown"); return 1; } } else { kosmos_pc::one(s, false); }
         least = min(least, kosmos::you.near * kosmos::two(kosmos::you.low));
         let n = rays::world.pixels as f64;
         var sum = 0.0;

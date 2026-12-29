@@ -1,6 +1,6 @@
 # Your kosmos
 
-New in version 0.2.0. This is Stage 1: one bare planet of stone with a sun, and no end inwards or outwards. **Versions 0.2.1 and 0.2.2 repair the stone that smeared over the sky** when you turned fast: [what was wrong](14-STONE-AND-SKY.md). **Version 0.2.3 repairs the smear in the zoom and the black pixels while you carve:** [what was wrong](15-ZOOM-AND-BRUSH.md).
+New in version 0.2.0. This is Stage 1: one bare planet of stone with a sun, and no end inwards or outwards. **Versions 0.2.1 and 0.2.2 repair the stone that smeared over the sky** when you turned fast: [what was wrong](14-STONE-AND-SKY.md). **Version 0.2.3 repairs the smear in the zoom and the black pixels while you carve:** [what was wrong](15-ZOOM-AND-BRUSH.md). **Version 0.2.4 repairs the zoom between ridges,** and the check on your phone now looks while you zoom: [what was wrong](16-SKY-WHILE-ZOOMING.md).
 
 **Start it:** open the app and tap **Open your kosmos**. The first time, it makes a new one. After that, it opens the last one, at the place where you left it. The check and walk mode are still there. Since 0.2.2 [walk mode](12-WALK-MODE.md) shows the same kind of stone.
 

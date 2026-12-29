@@ -45,6 +45,7 @@ In 0.1.1 it was one ray for every 8 pixels, about 70,000 in each picture. On you
 - About 1,600 patches in each picture send one ray to anywhere. That is 8 % of the time.
 - The directions of one patch follow a pattern that spreads them evenly. With dice it needed several times as many rays to look calm.
 - What a ray brings also goes to a patch that is four times as large. So a new place knows a little about its light at once, and never starts black.
+- **Since 0.2.4 a new patch takes over the light that the last picture showed there.** The size of the patches follows the zoom. After each doubling all of them are new, and before that they were flat grey for a moment.
 - Direct light and shadows are still exact for each pixel. Only the soft rest comes from the patches.
 
 - Some go to the sun or a lamp. That gives real shadows.
