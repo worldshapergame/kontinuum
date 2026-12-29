@@ -2,7 +2,7 @@
 
 You said about version 0.2.4: *"it wont start a kosmos"*. This page says what I found, what I do not know, and what version 0.2.5 does now.
 
-**You installed 0.2.5, and the kosmos starts.** Then the graphics chip stopped in the far zoom. That is [another mistake, repaired in 0.2.6](18-FAR-ZOOM.md).
+**You installed 0.2.5, and the kosmos starts.** Then the graphics chip stopped in the far zoom. That is [another mistake, repaired in 0.2.6](18-FAR-ZOOM.md). How the first view works since 0.2.7 is [here](19-THE-CORNER.md).
 
 ## What I know, and what I do not know
 

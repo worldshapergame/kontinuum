@@ -32,10 +32,12 @@ bool pay() {
 #include "kosmos/ground.glsl"
 int steps_so_far() { return careful_steps; }
 #define NEAREST nearest_of(near)
+#define JOB (gl_GlobalInvocationID.x + uint(pc.scout_at))      // the first view gives a list to the chip in short pieces (docs/19)
 #else
 #include "walk.glsl"
 #include "relief.glsl"
 #define NEAREST exp2(float(near >> 16) / 1024.0)
+#define JOB gl_GlobalInvocationID.x
 #endif
 layout(local_size_x = 64) in;
 shared uint many, first, missing, mine[64];
@@ -46,15 +48,18 @@ shared uint many, first, missing, mine[64];
 #endif
 
 void main() {
-    uint job = gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
+    uint job = JOB, me = gl_LocalInvocationIndex;
     if (me == 0u) many = missing = 0u;
 #ifdef KOSMOS
     bool second = (pc.flags & 512) != 0;                                        // the second round: what fill.comp could not decide
     bool goes_on = (pc.flags & 1024) != 0, last = (pc.flags & 2048) != 0;       // goes_on: rays that were too long. last: no more pieces after this one
     int from_list = pc.scouts_x, to_list = goes_on ? from_list + 1 : from_list;
+    bool only_asks = (pc.flags & 4096) != 0;                                    // the smallest pictures of a first view: they make the tree, and do not ask the rule
+#define LATE (control.steps > uint(pc.check))                                    // all rays together took what a picture may take, however few were planned. Those that are left do only what has to be (docs/19)
     barrier();
-    if (job < (goes_on ? min(control.goes_on[from_list].w, MORE_MOST) : second ? min(control.lates, uint(pc.lead_y)) : control.rays)) {
-        uint e = list[goes_on ? AT_MORE(from_list, job) : second ? AT_THICK - 1u - job : job];
+    bool goes = job < (goes_on ? min(control.goes_on[from_list].w, MORE_MOST) : second ? min(control.lates, uint(pc.lead_y)) : control.rays);
+    uint e = goes ? list[goes_on ? AT_MORE(from_list, job) : second ? AT_THICK - 1u - job : job] : 0u;
+    if (goes && !(LATE && !goes_on && (second || (e >> 23 & 1u) == 0u))) {      // late: what an old pixel shows stays, and a new one keeps what fill.comp wrote
 #else
     barrier();
     if (job < control.rays) {
@@ -88,6 +93,7 @@ void main() {
         Found f = Found(SKY, 0u, false, 0, 0, 0, 0);
         bool careful = false, unsure = false, rough = false, solid = dot(d, intBitsToFloat(c.eye.xyz)) < intBitsToFloat(c.eye.w);       // solid: the planet is behind it, so it ends at stone
         if (second) purse = uint(max(pc.lead_x - int(min(control.lates, uint(pc.lead_y))) * 84, 0));      // one ray each is certain, and four steps before it pays for the first time
+        if (LATE) purse = 0u;
         float off = 0.0;
         int go = 0, parts = 0;
         bool again = false;                                                     // too long: the next piece of work goes on with it
@@ -105,7 +111,7 @@ void main() {
             f = walk_from_eye(d, start, size * pc.fine);
             if (stopped_short) { start = whole_way(f); off = 2.0; parts = 0; again = true; break; }
             if (f.t < 1e29 && (f.look >> 22 & 7u) == SUN && (pc.flags & 16) == 0 && !on_sun(d, 0.5 * size)) f = Found(SKY, 0u, false, 0, 0, 0, 0);
-            if (f.t > 1e29 || (f.look >> 22 & 7u) == SUN) break;
+            if (f.t > 1e29 || (f.look >> 22 & 7u) == SUN || only_asks) break;
             float cell = f.shift > 30 ? 2147483648.0 : float(1u << f.shift), at = f.t;
             bool small = cell < 8.0 * size * f.t, slow = careful || !small;
             uint look;
@@ -128,10 +134,11 @@ void main() {
             parts = 0;
             if (go == ROUNDS_MOST - 1 && off > 4.0 && !solid) f.t = SKY;
         }
+        float free = f.t < 1e29 ? whole_way(f) : start;                         // and nobody knows what comes there
         if (ways * 27u + uint(careful_steps) * STEP_COSTS > paid) pay();
         bool waits = false;
         if (again) {
-            uint k = last || control.again > uint(pc.width * pc.height) * 256u ? MORE_MOST : atomicAdd(control.goes_on[to_list].w, 1u);       // a whole picture has an end, too: as many as four rays for each pixel
+            uint k = last || LATE || control.again > uint(pc.width * pc.height) * 256u ? MORE_MOST : atomicAdd(control.goes_on[to_list].w, 1u);       // a whole picture has an end, too: as many as four rays for each pixel
             waits = k < MORE_MOST;
             if (waits) {
                 uint at = AT_MORE(to_list, k);
@@ -190,12 +197,19 @@ void main() {
         // Up to 0.2.1 it kept what fill.comp had guessed, and in the first pictures of a swipe that was often stone in the sky.
         if (unsure) s.y = EMPTY | GUESS | UNLIT | LIT;
         // And where only stone can be, nobody sees the sky, whatever this ray says: what was there stays, and the next picture asks again. Up to 0.2.2 such a pixel was black, for seconds: old sky is asked least.
-        if (solid && (s.y & EMPTY) != 0u) { s = was; s.y |= GUESS | POOR; }
+        // In a new picture nothing was there, and up to 0.2.6 it was black all the same: up to 43 % of the first look after a start deep in a corner. Now it is plain stone, as near as the ray came.
+        if (solid && (s.y & EMPTY) != 0u) {
+            s = (was.y & EMPTY) == 0u ? was : uvec2(pack_where(max(free < 1e29 ? free : start, 1.0) / len, vec2(0.5)), (f.look != 0u && f.t < 1e29 ? f.look : pack_look(-d, 0u)) | LIT | UNLIT);
+            s.y |= GUESS | POOR;
+        }
         if (!unsure || solid || (e >> 26 & 1u) != 0u)
 #endif
         seen[i] = s;
 #ifdef KOSMOS
         }
+#endif
+#ifdef KOSMOS
+        atomicAdd(control.steps, uint(spent));
 #endif
 #ifdef TELL
         atomicAdd(told[0], uint(f.steps)); atomicAdd(told[1], uint(f.reads)); atomicAdd(told[2], 1u); atomicAdd(told[3], start == 0.0 ? 1u : 0u);

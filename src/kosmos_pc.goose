@@ -16,7 +16,7 @@ import busy_pc;
 import zoom_pc;
 namespace kosmos_pc;
 
-let debug = false;                       // true: every picture says what it did
+var debug: bool = false;      // every picture says what it did
 // One picture. Gives back its numbers.
 fn one(share: rays::Share, fresh: bool) -> rays::Count {
     kosmos::aim();
@@ -35,14 +35,14 @@ fn settle_down(most: i64) -> i64 {
     return -1;
 }
 fn save(name: const u8[:]) {
-    var told: u32[>..] = [];                 // the picture lies on the numbers of the last eight pictures for a moment, and the control still needs those
-    for i in 128 { told.push(phone::word(phone::TOLD, 512 + i)); }
+    var told: u32[>..] = [];  // the picture lies on the numbers of the last eight for a moment
+    for i in 144 { told.push(phone::word(phone::TOLD, 512 + i)); }
     if phone::begin() { phone::copy_picture(false, phone::TOLD); phone::end(); }
     phone::save(phone::TOLD, rays::world.room as i64 * 4, str(name, ".rgba"));
     for w, i in told { phone::set_word(phone::TOLD, 512 + i, w); }
 }
 
-// The newest picture against the exact rule on the processor, pixel by pixel for a part of the pixels: per cent where the stone is not where it should be.
+// The newest picture against the exact rule on the processor, for a part of the pixels: per cent that is wrong.
 fn against_rule(step: i32) -> f64, f64 {
     let w = &rays::world;
     var p = rays::push(w.eye, w.eye);
@@ -671,14 +671,15 @@ export fn kosmos_check(software: bool, only: i32, clock: f64) -> i32 {
     var text: u8[>..] = [];
     if only >= 3000 && only < 3100 { return start_pc::test(only - 3000); }
     if only >= 2000 { kosmos::times = if only < 3000 { 4 } else { 2 }; }
-    kosmos::telling = only >= 3100;
-    if only >= 20 && only < 50 || only >= 70 && only < 100 { kosmos::times = 2; }   // in very small pictures one group of rays would make some of them late
+    kosmos::telling = only >= 3100; kosmos::careful = only == 3111 || only == 3113;
+    if only >= 20 && only < 50 || only >= 70 && only < 100 { kosmos::times = 2; }   // in very small pictures one group of rays makes some late
     if only >= 43 && only < 50 || only == 2130 { walk_pc::window(); }
     if !phone::gpu_open() || !kosmos::open(software) { phone::trouble(text); print(text); return 1; }
     phone::gpu_about(text); print(text);
     var wrong: i32 = 0;
     if only >= 80 && only < 100 { wrong = skyline(only - 80, if clock == 0 { 1.0 } else { clock }); text.clear(); phone::trouble(text); if text.len > 0 { print("WRONG: ", text); wrong += 1; } return wrong; }
     if only >= 20 && only < 50 { return walk_pc::test(only - 20, if clock == 0 { 1.0 } else { clock }); }
+    if only >= 3110 { return corner_pc::first_views(only - 3110); }
     if only >= 3100 { return corner_pc::test(only - 3100, if clock == 0 { 1.0 } else { clock }); }
     if only == 2131 { return zoom_pc::steps(); }
     if only == 2130 { return zoom_pc::watched(if clock == 0 { 1.0 } else { clock }); }

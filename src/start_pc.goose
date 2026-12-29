@@ -23,6 +23,7 @@ extern fn lose(after: i32, again: i32) = "k_test_lost";                         
 extern fn told(what: i32) -> f64 = "k_test_told";
 
 var strokes: i32 = 0;
+fn has(text: const u8[:], what: const u8[:]) -> bool { for i in text.len - what.len + 1 { if text[i..i + what.len] == what { return true; } } return false; }
 fn make_file() -> bool {
     if !phone::gpu_open() || !kosmos::open(true) { return false; }
     busy_pc::much_used(118);
@@ -42,6 +43,7 @@ fn start(name: const u8[:], n: i32, careful: bool, ends: i32) -> i32 {
     let how = play::run("test");
     let took = phone::now() - begun;
     let longest = silent(at);
+    failed();
     var why: u8[>..] = []; phone::trouble(why);
     print(name, ": ended with ", how, " after ", took, " s, the ", if kosmos::careful { "careful" } else { "usual" }, " way, ", far::strokes(), " strokes, picture ", rays::world.width, " wide. Longest without a sign of life: ", longest, " s at: ", at, " ", why);
     var wrong: i32 = 0;
@@ -90,6 +92,23 @@ fn test(kind: i64) -> i32 {
         failed(); phone::gpu_close();
         lose(0, 0);
         wrong += start("careful", 40, true, 2); failed(); phone::gpu_close();
+    } else if kind == 6 {                   // the chip stops in the first view, once: up to 0.2.6 the app gave up then. Now it goes on by itself, farther out
+        kosmos::times = 2;
+        lose(-12, 0);
+        wrong += start("lost_first", 60, false, 2);
+        if play::lost != 1 { print("WRONG: it stopped ", play::lost, " times, and not once"); wrong += 1; }
+        failed(); phone::gpu_close();
+    } else if kind == 7 {                   // it stops in every first view: opened again two times, then the careful way, and the report of that start says why
+        lose(-12, 12);
+        wrong += start("lost_first_again", 60, false, 1);
+        if play::lost != 2 { print("WRONG: it was opened again ", play::lost, " times, and not 2"); wrong += 1; }
+        failed(); phone::gpu_close();
+        lose(0, 0);
+        wrong += start("careful", 160, true, 2);
+        var about: u8[>..] = []; phone::start_about(about);
+        print(about);
+        if !has(about[..], "Vulkan says -4") || !has(about[..], "opened again 2 times") { print("WRONG: the report does not say why the last start stopped"); wrong += 1; }
+        failed(); phone::gpu_close();
     } else {                                // closed too early: once does not count, two times in a row does
         let ways: i32[7] = [0, 0, 1, 1, 0, 0, 0];
         for want, i in ways {

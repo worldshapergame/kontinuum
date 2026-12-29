@@ -69,7 +69,11 @@ Found light_ray(vec3 at, vec3 n, vec3 sun, float size, float wide, inout float s
 #endif
 layout(local_size_x = 64) in;
 void main() {
+#ifdef KOSMOS
+    uint job = gl_GlobalInvocationID.x + uint(pc.scout_at);
+#else
     uint job = gl_GlobalInvocationID.x;
+#endif
 #if defined(KOSMOS) && !defined(SIMPLE)
     bool goes_on = (pc.flags & 1024) != 0, last = (pc.flags & 2048) != 0;
     int from_list = pc.scouts_x, to_list = goes_on ? from_list + 1 : from_list;
@@ -99,14 +103,20 @@ void main() {
     float wide = max(4.0 * c.ahead.w, 0.0093);                                   // the sun is a disc half a degree wide: far away, larger cells are fine enough
 #endif
 #ifdef KOSMOS
+    bool late = control.steps > uint(pc.check) + (uint(pc.check) >> 1);                            // the picture has taken all that it may (docs/19): the light stays a guess, and the next picture asks again
 #ifdef SIMPLE                   // the careful way to start: as in 0.2.2 (docs/17-THE-START.md)
-    Found f = walk_to_sun(at, n, sun, size, wide, 11.0, 0.0);
+    Found f = Found(SKY, 0u, true, 0, 0, 0, 0);
+    if (!late) f = walk_to_sun(at, n, sun, size, wide, 11.0, 0.0);
 #else
     float start = 0.0;
     int go = 0;
     bool too_long;
     if (goes_on) { start = uintBitsToFloat(list[AT_MORE(from_list, job) + 1u]); go = int(list[AT_MORE(from_list, job) + 2u]); }
-    Found f = light_ray(at, n, sun, size, wide, start, go, too_long);
+    Found f = Found(SKY, 0u, true, 0, 0, 0, 0);
+    too_long = false;
+    if (!late && (pc.flags & 4096) != 0) f = walk_to_sun(at, n, sun, size, wide, 11.0, 0.0);       // only to make the tree (ray.comp)
+    else if (!late) f = light_ray(at, n, sun, size, wide, start, go, too_long);
+    atomicAdd(control.steps, uint(spent));
     if (too_long) {
         uint k = last ? MORE_MOST : atomicAdd(control.goes_on[to_list].w, 1u);
         if (k < MORE_MOST) {

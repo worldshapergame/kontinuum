@@ -20,6 +20,7 @@ layout(local_size_x = 64) in;
 shared uint many, first, mine[64];
 #ifdef KOSMOS
 shared uint lates, first_late, mine_late[64];
+#define LATE (control.steps > uint(pc.check))       // the picture has taken all the steps that it may (docs/19): the rest is only drawn between its neighbours
 
 // A pixel of a new place, between four rays of the grid that settle.comp made. All four see stone, and it is one piece: the rule says what is here. All four see the sky, and those around them
 // do, too: sky. Where stone and sky meet, no guess is good enough: a ray of its own, still in this picture.
@@ -64,7 +65,7 @@ void spread(ivec2 pixel) {
         float t = len / flat_, off = 0.0;
         uint look = pack_look(normalize(n), k[close].y >> 22 & 7u);
         bool sure = false;
-        if ((mixed(uvec3(low, pc.turn + 7)) & 0xffffu) < uint(pc.lead_x)) {
+        if (!LATE && (mixed(uvec3(low, pc.turn + 7)) & 0xffffu) < uint(pc.lead_x)) {
             int f = 0;
             for (int go = 0; go < 8 && t > 536870912.0; go++) { t *= 1.0 / 65536.0; f++; }
             float before = t;
@@ -92,6 +93,7 @@ void main() {
     uint job = gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
     if (me == 0u) many = 0u;
 #ifdef KOSMOS
+    job += uint(pc.scout_at);
     if (me == 0u) lates = 0u;
 #endif
     barrier();
@@ -123,8 +125,8 @@ void main() {
                 int f = 0;
                 for (int go = 0; go < 8 && t > 536870912.0; go++) { t *= 1.0 / 65536.0; f++; }                       // in the frame that a ray would use there (walk.glsl)
                 uint look;
-                if ((mixed(uvec3(pixel, pc.turn + 7)) & 0xffffu) < 32768u + uint(pc.lead_x >> 1)) look = on_ground(f, d, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, false, 0.0, off);
-                else { look = pack_look(normalize(direction(a.y) + direction(b.y) + 0.001), a.y >> 22 & 7u); off = 1.0; }          // no time: half of them are drawn between the two, and a ray looks later
+                if (!LATE && float(mixed(uvec3(pixel, pc.turn + 7)) & 0xffffu) < pc.reach * 65536.0) look = on_ground(f, d, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, false, 0.0, off);
+                else { look = pack_look(normalize(direction(a.y) + direction(b.y) + 0.001), a.y >> 22 & 7u); off = 1.0; }          // no time: some of them, at most half where the rule is cheap, are drawn between the two, and a ray looks later
                 t *= exp2(16.0 * float(f));
 #else
                 uint look = on_ground(uvec3(c.eye.xyz), pc.reach, d, t, t / (1.3 * apart), t * 1.3 * apart, 24.0 * c.ahead.w * t, 2.0 * c.ahead.w, FILL_TRIES, off);
@@ -162,6 +164,9 @@ void main() {
             }
         }
     }
+#ifdef KOSMOS
+    if (spent > 0) { atomicAdd(control.steps, uint(spent)); atomicAdd(control.fill_steps, uint(spent)); }
+#endif
 #ifdef TELL
     atomicMax(told[72], uint(spent)); atomicAdd(told[73], uint(spent)); atomicAdd(told[112 + clamp(findMSB(spent), 0, 15)], 1u);
 #endif

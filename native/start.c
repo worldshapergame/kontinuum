@@ -72,6 +72,8 @@ void k_start_left(void) { over('l'); }
 void start_failed(void) {                                           // the chip hangs, now or later while the person plays
     pthread_mutex_lock(&lock);
     starting = false; now.how = 'b'; now.quiet = 99;
+    size_t n = strlen(now.place), m = strcspn(trouble_text, "\n");         // and what the driver said about it: up to 0.2.6 the next start did not know that (docs/19)
+    if (m && n + 4 < sizeof now.place) snprintf(now.place + n, sizeof now.place - n, " (%.*s)", (int)m, trouble_text);
     put();
     pthread_mutex_unlock(&lock);
 }

@@ -111,7 +111,7 @@ These lines in the report are the answers:
 
 ## Stage 1: The endless stone
 
-**State: built as version 0.2.0. You chose this build and tried it. You saw stone that smears over the sky. 0.2.1 repaired most of it in your kosmos. You still saw some: walk mode had none of the repairs. 0.2.2 has them, and your phone counted 0.00 % false stone. But the zoom smeared, and carving left black pixels. 0.2.3 repaired most of it. Then you saw stone in the sky while you zoomed, and the check said nothing. 0.2.4 repairs the zoom and the check, but it did not start your kosmos on your phone. 0.2.5 repaired the start: you say that the kosmos starts now. But when you zoomed far in on a corner, the graphics chip stopped. 0.2.6 repairs what I found there, and it waits for your phone.** [How it works and what you can do](13-KOSMOS-MODE.md). [What was wrong with the sky, and the numbers](14-STONE-AND-SKY.md). [What was wrong with the zoom and the brush](15-ZOOM-AND-BRUSH.md). [Stone in the sky while you zoom](16-SKY-WHILE-ZOOMING.md). [Why it did not start](17-THE-START.md). [Why the chip stopped in the far zoom](18-FAR-ZOOM.md). [All other numbers](11-PHONE-MEASUREMENTS.md#version-020-waiting-for-your-phone).
+**State: built as version 0.2.0. You chose this build and tried it. You saw stone that smears over the sky. 0.2.1 repaired most of it in your kosmos. You still saw some: walk mode had none of the repairs. 0.2.2 has them, and your phone counted 0.00 % false stone. But the zoom smeared, and carving left black pixels. 0.2.3 repaired most of it. Then you saw stone in the sky while you zoomed, and the check said nothing. 0.2.4 repairs the zoom and the check, but it did not start your kosmos on your phone. 0.2.5 repaired the start: you say that the kosmos starts now. But when you zoomed far in on a corner, the graphics chip stopped. 0.2.6 repaired the zoom itself. Your report of it showed that the first view, deep in a corner, was still too much for the chip. 0.2.7 repairs that, and it waits for your phone.** [How it works and what you can do](13-KOSMOS-MODE.md). [What was wrong with the sky, and the numbers](14-STONE-AND-SKY.md). [What was wrong with the zoom and the brush](15-ZOOM-AND-BRUSH.md). [Stone in the sky while you zoom](16-SKY-WHILE-ZOOMING.md). [Why it did not start](17-THE-START.md). [Why the chip stopped in the far zoom](18-FAR-ZOOM.md). [Your report from the corner](19-THE-CORNER.md). [All other numbers](11-PHONE-MEASUREMENTS.md#version-020-waiting-for-your-phone).
 
 The smallest thing that proves the engine.
 
@@ -122,7 +122,7 @@ The smallest thing that proves the engine.
 | Goal | State |
 | --- | --- |
 | No end to the zoom | Built. Inwards to a view 10^-1200 m wide, outwards to 10^87 m. That takes 11 minutes of holding + |
-| No loading | Built. One tree, nothing is swapped. Opening a kosmos takes about a third of a second on your phone, calculated |
+| No loading | Built. One tree, nothing is swapped. Opening a kosmos takes half a second to a second on your phone, calculated, and [up to two seconds deep in a corner](19-THE-CORNER.md) |
 | A file of a few KB | Built and measured. A new kosmos has about 50 bytes, a stroke adds 20 to 26. So 100 strokes are about 2.5 KB |
 | Our path tracer | Built. Direct light and shadows for each pixel, and now light that bounces |
 | Carve and add, save and load | Built, at every size. Undo came along, because it was cheap |
@@ -130,12 +130,12 @@ The smallest thing that proves the engine.
 | Stone is stone, sky is sky | **Repaired in 0.2.1 in your kosmos, and in 0.2.2 in walk mode.** There up to 7.8 % of the picture was false stone in a fast swipe. [Now](14-STONE-AND-SKY.md) at most 0.02 % on a cool chip, in both. Your phone counted 0.00 % with 0.2.2, **but it did not look while you zoomed.** [Since 0.2.4](16-SKY-WHILE-ZOOMING.md) it does |
 | Clean while you zoom and carve | **Repaired in 0.2.3 and 0.2.4.** With many strokes at one place, 0.2.2 was late, smeared in the zoom and showed black pixels. [Now](15-ZOOM-AND-BRUSH.md) there are no black ones in the test, and hardly any smear. Between ridges the zoom was still not clean: the eye was thrown into the stone behind it. [0.2.4 repairs that](16-SKY-WHILE-ZOOMING.md). **Only your eyes can say if it is gone** |
 | The kosmos starts | **0.2.4 got stuck on your phone.** I could not make that happen here. **0.2.5 starts, you said so.** [It](17-THE-START.md) asks much less of your chip, says where it gets stuck, and starts itself again in a careful way |
-| The graphics chip does not stop | **It stopped on your phone** with 0.2.5, when you zoomed far in on a corner. I could not make that happen here. [0.2.6](18-FAR-ZOOM.md) gives the chip shorter pieces of work. If the chip stops all the same, the app goes on by itself |
+| The graphics chip does not stop | **It stopped on your phone** with 0.2.5, when you zoomed far in on a corner. I could not make that happen here. [0.2.6](18-FAR-ZOOM.md) gives the chip shorter pieces of work. If the chip stops all the same, the app goes on by itself. **Your report of 0.2.6** shows that it stopped once more, in the first view deep in a corner. [0.2.7](19-THE-CORNER.md) makes that view of short pieces, too |
 
 ### Your part
 
 1. Install the new version over the old one and tap **Open your kosmos**. Take the old one, with the many strokes. If the app starts itself again, that is all right: tap **Copy report** afterwards and send it.
-1. **Add something and zoom far in on its corner,** slowly and fast. Do it again while you turn, and once right after you added it. **Does the picture stay?** If the top line says that the graphics chip stopped, send the report.
+1. **Add something and zoom far in on its corner,** slowly and fast. Do it again while you turn, and once right after you added it. Close the app there and open it again. **Does the picture stay?** If the top line says that the graphics chip stopped, send the report.
 2. **Zoom in and out where you carved most,** slowly and fast. Does it smear? Go down between the ridges, too: does stone show in the sky while you zoom? Then hold still for five seconds, so that the check can work through its pictures. **Carve there,** also through a ridge that you added. Do you see black pixels?
 3. **Look at the skyline and swipe as fast as you can,** to the side and up from the ground. Do it standing, very near and from space. Does the stone still smear over the sky?
 4. **The same in walk mode:** go back, tap **Walk around**, sprint and swipe. Then open your kosmos again.

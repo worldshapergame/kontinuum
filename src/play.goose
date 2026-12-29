@@ -201,24 +201,27 @@ fn show() -> bool {
     return phone::show(false, p);
 }
 var lost: i32 = 0; var lost_at: f64 = -1000; var lost_why: u8[>..];         // how often the graphics chip stopped, when, and what it said
-var went_well: bool = false; var away: i32 = 0;                             // away: start so many times 3 doublings farther out
+var went_well: bool = false; var away: i64 = 0; let FARTHER: i32[4] = [0, 3, 10, 24];          // away: start so many doublings farther out
 // 1: something did not work, `phone::trouble` says what. 2: the person left.
 fn run(version: const u8[:]) -> i32 {
     kosmos::careful = phone::start_begin(version) > 0;
-    lost = 0; lost_why.clear();
+    lost = 0; lost_why.clear(); kosmos::opened_again = 0;
     var how = played(version);
-    var in_a_row: i32 = 0;
+    var in_a_row: i64 = 0; var never: i32 = 0;                             // never: so often it did not even come to its first pictures
     // The graphics chip stopped, and Android started it anew. Everything is in the file already (`leave`), so it is read again, and it goes on where it was. When that happens once more soon, the eye goes a
     // little away from that place first. After three times in a row it is no accident: the app starts again in the careful way.
-    while how == 1 && phone::gpu_lost() && went_well && !phone::stopped() && !kept::bad(path[..]) {
+    // Up to 0.2.6 that was only so when it had stopped while you played. When it stopped once more in the first view after that, or at the start of the app, the app gave up, and the report did not say why.
+    while how == 1 && phone::gpu_lost() && !phone::stopped() && !kept::bad(path[..]) {
         let now = phone::now();
         in_a_row = if now - lost_at < 30 { in_a_row + 1 } else { 1 };
-        if in_a_row > 3 { break; }
+        never = if went_well { 0 } else { never + 1 };
+        if in_a_row > 3 || never > 2 { break; }
         lost += 1; lost_at = now;
         lost_why.clear(); phone::trouble(lost_why);
         phone::note("the graphics chip stopped,", "once more");
         phone::gpu_close();
-        away = in_a_row - 1;
+        away = if went_well { in_a_row - 1 } else { in_a_row };
+        kosmos::opened_again = lost;
         how = played(version);
     }
     away = 0;
@@ -238,7 +241,7 @@ fn played(version: const u8[:]) -> i32 {
     phone::wish(2);
     phone::note("reading", "the file");
     if !open_file() { return 1; }
-    for i in 3 * away { kosmos::zoom(0.5, 0.5, 1); kosmos::keep_out(); }
+    for i in FARTHER[away] { kosmos::zoom(0.5, 0.5, 1); kosmos::keep_out(); }
     held = 0; glide = 0; quick = log(walk::SLOWEST); more = 0; right = 0; ahead = 0;
     minutes.clear(); minutes.push(Minute { .. }); shown = 0; second = 0; second_from = phone::now(); minute_from = second_from; rate = 0;
     witness::forget();

@@ -39,7 +39,7 @@ SHADERS = {                                    # name in the app: file and switc
     **{n: (n,) for n in ('full.vert', 'final.frag', 'pattern.frag')},
 }
 # Only for the tests (src/corner_pc.goose), not in the app: they count how much work the longest ray is.
-COUNTING = {**{f'k_{n}_told': (f'{n}.comp', 'KOSMOS', 'TELL', *how) for n, how in (('fill', ()), ('ray', ('ASKS',)), ('sun', ('ASKS',)))}, 'k_bounce_told': ('kosmos/bounce.comp', 'KOSMOS', 'TELL')}
+COUNTING = {**{f'k_{n}{s}_told': (f'{n}.comp', 'KOSMOS', 'TELL', *how, *way) for n, how in (('fill', ()), ('ray', ('ASKS',)), ('sun', ('ASKS',))) for s, way in (('', ()), ('_simple', ('SIMPLE',)))}, 'k_bounce_told': ('kosmos/bounce.comp', 'KOSMOS', 'TELL')}
 
 
 # native/place.cpp: long numbers. No library of C++ is needed. The same sums everywhere: a compiler must not melt two steps into one.

@@ -59,6 +59,7 @@ layout(std430, binding = 2) CONTROL_W buffer Control {
     uint sunny, shady, dusk;                                                    // at the edge of the last picture, one pixel in each tile: does the sun shine there for certain, or not? dusk: so many pictures more a new place lies in the shade until its light ray was there, because three quarters of the edge do. 0: in the sun
     uint again;                                                                 // what rays took that had to go on because they had only come near to the stone, in 64ths of a ray
     uvec4 goes_on[24];                                                          // from byte 256: groups for the rays that were too long for one piece of work (docs/18), and how many they are
+    uint steps, fill_steps;                                                     // all steps of all rays of this picture so far, and those of fill.comp alone (docs/19)
 #endif
 } control;
 layout(std430, binding = 3) WISH_W buffer Wishes { uvec4 wish[]; };                  // xyz: a place inside the cell, w: pack_node

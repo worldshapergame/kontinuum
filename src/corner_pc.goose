@@ -151,3 +151,92 @@ fn test(kind: i64, clock: f64) -> i32 {
     if longest[0] == 0 || nearest < 8 { print("WRONG: this test did not measure or did not zoom"); wrong += 1; }
     return wrong;
 }
+
+// The owner zoomed 44 doublings into a corner between 12 strokes. Then the graphics chip stopped, and when the app opened it again right there, with nothing in the tree, it stopped once more in the first view.
+// So: the same place, at some depths on the way. A first view from nothing in the time that the phone has for it, and then pictures with the costs of the phone, quiet or zooming on. docs/19
+fn twelve() {
+    kept::start = 77; far::start_number(77);
+    kosmos_pc::start_at(1.7, -0.6);
+    kept::begin();
+    for s in 12 {
+        let u = s / 11.0;
+        let a = 0.35 + 0.3 * u; let b = 0.8 - 0.5 * u;
+        stroke(if s % 4 == 3 { hand::CARVE } else { hand::ADD }, [[0.15 + 0.1 * u, a], [0.5, 0.5 + 0.1 * sin(s * 2.0)], [0.85, b]]);
+    }
+}
+let PIECE_MS = 150.0; let VIEW_MS = 2500.0; let FIRST_MS = 25.0; let LATER_MS = 8.6;       // what the first view and the pictures after it may take there. 0.2.6: up to 2,757, 7,225, 1,693 and 12
+let STEP_NS = 30.0;                         // of one step on the phone, about: 9.13 ms for the rays of a picture 190 wide, in the report of 0.2.6
+fn first_views(kind: i64) -> i32 {
+    far::trace_steps(6000);
+    twelve();
+    kosmos::anchored = false; kosmos::forget_all = true;
+    kosmos::keep_out(); kosmos::measure();
+    rays::set_size(hold::usual_size() * 7 / 12);
+    let full = rays::world.width;
+    if kosmos::first_view(6) == 0 { return 1; }
+    rays::set_size(full);
+    at_x = 0.5; at_y = 0.5;
+    find_edge(0.3);
+    var wrong: i32 = 0;
+    let ns = 0.000001 * 569344.0 / rays::world.room;
+    if kind == 4 {                          // where is it wrong, and why
+        for depth in 3 {
+            for go in 240 { find_edge(0.06); kosmos::zoom(at_x, at_y, -0.1); kosmos::keep_out(); }
+            kosmos::forget_all = true;
+            rays::set_size(64 * kosmos::times);
+            print("low ", kosmos::you.low, " next stone 2^", kosmos::reach() - 11, ": ", kosmos::first_view(6), " pictures");
+            for more in 3 {
+                kosmos_pc::debug = true; let bad, sky = kosmos_pc::against_rule(5); kosmos_pc::debug = false;
+                print("  wrong ", bad, " black ", sky);
+                if more < 2 { for i in 6 { kosmos_pc::one(rays::Share { .. }, false); } }
+            }
+            kosmos_pc::save(str("at", depth));
+        }
+        return 0;
+    }
+    for step in 5 {
+        if step > 0 { for go in 120 { find_edge(0.06); kosmos::zoom(at_x, at_y, -0.1); kosmos::keep_out(); } }
+        kosmos::pieces.clear();
+        kosmos::forget_all = true;
+        for j in 64 { phone::set_word(phone::TOLD, 64 + j, 0); }
+        kosmos::piece_from = phone::now();
+        rays::set_size(hold::usual_size());
+        let small = rays::world.most_width / 4;
+        kosmos::slow = 3.0 / (small * small);
+        let many = kosmos::first_view(3);         // seconds: the processor makes nodes 10 to 30 times as slowly as the phone, which has 0.2 for this
+        kosmos::slow = 0;
+        var longest = 0; var most = 0; var all = 0.0;
+        for p, i in kosmos::pieces { if p.longest > kosmos::pieces[longest].longest { longest = i; } if p.all > kosmos::pieces[most].all { most = i; } all += p.all; }
+        if step == 3 { for q in kosmos::pieces { print("I/ ", q.which, " ", q.name[..], " longest ", q.longest, " all ", q.all, " ms ", q.ms); } }
+        print("low ", kosmos::you.low, " next stone 2^", kosmos::reach() - 11, " m. First view: ", many, " pictures, longest ray ", kosmos::pieces[longest], ", most work ", kosmos::pieces[most], " = ms on the phone: ", kosmos::pieces[most].all * STEP_NS * ns, ", all of it: ", all * STEP_NS * ns);
+        var h = hold::Hold { .. };
+        var cost: f64[>..] = []; var pixels: f64[>..] = []; var rooms: f64[>..] = [];
+        var first = 0.0; var late: i32 = 0; var later = 0.0;
+        let piece = kosmos::pieces[most].all * STEP_NS * ns; let whole = all * STEP_NS * ns;
+        if piece > PIECE_MS { print("WRONG: one piece of work of the first view takes ", piece, " ms"); wrong += 1; }
+        if whole > VIEW_MS { print("WRONG: the first view takes ", whole, " ms"); wrong += 1; }
+        for i in 61 {
+            if i >= 4 { let n = i - 4; kosmos::learned(h, cost[n * 7..n * 7 + 7], rays::world.turn - 4, pixels[n], rooms[n]); }
+            if kind >= 2 { find_edge(0.06); kosmos::zoom(at_x, at_y, -0.03); }
+            kosmos::keep_out();
+            let s = kosmos::plan(h);
+            for j in 64 { phone::set_word(phone::TOLD, 64 + j, 0); }
+            let c = kosmos_pc::one(s, false);
+            let n = rays::world.pixels as f64; let turn = (rays::world.turn - 1) & 7;
+            let seen = (phone::word(phone::TOLD, 65) as f64 + phone::word(phone::TOLD, 73)) * STEP_NS * ns; let lit = phone::word(phone::TOLD, 69) * STEP_NS * ns;
+            let again = phone::word(phone::TOLD, 512 + turn * 16 + 15) as f64;
+            let ms: f64[7] = [2.0 * n * ns, 3.6 * n * ns + again * 390 * ns, seen, 0.03 + lit + 0.4 * n * ns, 0.02 + min(c.wishes as f64, s.wishes) * 390.0 * ns, 0.8 * n * ns, 0.68];
+            var sum = 0.0;
+            for x in ms { sum += x; cost.push(x); }
+            if i < 4 { first = max(first, sum); } else if i >= 8 { later += sum / 53; if sum > 10 { late += 1; } }
+            pixels.push(n); rooms.push(if s.room > 0 { s.room } else { 1e9 });
+            if i < 4 || i % 12 == 0 { let bad, sky = kosmos_pc::against_rule(5); if i == 0 && (bad > 35 || sky > 1) { print("WRONG: the first picture"); wrong += 1; } let nodes = phone::word(phone::CONTROL, 0); print("    ", i, ": ms ", sum, " see ", seen, " of it fill ", phone::word(phone::TOLD, 73) * STEP_NS * ns, " late ", c.late, " fills ", c.fills, " holes ", c.holes, " poor ", c.poor, " light ", lit, " width ", rays::world.width, " fine ", s.fine, " wrong ", bad, " black ", sky, " rays ", c.rays, " missing ", c.missing, " wishes ", c.wishes, " nodes ", nodes, " longest ", phone::word(phone::TOLD, 64), " rule ", h.rule / hold::RULE, " step ", h.step * 1000000, " cracks ", s.cracks, " most ", s.most); }
+        }
+        print("  the first four pictures: at most ", first, " ms. Later ", later, " ms, ", late, " of 53 are late");
+        if first > FIRST_MS { print("WRONG: the first pictures after the start take too long"); wrong += 1; }
+        if later > LATER_MS || late > 12 { print("WRONG: too many late pictures"); wrong += 1; }
+        kosmos_pc::save(str("deep", step));
+        rays::set_size(full);
+    }
+    return wrong;
+}

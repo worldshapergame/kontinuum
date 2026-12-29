@@ -81,14 +81,19 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
         vec3 over = 1.0 / mix(d, vec3(1e-20), lessThan(abs(d), vec3(1e-20)));    // only strokes whose box the ray goes through on this way
         float back = careful ? 0.0 : from - t, ahead = to - t, beside = two_pixels * to + DOT_LEAST;
         int l = RULE.tops - 1, g = RULE.strokes - 1 >> 3 + 3 * l;
-        for (int guard = 0; guard < 4000 && g >= 0 && held == 0.0; guard++) {
+        int guard = 0;
+        for (; guard < 4000 && g >= 0 && held == 0.0; guard++) {
             Group box = RULE.groups[RULE.level[l].x + g];
+#ifndef FILLS
             spent++;
+#endif
             float unit = power(floatBitsToInt(box.middle.w) + down);
             vec3 to_it = (box.middle.xyz * unit - x) * over, half_way = (box.half_size.xyz * unit + beside) * abs(over), into = to_it - half_way, out_of = to_it + half_way;
             if (max(max(into.x, into.y), max(into.z, back)) <= min(min(out_of.x, out_of.y), min(out_of.z, ahead))) {
                 if (l > 0) { l--; g = min(g * 8 + 7, RULE.strokes - 1 >> 3 + 3 * l); continue; }
+#ifndef FILLS
                 spent += 8;
+#endif
                 for (int q = min(g * 8 + 8, RULE.strokes) - 1; q >= g * 8; q--) {
                     Surface s = RULE.strokes_at[q];
                     if ((s.powers.w & 4) != 0) continue;
@@ -128,6 +133,9 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
             while (l < RULE.tops - 1 && (g & 7) == 0) { g >>= 3; l++; }
             g--;
         }
+#ifdef FILLS
+        spent += 4 * guard + 16 * many + 16;                                    // about right. Counted inside the loops it cost 300 slow moves on the chip of the phone (docs/17)
+#endif
     }
     // Strokes with the same waves on them share the work for those. Up to 0.2.2 each stroke had its own, so there was room for only six of them, and where more met, the picture was full of specks.
     int until[SORTS], sorts = 0;                                                 // waves up to here are on strokes of this sort
@@ -164,7 +172,9 @@ uint on_ground(int f, vec3 d, inout float t, float from, float to, float way, fl
             x = vec3(ivec3(eye - anchor)) + rest + RAY_FROM + d * t;
             least = clamp(int(ceil(log2(max((two_pixels * t + DOT_LEAST), 1.0)))), 1, 24);
         }
+#ifndef FILLS
         spent += max(min(base + some, end) - base - least, 0) + many;
+#endif
         vec4 sum = vec4(0.0);
         for (int c = 0; c < sorts; c++) part[c] = vec4(0.0);
         for (int i = base + least; i < min(base + some, end); i++) {

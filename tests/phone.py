@@ -5,7 +5,7 @@
   phone.py check [folder]     installs build/kontinuum-check-emulator.apk, runs the whole check, takes pictures on the way and saves the report
   phone.py kosmos [folder]    Stage 1: opens a new kosmos, zooms in and out with + and - and with two fingers, carves, adds, takes back, leaves the app, comes back, and looks if the file
                               holds everything. Saves pictures on the way
-  phone.py start [folder]     does a kosmos with 131 strokes start? Two times, then the graphics chip is lost while the kosmos runs: does the app go on by itself? Then a start that hangs on purpose:
+  phone.py start [folder]     does a kosmos with 131 strokes start? Two times, then the graphics chip is lost while the kosmos runs, and once more in the first view: does the app go on by itself? Then a start that hangs on purpose:
                               does the app start itself again, in the careful way? It needs the file from
                               `tests/run.py kosmos 3000`
   phone.py walk [folder]      walk mode: stands, swipes fast in all directions, walks and sprints with the stick, turns while it walks, goes up and down, leaves the app and comes back
@@ -470,6 +470,8 @@ def begin(folder):
     bad += not right
     phone.shot(folder / 'lost-3-goes-on.png')
     print(f'the graphics chip is lost: {"right, the app goes on by itself" if right else "WRONG"}: {said}; then: {after}', flush=True)
+    phone.shell(f'am force-stop {APP}; setprop debug.kontinuum.lost -12')                    # docs/19-THE-CORNER.md: the same, but already in the first view, at the 12th piece of work
+    start('lost-4-in-the-first-view', 100, False)
     phone.shell('setprop debug.kontinuum.lost ""')
     phone.shell(f'am force-stop {APP}; setprop debug.kontinuum.stop "first view"')
     start('start-3-hangs', 170, True)                                                        # 60 seconds of silence, because this chip is made of software. On a real phone it is 12

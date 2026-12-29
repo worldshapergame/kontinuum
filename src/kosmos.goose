@@ -231,6 +231,7 @@ var forget_all: bool = true;                // the tree is empty: make a new one
 var waking: i32 = 0;                        // so many pictures more in which the stone around the eye is made at once, from the largest cells down
 var light_takes: f64 = 0;                   // ms that these rays take now
 var light_share: f64 = 1;                   // how many of the wished light rays that bounce are sent
+let STEPS_AT = 160;                         // where steps is, in words
 let LATE_AT = 216;                          // where late_x is in CONTROL
 let LIGHT_AT = 48 + 49 * 16 + 80 + 16;       // where their groups are counted in `State`
 var changes: i32 = 0;                       // places that change with the next picture
@@ -302,7 +303,7 @@ fn light_from(way: rays::Vec) {
 
 // The careful way to start: five shaders as they were in 0.2.2, which ran on the phone of the owner. native/start.c says when, docs/17-THE-START.md why.
 var careful: bool = false; var telling: bool = false;       // telling: a test wants to know how long the longest ray is
-fn usual_or(name: const u8[:]) -> i32 { if telling && name[2] != 'm' && name[4] != 'd' { let other = str(name, "_told"); return phone::pipe(other[..]); } if careful { let other = str(name, "_simple"); return phone::pipe(other[..]); } return phone::pipe(name); }
+fn usual_or(name: const u8[:]) -> i32 { if telling && name[2] != 'm' && name[4] != 'd' { let other = str(name, if careful { "_simple_told" } else { "_told" }); return phone::pipe(other[..]); } if careful { let other = str(name, "_simple"); return phone::pipe(other[..]); } return phone::pipe(name); }
 
 var times: i32 = 1;                         // a test on software may ask for pictures that are so many times as wide and high
 fn open(software: bool) -> bool {
@@ -350,7 +351,8 @@ fn learned(h: hold::Hold&, ms: const f64[:], turn: i32, pixels: f64, room: f64) 
     c.load = (hold::RAY * c.rays + c.suns + c.scouts + 2 * jobs) as i64;           // everything that was really done, and not what was planned
     var parts: f64[7] = [0; 7];
     for x, i in ms { parts[i] = x; }
-    hold::came = came[(turn & 7) as i64]; hold::between = asked_rule[(turn & 7) as i64];
+    hold::came = came[(turn & 7) as i64]; hold::between = asked_rule[(turn & 7) as i64]; hold::cracks = asked_cracks[(turn & 7) as i64];
+    hold::steps = phone::word(phone::TOLD, 640 + (turn & 7) as i64 * 2); hold::fill_steps = phone::word(phone::TOLD, 641 + (turn & 7) as i64 * 2);
     let again = phone::word(phone::TOLD, 512 + (turn & 7) as i64 * 16 + 15) as f64;       // what the brush took is no work for pixels: it comes and goes
     // Up to 0.2.2 a node of the brush had the price of any other. Where many strokes met it took far longer, so the pixels seemed to be dear, and while you carved the picture got small and coarse.
     if again < 1 { settle_takes += (ms[1] / pixels - settle_takes) * (if settle_takes == 0 { 1.0 } else { 0.1 }); }
@@ -367,7 +369,7 @@ fn learned(h: hold::Hold&, ms: const f64[:], turn: i32, pixels: f64, room: f64) 
 
 // How much the next picture may do. To be asked when the eye has moved already: how much of the picture a turn makes new is known before it is drawn, and then the rays for that are in the plan.
 // Up to 0.2.0 the control learned of a turn three pictures later.
-var came: f64[8]; var asked_rule: f64[8]; var light_sent: f64[8]; var hurry: f64 = 1;
+var came: f64[8]; var asked_rule: f64[8]; var asked_cracks: f64[8]; var light_sent: f64[8]; var hurry: f64 = 1;
 fn plan(h: hold::Hold&) -> rays::Share {
     let e = eyes[rays::world.eye];
     let deep = max(rays::dot(e.ahead, you.ahead), 0.1);
@@ -376,7 +378,7 @@ fn plan(h: hold::Hold&) -> rays::Share {
     if !(hold::coming > 0.001) { hold::coming = 0; }
     came[(rays::world.turn & 7) as i64] = hold::coming;
     let s = hold::choose(h);
-    asked_rule[(rays::world.turn & 7) as i64] = s.between / 65536.0;
+    asked_rule[(rays::world.turn & 7) as i64] = s.between / 65536.0; asked_cracks[(rays::world.turn & 7) as i64] = s.cracks;
     hurry = if s.between < 65536 { 0.25 } else { 1.0 };                           // the bounced light can wait while the eye turns fast
     return s;
 }
@@ -465,27 +467,60 @@ fn aim() {
 
 // The first view gives its work to the chip in short pieces, one after the other, and writes down which one is next. No piece can be so long that the phone takes it for a hanging chip, and when one hangs
 // all the same, the next start knows which. Up to 0.2.4 a whole first picture was one piece.
+// For the tests: the longest ray and all steps of each piece of work of a first view.
+struct Piece { name: u8[..24], which: i32, longest: f64, all: f64, ms: f64 }
+var pieces: Piece[>..]; var piece_from: f64 = 0;
+fn told_part(name: const u8[:]) {
+    let a = phone::TOLD;
+    pieces.push(Piece { name, which, max(max(phone::word(a, 64), phone::word(a, 68)), max(phone::word(a, 72), phone::word(a, 76))) as f64, phone::word(a, 65) as f64 + phone::word(a, 69) + phone::word(a, 73), (phone::now() - piece_from) * 1000 });
+    for j in 16 { phone::set_word(a, 64 + j, 0); }
+    piece_from = phone::now();
+}
+var opened_again: i32 = 0;                  // so often the chip stopped since this start of the app (src/play.goose)
 var by_parts: bool = false; var broken: bool = false; var which: i32 = 0;
 fn part(name: const u8[:]) -> bool {        // everything since the last one. false: it did not work
-    if !by_parts { return true; }
-    let where = str(which, ", ", name);
+    if !by_parts || only_asks && which > 2 { return true; }                  // those tiny pictures are one piece each
+    let where = if opened_again > 0 { str(which, ", ", name, ", opened again ", opened_again, " times") } else { str(which, ", ", name) };
     phone::note("first view", where[..]);
-    if phone::end() && phone::begin() { return true; }
+    if phone::end() && phone::begin() { if telling { told_part(name); } return true; }
     broken = true;
     return false;
 }
 
 // A ray that is too long for one piece of work goes on in the next one (shaders/ray.comp, docs/18-FAR-ZOOM.md). No ray is left on nearly every picture, and then these cost next to nothing.
 let GOES_ON_AT = 256;                       // where goes_on is in CONTROL
+// One list of rays. While you play it is one piece of work, because the plan keeps it short. In the first view nobody knows yet how long the rays are: there the list goes to the chip in short pieces, as many
+// rays at once as take 5 to 20 ms. Up to 0.2.6 all rays of a small picture were one piece. Deep in a corner these were 92 million steps, two or three seconds, and Android starts a chip anew after about two.
+var rays_took: f64 = 0;                      // seconds for the rays of the last picture, without what it takes to hand over a piece
+var bunch: i32 = 4;                       // groups of 64 rays in a piece
+fn list_of(pipe: i32, p: const phone::Push&, at: i64, name: const u8[:]) -> bool {
+    if !by_parts || only_asks { phone::run_counted(pipe, p, phone::CONTROL, at); phone::then(); return part(name); }
+    let all = phone::word(phone::CONTROL, at / 4) as! i32;
+    var r = p; var from: i32 = 0;
+    while from < all {
+        let many = min(bunch, all - from);
+        r.scout_at = 64 * from;
+        phone::run(pipe, r, many, 1); phone::then();
+        let begun = phone::now();
+        let where = str(name, ", ", from, " of ", all);
+        if !part(where[..]) { return false; }
+        let took = phone::now() - begun;
+        rays_took += max(took - 0.0004, 0.00001);
+        if took > 0.02 { bunch = max(bunch / 2, 1); } else if took < 0.005 && many == bunch { bunch = min(2 * bunch, 64); }
+        from += many;
+    }
+    return true;
+}
 let MORE_RAYS: i32 = 7; let MORE_LATE: i32 = 11; let MORE_LIGHT: i32 = 2;           // all together with one more for each: 24 at most
 fn go_on(pipe: i32, p: const phone::Push&, first: i32, many: i32) -> bool {
     var r = p;
+    if only_asks { return true; }
     for i in 0..many {
         r.scouts_x = first + i;
         r.flags = p.flags + 1024 + (if i == many - 1 { 2048 } else { 0 });
-        phone::run_counted(pipe, r, phone::CONTROL, GOES_ON_AT + 16 * (first + i) as i64); phone::then();
+        if !list_of(pipe, r, GOES_ON_AT + 16 * (first + i) as i64, "long rays") { return false; }
     }
-    return part("long rays");
+    return true;
 }
 
 // One picture from here, from the one before. `fresh`: there is none before. Between phone::begin and phone::end, or phone::frame and phone::show.
@@ -528,9 +563,10 @@ fn picture(share: rays::Share, fresh: bool) {
     if changes > 0 {                        // the brush: the stone that it touches is worked out again, from the largest cells to the smallest
         var r = p;
         r.lead_y = rounds; r.wishes = if rounds == MOST_ROUNDS { 24000 } else { at_most as i64 as! i32 };    // so many nodes in each round. What is too much is forgotten, and rays ask for it where it is seen
-        for i: i32 in 0..rounds { r.lead_x = i; phone::run_counted(q.redo, r, phone::LARGE, 48 + 16 * i as i64); phone::then(); if (i & 7) == 7 && !part("stone around the eye") { return; } }
+        for i: i32 in 0..rounds { r.lead_x = i; phone::run_counted(q.redo, r, phone::LARGE, 48 + 16 * i as i64); phone::then(); if (i & 3) == 3 && !part("stone around the eye") { return; } }
         r.flags = 128;
         phone::run(q.plan, r, 1, 1); phone::then();
+        if !part("stone around the eye") { return; }
     }
     phone::stamp();
     let ahead = rays::lead(share.scouts);
@@ -543,24 +579,20 @@ fn picture(share: rays::Share, fresh: bool) {
     phone::run(q.beyond, p, 1, 1);
     phone::run_counted(q.thick, p, phone::CONTROL, 160); phone::then();
     if !part("scout") { return; }
-    phone::run_counted(q.ray, p, phone::CONTROL, 32); phone::then();
-    if !go_on(q.ray, p, 0, MORE_RAYS) { return; }
-    if !part("rays") { return; }
-    var b = p;
-    b.lead_x = share.between; b.lead_y = min(share.late, w.room / 4);            // more would reach into the list of light rays
-    phone::run_counted(q.fill, b, phone::CONTROL, rays::FILL_AT); phone::then();
-    if !part("fill") { return; }
+    var see = p;
+    see.check = share.most;
+    if only_asks { see.flags += 4096 + 2048; }
+    if !list_of(q.ray, see, 32, "rays") || !go_on(q.ray, see, 0, MORE_RAYS) { return; }
+    var b = see;
+    b.reach = share.cracks as f32; b.lead_x = share.between; b.lead_y = min(share.late, w.room / 4);            // more would reach into the list of light rays
+    if !list_of(q.fill, b, rays::FILL_AT, "fill") { return; }
     b.lead_x = share.purse; b.flags += 512; // and the rays of the second round: where stone and sky meet in a new place
     b.scouts_x = MORE_RAYS + 1;
-    phone::run_counted(q.ray, b, phone::CONTROL, LATE_AT); phone::then();
-    if !go_on(q.ray, b, MORE_RAYS + 1, MORE_LATE) { return; }
+    if !list_of(q.ray, b, LATE_AT, "late rays") || !go_on(q.ray, b, MORE_RAYS + 1, MORE_LATE) { return; }
     phone::stamp();
-    if !part("late rays") { return; }
-    var sunny = p;
+    var sunny = see;
     sunny.scouts_x = MORE_RAYS + MORE_LATE + 2;
-    phone::run_counted(q.sun, sunny, phone::CONTROL, 48); phone::then();
-    if !careful && !go_on(q.sun, sunny, sunny.scouts_x, MORE_LIGHT) { return; }
-    if !part("sun") { return; }
+    if !list_of(q.sun, sunny, 48, "sun") || !careful && !go_on(q.sun, sunny, sunny.scouts_x, MORE_LIGHT) { return; }
     var l = p;
     l.reach = (light_share * hurry) as f32; light_sent[(w.turn & 7) as i64] = light_share * hurry;
     phone::run(q.light, l, (w.width / 8 + 7) / 8, (w.height / 8 + 7) / 8); phone::then();
@@ -583,40 +615,52 @@ fn picture(share: rays::Share, fresh: bool) {
 // traced from nothing. Without this the first pictures would show the shadows of stone that is not finished yet, and these would go away only one pixel after the other.
 // seconds: when it has to be there, finished or not. Gives back how many pictures it took, 0 when something did not work.
 let LONG = 0.4;                             // seconds that a real one may take. If the small ones say that it would take longer, it is made smaller, and grows in the next pictures (hold.goose)
+var only_asks: bool = false;                // the smallest pictures only make the tree
 var slow: f64 = 0;                          // a test: the chip takes so many seconds for a pixel
 fn first_view(seconds: f64) -> i32 {
-    by_parts = true; broken = false; which = 0;
+    by_parts = true; broken = false; which = 0; bunch = 4;
     phone::patience(8);
     let many = first_pictures(seconds);
-    by_parts = false;
+    by_parts = false; only_asks = false;
     phone::patience(20);
     return many;
 }
 fn first_picture(share: rays::Share, fresh: bool) -> bool {
-    which += 1;
+    which += 1; bunch = 4; rays_took = 0;
     aim();
+    if only_asks { let where = str(which, ", only the tree"); phone::note("first view", where[..]); }
     if !phone::begin() { return false; }
     picture(share, fresh);
-    return !broken && phone::end();
+    if broken || !phone::end() { return false; }
+    if telling { told_part("the end"); }
+    return true;
 }
 fn first_pictures(seconds: f64) -> i32 {
     let w = &rays::world;
     let begun = phone::now();
-    let width = w.width; let small = w.most_width / 4;
-    var took = 0.0;
+    let width = w.width; let small = w.most_width / 4; let tiny = max(w.most_width / 8, 32);
+    // First only the tree. Up to 0.2.6 each ray of these pictures also asked the rule of the ground, through a tree that was not there yet: most of the work of a first view, for nothing.
+    // The very first ones are 32 pixels wide on every chip: they go down from the whole planet to here, one size of cell in each picture.
+    var size: i32 = 32;
+    only_asks = true;
     loop {
-        rays::set_size(small);
-        let from = phone::now();
-        if !first_picture(rays::Share { fine: small as f64 / width, .. }, true) { return 0; }
-        took = phone::now() - from;
+        rays::set_size(size);
+        if !first_picture(rays::Share { fine: size as f64 / width, wishes: 24000, .. }, true) { return 0; }
         let c = rays::count_of(w.turn - 1);
-        if which > 2 && c.missing <= 4 || phone::now() - begun > seconds || which >= 24 { break; }
+        if size < tiny && (which > 2 && c.missing <= 4 || which >= 14) { size = tiny; continue; }
+        if which > 2 && c.missing <= 4 || phone::now() - begun > (if c.missing > 40 { 3 * seconds } else { seconds }) || which >= 24 { break; }
     }
-    if slow > 0 { took = slow * small * small; }
-    let whole = took * width * width / (small * small);
-    var fits = width;
+    only_asks = false;
+    rays::set_size(tiny);
+    if !first_picture(rays::Share { fine: tiny as f64 / width, .. }, true) { return 0; }
+    var took = max(rays_took, 0.0001);
+    if slow > 0 { took = slow * tiny * tiny; }
+    let whole = took * width * width / (tiny * tiny);
+    var fits = width; var most: i32 = 2147483647;
     if (slow > 0 || !phone::gpu_software()) && whole > LONG { fits = clamp(width * sqrt(LONG / whole) / 32, max(small / 32, 1), max(width / 32, 1)) as i64 as! i32 * 32; }
+    // And however long the rays are, no more steps than fit into that time: what is left then is drawn as the tree shows it.
+    if slow > 0 || !phone::gpu_software() { most = clamp(phone::word(phone::CONTROL, STEPS_AT) * LONG / took, 200000, 100000000) as! i32; }
     rays::set_size(fits);
-    for i in 2 { if !first_picture(rays::Share { .. }, i == 0) { return 0; } }
+    for i in 2 { if !first_picture(rays::Share { poor: if i > 0 && whole > LONG { 16384 } else { 65536 }, most: if i > 0 { most / 2 } else { most }, .. }, i == 0) { return 0; } }
     return which;
 }
